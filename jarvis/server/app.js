@@ -21,6 +21,7 @@ export function createApp({ engine, root }) {
         return send(res, 200, fs.readFileSync(path.join(root, 'index.html')), 'text/html; charset=utf-8');
       }
       if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, engine.summary());
+      if (req.method === 'GET' && url.pathname === '/api/report') return send(res, 200, engine.report());
       const m = url.pathname.match(/^\/api\/proposals\/([\w-]+)\/(approve|reject)$/);
       if (req.method === 'POST' && m) {
         const p = m[2] === 'approve' ? await engine.approve(m[1]) : engine.reject(m[1]);

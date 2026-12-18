@@ -52,15 +52,24 @@ body.thinking .r1,body.thinking .r4{animation-duration:1.2s}
 body.listening #mic{background:var(--c);color:var(--bg)}
 #mic.off{opacity:.45;border-style:dashed}
 .round svg{width:24px;height:24px}
-#voice,#auto{background:transparent;border:0;color:var(--c);font:inherit;font-size:13px;min-height:32px}
+#voice,#auto,#memBtn{background:transparent;border:0;color:var(--c);font:inherit;font-size:13px;min-height:32px}
 #auto[aria-pressed=false]{opacity:.55}
+#mem{position:fixed;inset:auto 0 0 0;max-height:70vh;overflow-y:auto;z-index:5;background:#04101f;border-top:1px solid var(--c);
+  padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:none}
+#mem.open{display:block}
+#mem h3{font-size:15px;font-weight:600;color:var(--c);margin-bottom:6px}
+#mem p{font-size:13px;opacity:.75;margin-bottom:10px}
+#mem li{list-style:none;display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid rgba(58,216,255,.15)}
+#mem li span{flex:1}
+#mem button{background:transparent;border:1px solid var(--dim);color:var(--ink);border-radius:16px;padding:6px 12px;font:inherit;font-size:13px;min-height:36px}
+#mem .row{display:flex;gap:8px;margin-top:12px}
 #note{font-size:13px;text-align:center;opacity:.6;padding:0 16px 2px;position:relative}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
 <body>
 <div class="grid"></div>
-<header><span>J.A.R.V.I.S.</span><button id="auto" aria-pressed="true">Auto-send: on</button>
+<header><span>J.A.R.V.I.S.</span><button id="memBtn">Memory</button><button id="auto" aria-pressed="true">Auto-send: on</button>
   <select id="voice" aria-label="Voice"><option value="glassy">Voice: glassy</option><option value="rounded">Voice: rounded</option><option value="buttery">Voice: buttery</option><option value="airy">Voice: airy</option></select></header>
 <div id="hud"><div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><div class="ring r4"></div>
   <div id="core"></div><canvas id="wave"></canvas></div>
@@ -71,6 +80,12 @@ body.listening #mic{background:var(--c);color:var(--bg)}
   <button>Should I buy or sell ANT right now?</button>
   <button>NVDA price and news</button>
   <button>Tell me a joke</button>
+</div>
+<div id="mem" role="dialog" aria-label="What Jarvis remembers">
+  <h3>What I remember about you</h3>
+  <p id="memNote">Tell me things like your name or which stocks you care about, and I will remember them next time.</p>
+  <ul id="memList"></ul>
+  <div class="row"><button id="memClear">Forget everything</button><button id="memClose">Close</button></div>
 </div>
 <div id="note">Not financial advice. Trades only happen in the desktop version, with your approval.</div>
 <div id="bar">
@@ -83,7 +98,97 @@ body.listening #mic{background:var(--c);color:var(--bg)}
 {
 const $ = id => document.getElementById(id);
 const log = $('log'), text = $('text'), mic = $('mic'), statusEl = $('status');
-const history = []; // {role, content}
+const history = []; // {role, content}, last 12 kept between visits
+
+// ---- Memory: facts you tell Jarvis and the recent conversation, kept between visits ----
+// Saved in your own private space in this page's database (nobody else can read it), or on this device if that is not available.
+const mem = { facts: [], db: null, uid: null, saving: Promise.resolve() };
+const MAX_FACTS = 40;
+const local = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+function memSave(fn) { mem.saving = mem.saving.then(fn).catch(() => {}); return mem.saving; }
+function factsLocal() { local.set('jarvis_facts', mem.facts.map(f => ({ id: f.id, text: f.text, at: f.at }))); }
+async function memLoad() {
+  try {
+    const [db, user] = await Promise.all([window.claude?.use('db'), window.claude?.use('user')]);
+    const uid = user && await user.id();
+    if (db && uid) {
+      const col = db.collection('data/users/' + uid);
+      const timer = new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 10000));
+      const snap = await Promise.race([col.get(), timer]);
+      mem.db = db; mem.uid = uid;
+      const facts = [], recent = [];
+      for (const d of snap.docs) {
+        const v = d.data() || {};
+        if (d.id.startsWith('fact-') && typeof v.text === 'string') facts.push({ id: d.id, text: v.text, at: v.at || 0 });
+        if (d.id === 'recent' && Array.isArray(v.messages)) recent.push(...v.messages);
+      }
+      mem.facts = facts.sort((a, b) => a.at - b.at);
+      restoreHistory(recent);
+      return;
+    }
+  } catch {}
+  mem.facts = (local.get('jarvis_facts') || []).filter(f => f && typeof f.text === 'string');
+  restoreHistory(local.get('jarvis_recent') || []);
+}
+function restoreHistory(msgs) {
+  const ok = msgs.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string').slice(-12);
+  if (!history.length) history.push(...ok);
+}
+function memRemember(textIn) {
+  const t = textIn.trim().slice(0, 200);
+  if (!t || mem.facts.some(f => f.text.toLowerCase() === t.toLowerCase())) return;
+  const f = { id: 'fact-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text: t, at: Date.now() };
+  mem.facts.push(f);
+  const drop = mem.facts.length > MAX_FACTS ? mem.facts.splice(0, mem.facts.length - MAX_FACTS) : [];
+  if (mem.db) memSave(async () => {
+    await mem.db.doc('data/users/' + mem.uid + '/' + f.id).set({ text: f.text, at: f.at });
+    for (const d of drop) await mem.db.doc('data/users/' + mem.uid + '/' + d.id).delete();
+  });
+  else factsLocal();
+  renderMem();
+}
+function memForget(ids) {
+  const set = new Set(ids);
+  mem.facts = mem.facts.filter(f => !set.has(f.id));
+  if (mem.db) memSave(async () => { for (const id of ids) await mem.db.doc('data/users/' + mem.uid + '/' + id).delete(); });
+  else factsLocal();
+  renderMem();
+}
+function memSaveRecent() {
+  const messages = history.slice(-12).map(m => ({ role: m.role, content: m.content.slice(0, 800) }));
+  if (mem.db) memSave(() => mem.db.doc('data/users/' + mem.uid + '/recent').set({ messages, at: Date.now() }));
+  else local.set('jarvis_recent', messages);
+}
+function renderMem() {
+  const list = $('memList'); list.textContent = '';
+  for (const f of mem.facts) {
+    const li = document.createElement('li');
+    const sp = document.createElement('span'); sp.textContent = f.text;
+    const b = document.createElement('button'); b.textContent = 'Forget'; b.addEventListener('click', () => memForget([f.id]));
+    li.append(sp, b); list.appendChild(li);
+  }
+  $('memNote').textContent = mem.facts.length
+    ? (mem.db ? 'Saved privately to your Claude account.' : 'Saved on this device only.')
+    : 'Tell me things like your name or which stocks you care about, and I will remember them next time.';
+}
+// Jarvis marks what to remember or forget on lines of their own, which are taken out before you see or hear the reply.
+function applyMemoryLines(reply) {
+  const keep = [];
+  for (const line of reply.split('\n')) {
+    const r = line.match(/^\s*REMEMBER:\s*(.+)$/i), f = line.match(/^\s*FORGET:\s*(.+)$/i);
+    if (r) memRemember(r[1]);
+    else if (f) {
+      const what = f[1].trim().toLowerCase();
+      if (what === 'all' || what === 'everything') memForget(mem.facts.map(x => x.id));
+      else memForget(what.split(/[ ,]+/).map(n => mem.facts[Number(n) - 1]).filter(Boolean).map(x => x.id));
+    } else keep.push(line);
+  }
+  return keep.join('\n').trim();
+}
+const stripMemoryLines = t => t.split('\n').filter(l => !/^\s*(REMEMBER|FORGET):/i.test(l)).join('\n');
 let sample = null, tts = null, dict = null, canSearch = false;
 let busy = false, heard = '';
 
@@ -167,6 +272,8 @@ Your reply is read aloud, so: plain sentences only, no markdown, no lists, no sy
 Today is ${today}. Anthropic is listed on the Nasdaq as ANT; NVIDIA is NVDA.
 For stock questions, search for current data, give the price and move, then a clear view (lean buy, lean sell, or hold) with the main reason and the main risk, and end with "Not financial advice."
 Never claim to have placed a trade: trades only happen in the user's desktop Jarvis, after they approve them.
+Memory: you remember things between chats. When the user tells you something about themselves worth keeping for later (their name, what they like, stocks they own or watch, goals, how they want you to talk), add a final line on its own: REMEMBER: followed by the fact in a few words. When they ask you to forget something, add a final line FORGET: followed by the numbers of those facts below, or FORGET: all. Never write these lines for anything else, and never mention them.
+${mem.facts.length ? 'What you remember about the user:\n' + mem.facts.map((f, i) => `${i + 1}. ${f.text}`).join('\n') : 'You do not remember anything about the user yet.'}
 
 ${convo ? 'Conversation so far:\n' + convo + '\n\n' : ''}User: ${question}`;
 }
@@ -189,10 +296,10 @@ async function ask(q) {
     setMode('thinking');
     const bubble = add('assistant', 'Thinking...');
     try {
-      const opts = { cache: false, onText: ({ text: t }) => { bubble.textContent = t; log.scrollTop = log.scrollHeight; } };
+      const opts = { cache: false, onText: ({ text: t }) => { bubble.textContent = stripMemoryLines(t); log.scrollTop = log.scrollHeight; } };
       if (canSearch && MARKET.test(q)) opts.webSearch = true;
       const res = await sample(prompt(q), opts);
-      reply = (res.text || '').trim();
+      reply = applyMemoryLines((res.text || '').trim()) || 'Noted, sir.';
       sources = res.sources || [];
       bubble.remove();
       add('assistant', reply, sources);
@@ -206,6 +313,8 @@ async function ask(q) {
     setMode('');
   }
   history.push({ role: 'user', content: q }, { role: 'assistant', content: reply });
+  if (history.length > 24) history.splice(0, history.length - 24);
+  memSaveRecent();
   busy = false;
   await speak(reply);
 }
@@ -225,20 +334,70 @@ document.addEventListener('pointerdown', () => {
 }, { once: true, capture: true });
 $('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) ask(b.textContent); });
 
-// Mic: Claude's dictation. Tap to start, tap again (or pause) to send.
+// Mic. Three ways to listen, best first:
+//  1. Claude's dictation (Chrome on Android or a computer).
+//  2. The browser's own speech recognition, where this view allows the microphone.
+//  3. The keyboard's microphone key, which always works on iPhone: the page then sends on its own after a pause.
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let nativeOk = !!SR, nativeRec = null, helped = false;
+if (SR) mic.classList.remove('off');
+
+function keyboardMic(fromTap) {
+  if (!helped) {
+    helped = true;
+    add('assistant', "I can't use the microphone directly in this view, so let's use your keyboard's. " +
+      (fromTap ? 'The keyboard is open now: ' : 'Tap the text box, then ') +
+      "tap the microphone key at the bottom of the keyboard and talk. When you stop for 2 seconds, I'll send it and answer out loud. " +
+      "No microphone key? Turn on Dictation in Settings, General, Keyboard.");
+  }
+  if (fromTap) text.focus(); // opens the keyboard, since this runs straight from your tap
+}
+
+function nativeListen() {
+  let rec;
+  try { rec = new SR(); } catch { nativeOk = false; return keyboardMic(true); }
+  rec.lang = navigator.language || 'en-US'; rec.interimResults = true; rec.continuous = false;
+  let finalText = '', failed = false;
+  rec.onstart = () => setMode('listening');
+  rec.onresult = e => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
+    }
+    text.value = (finalText + ' ' + interim).trim();
+  };
+  rec.onerror = e => {
+    failed = true; setMode('');
+    if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(e.error)) { nativeOk = false; mic.classList.add('off'); keyboardMic(false); }
+  };
+  rec.onend = () => {
+    nativeRec = null; setMode('');
+    const q = text.value.trim();
+    if (!failed && q) ask(q);
+  };
+  try { rec.start(); nativeRec = rec; } catch { nativeOk = false; keyboardMic(true); }
+}
+
 mic.addEventListener('click', () => {
-  if (!dict) {
-    add('assistant', "My own microphone only works in Chrome on Android or on a computer, not on iPhone or inside the Claude app. Easy fix: tap the text box, then tap the microphone key on your keyboard and speak. I will still answer out loud.");
-    text.focus();
+  if (nativeRec) { try { nativeRec.stop(); } catch {} return; }
+  if (dict) {
+    if (document.body.classList.contains('listening')) { dict.stop().catch(() => {}); return; }
+    if (tts) try { tts.stop(); } catch {}
+    heard = '';
+    dict.start().catch(e => {
+      setMode('');
+      if (e && e.code === 'not_granted') { dict = null; add('assistant', 'Microphone access was declined. You can still type to me.'); }
+    });
     return;
   }
-  if (document.body.classList.contains('listening')) { dict.stop().catch(() => {}); return; }
-  if (tts) try { tts.stop(); } catch {}
-  heard = '';
-  dict.start().catch(e => {
-    setMode('');
-    if (e && e.code === 'not_granted') { dict = null; mic.classList.add('off'); add('assistant', 'Microphone access was declined. You can still type to me.'); }
-  });
+  if (nativeOk) {
+    if (tts) try { tts.stop(); } catch {}
+    try { speechSynthesis.cancel(); } catch {}
+    text.value = '';
+    return nativeListen();
+  }
+  keyboardMic(true);
 });
 
 window.claude?.use('sample').then(s => { sample = s; if (s && s.limits) s.limits().then(l => { canSearch = !!(l && l.webSearch); }).catch(() => {}); }).catch(() => {});
@@ -254,6 +413,11 @@ window.claude?.use('dictation').then(d => {
     else { setMode(''); if (heard) { const q = heard; heard = ''; ask(q); } }
   });
 }).catch(() => {});
+
+$('memBtn').addEventListener('click', () => { renderMem(); $('mem').classList.add('open'); });
+$('memClose').addEventListener('click', () => $('mem').classList.remove('open'));
+$('memClear').addEventListener('click', () => { memForget(mem.facts.map(f => f.id)); history.length = 0; memSaveRecent(); });
+memLoad().then(() => { renderMem(); if (history.length) add('assistant', 'Welcome back, sir. I remember where we left off.'); });
 
 add('assistant', 'Systems online. Tap the mic or type, and I will answer out loud.');
 }

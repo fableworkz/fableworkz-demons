@@ -23,7 +23,9 @@ export function seedVariants() {
 
 export function mutate(parent, rand = Math.random) {
   const j = (x, pct) => x * (1 + (rand() * 2 - 1) * pct);
-  const child = { ...parent, id: newId(), generation: parent.generation + 1, parent: parent.id };
+  // Offspring inherit the parent's lessons, so a mistake the parent learned from is not repeated.
+  const child = { ...parent, id: newId(), generation: parent.generation + 1, parent: parent.id,
+    lessons: JSON.parse(JSON.stringify(parent.lessons || {})) };
   child.slow = Math.round(clamp(j(parent.slow, 0.3), 8, 90));
   if (child.kind === 'momentum') {
     child.fast = Math.round(clamp(j(parent.fast, 0.3), 2, child.slow - 2));

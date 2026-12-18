@@ -2,7 +2,8 @@
 // the live loop uses, so the first live day starts with strategies that have been tested.
 // Touches only simulated portfolios. It never proposes or places a trade.
 import { signal, describe } from './strategy.js';
-import { step, returnPct } from './paper.js';
+import { returnPct } from './paper.js';
+import { trade } from './learn.js';
 import { evolve, champion } from './evolve.js';
 
 const LOOKBACK = 200; // closes kept per symbol; the longest strategy uses 90
@@ -37,7 +38,7 @@ export function warmup(state, cfg, history) {
       if (closes[sym].length > LOOKBACK) closes[sym].shift();
       prices[sym] = c;
       for (const v of state.variants) {
-        step(state.portfolios[v.id], sym, signal(v, closes[sym]), c, { symbols: cfg.symbols.length, costBps: cfg.costBps });
+        trade(state.portfolios[v.id], v, sym, signal(v, closes[sym]), c, closes[sym], t, { symbols: cfg.symbols.length, costBps: cfg.costBps });
       }
     }
   }

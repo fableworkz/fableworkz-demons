@@ -58,6 +58,9 @@
   #stocks .note { font-size: 11px; opacity: .6; margin-top: 8px; }
   #stocks .lb { font-size: 11px; opacity: .85; }
   #stocks .lb .champ { color: #fff; }
+  .repbtn { width: 100%; margin: 2px 0 8px; padding: 7px; background: transparent; border: 1px solid var(--c);
+    color: var(--c); border-radius: 4px; cursor: pointer; letter-spacing: 2px; font-size: 11px; }
+  .repbtn:hover { background: var(--c); color: #02060d; }
   .prop { border: 1px solid var(--c); border-radius: 6px; padding: 8px; margin: 6px 0; background: rgba(58,216,255,.08); }
   .prop .act { display: flex; gap: 6px; margin-top: 6px; }
   .prop button { flex: 1; padding: 6px; border-radius: 4px; cursor: pointer; font-weight: 600; letter-spacing: 1px;
@@ -91,6 +94,7 @@
   <div id="quotes"></div>
   <div id="props"></div>
   <h4>PAPER STRATEGIES</h4>
+  <button id="reportBtn" class="repbtn">READ TODAY'S REPORT</button>
   <div id="board" class="lb">--</div>
   <div class="note">Every buy and sell needs your click. Signals are experiments, not financial advice.</div>
 </div>
@@ -172,7 +176,8 @@
     if (!q) return;
     addLog(raw, 'you');
     let reply;
-    if (/\b(time)\b/.test(q)) reply = `It is ${new Date().toLocaleTimeString()}, sir.`;
+    if (/\b(report|summary|recap)\b|how did (the|my) strateg/.test(q)) return readReport();
+    else if (/\b(time)\b/.test(q)) reply = `It is ${new Date().toLocaleTimeString()}, sir.`;
     else if (/\b(date|day|today)\b/.test(q)) reply = `Today is ${new Date().toLocaleDateString(undefined, { weekday:'long', year:'numeric', month:'long', day:'numeric' })}.`;
     else if (/joke/.test(q)) reply = jokes[Math.floor(Math.random()*jokes.length)];
     else if (/(investment|stock|market|invest|nvidia|nvda|anthropic|trade|portfolio|strateg)/.test(q)) reply = stockReply(q);
@@ -250,9 +255,15 @@
       </div>`).join('');
 
     $('board').innerHTML = s.leaderboard.slice(0, 6).map(r =>
-      `<div class="${r.id === s.championId ? 'champ' : ''}">${r.id === s.championId ? '&#9733; ' : ''}${r.returnPct >= 0 ? '+' : ''}${r.returnPct.toFixed(2)}% · ${esc(r.desc)} · gen ${r.generation}${r.eligible ? '' : ' (warming up)'}</div>`
+      `<div class="${r.id === s.championId ? 'champ' : ''}">${r.id === s.championId ? '&#9733; ' : ''}${r.returnPct >= 0 ? '+' : ''}${r.returnPct.toFixed(2)}% · ${esc(r.desc)} · gen ${r.generation}${r.avoids ? ` · avoids ${r.avoids}` : ''}${r.eligible ? '' : ' (warming up)'}</div>`
     ).join('') || '--';
 
+    // Read the daily report out loud once, the first time it appears after the close.
+    const lr = s.lastReport;
+    if (lr && lr.final) {
+      let seen = null; try { seen = localStorage.getItem('jarvis_report_read'); } catch {}
+      if (seen !== lr.date) { try { localStorage.setItem('jarvis_report_read', lr.date); } catch {} say(lr.text); }
+    }
     for (const p of pending) if (!announced.has(p.id)) {
       announced.add(p.id);
       say(`Sir, I would like to ${p.side} ${p.qty} shares of ${p.symbol} at about ${Math.round(p.price)} dollars. Approve it on screen if you agree.`);
@@ -276,6 +287,14 @@
     pollServer();
   });
 
+  async function readReport() {
+    try {
+      const r = await fetch('/api/report', { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      say((await r.json()).text);
+    } catch { say('The trading server is not running, so I have no report. Start it with npm start.'); }
+  }
+  $('reportBtn').onclick = readReport;
   function stockReply(q) {
     if (!tstate) return 'The trading server is not running. Start it with npm start in the jarvis folder, then open this page from it.';
     const s = tstate;

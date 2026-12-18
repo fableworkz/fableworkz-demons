@@ -5,8 +5,10 @@
 //   4. every so often, evolve the population
 // No order reaches the broker until approve() is called with a proposal id.
 import { signal, describe } from './strategy.js';
-import { newPortfolio, step, returnPct } from './paper.js';
+import { newPortfolio, returnPct } from './paper.js';
 import { seedVariants, evolve, champion, rank } from './evolve.js';
+import { trade, avoids, context, learned } from './learn.js';
+import { startDay, buildReport, dayKey } from './report.js';
 
 export function initialState(cfg, now) {
   const variants = seedVariants();
@@ -28,7 +30,10 @@ export class Engine {
     const { cfg, state } = this;
     const now = this.now();
     this.expireProposals(now);
-    if (!(await this.broker.isOpen())) { state.marketOpen = false; this.save(state); return; }
+    if (!(await this.broker.isOpen())) {
+      if (state.marketOpen === true) this.closeDay(now); // the market just closed: write the day's report
+      state.marketOpen = false; this.save(state); return;
+    }
     state.marketOpen = true;
 
     const closes = await this.broker.closes(cfg.symbols);
@@ -36,13 +41,14 @@ export class Engine {
       const c = closes[sym];
       if (c && c.length) state.prices[sym] = c[c.length - 1];
     }
+    if (!state.day || state.day.key !== dayKey(now)) startDay(state, now);
 
     // Background paper trading: every variant acts on its own simulated money.
     for (const v of state.variants) {
       for (const sym of cfg.symbols) {
         const c = closes[sym];
         if (!c || !c.length) continue;
-        step(state.portfolios[v.id], sym, signal(v, c), state.prices[sym], { symbols: cfg.symbols.length, costBps: cfg.costBps });
+        trade(state.portfolios[v.id], v, sym, signal(v, c), state.prices[sym], c, now, { symbols: cfg.symbols.length, costBps: cfg.costBps });
       }
     }
 
@@ -56,7 +62,11 @@ export class Engine {
         if (!c || !c.length) continue;
         const sig = signal(champ, c);
         state.lastSignals[sym] = sig;
-        if (sig === 'buy' && !held[sym]) this.propose(sym, 'buy', champ, now);
+        // The leader's lessons apply to you too: no buy proposal in a setup it has learned loses money.
+        if (sig === 'buy' && !held[sym]) {
+          if (avoids(champ, context(c, now))) state.day.skippedProposals++;
+          else this.propose(sym, 'buy', champ, now);
+        }
         if (sig === 'sell' && held[sym] > 0) this.propose(sym, 'sell', champ, now, held[sym]);
       }
     }
@@ -64,7 +74,7 @@ export class Engine {
     state.ticks++;
     if (state.ticks % cfg.evolveEveryTicks === 0) {
       const born = evolve(state, state.prices, now, cfg);
-      if (born.length) this.note(`Evolved: replaced ${born.length} weak strategies with tweaks of the best.`);
+      if (born.length) { state.day.replaced += born.length; this.note(`Evolved: replaced ${born.length} weak strategies with tweaks of the best.`); }
     }
     this.save(state);
   }
@@ -88,6 +98,22 @@ export class Engine {
     state.proposals.push(p);
     if (state.proposals.length > 100) state.proposals.shift();
     this.note(`Proposed ${side} ${qty} ${symbol} at about $${price.toFixed(2)}. Waiting for your approval.`);
+  }
+
+  closeDay(now) {
+    const r = buildReport(this.state, this.cfg, now, { final: true });
+    (this.state.reports ||= []).push(r);
+    if (this.state.reports.length > 30) this.state.reports.shift();
+    this.note(`Daily report for ${r.date} is ready.`);
+  }
+
+  // Today's report: the finished one after the close, or a so-far version during the day.
+  report() {
+    const now = this.now();
+    const last = (this.state.reports || []).slice(-1)[0];
+    if (last && last.date === dayKey(now)) return last;
+    if (this.state.day && this.state.day.key === dayKey(now)) return buildReport(this.state, this.cfg, now);
+    return last || buildReport(this.state, this.cfg, now);
   }
 
   expireProposals(now) {
@@ -137,10 +163,11 @@ export class Engine {
       championId: state.championId,
       leaderboard: rank(state.variants, state.portfolios, state.prices, now, cfg.minAgeMs, cfg.minTrades ?? 0).map(r => ({
         id: r.v.id, desc: describe(r.v), generation: r.v.generation,
-        returnPct: +r.ret.toFixed(3), trades: state.portfolios[r.v.id].trades, eligible: r.eligible,
+        returnPct: +r.ret.toFixed(3), trades: state.portfolios[r.v.id].trades, eligible: r.eligible, avoids: learned(r.v).length,
       })),
       proposals: state.proposals.slice(-20).reverse(),
       log: state.log.slice(-20).reverse(),
+      lastReport: (state.reports || []).slice(-1)[0] || null,
     };
   }
 }
