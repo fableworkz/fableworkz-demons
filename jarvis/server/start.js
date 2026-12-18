@@ -21,10 +21,21 @@ async function check() {
   }
 }
 
-let child = null, restarting = false;
+// If Jarvis stops by mistake, start it again, a few times at most. A setup problem (exit code 2) just stops.
+let child = null, restarting = false, crashes = [];
 function run() {
   child = spawn(process.execPath, [path.join(root, 'server', 'server.js')], { stdio: 'inherit' });
-  child.on('exit', code => { if (!restarting) process.exit(code ?? 0); });
+  child.on('exit', code => {
+    if (restarting) return;
+    if (code === 0 || code === 2 || code === null) process.exit(code ?? 0);
+    crashes = crashes.filter(t => Date.now() - t < 10 * 60 * 1000).concat(Date.now());
+    if (crashes.length > 5) {
+      console.log('Jarvis keeps stopping. Close this window and run npm start again. If it still stops, send a screenshot of this window.');
+      process.exit(code);
+    }
+    console.log('Jarvis stopped by mistake. Starting it again in 5 seconds...');
+    setTimeout(async () => { await check(); run(); }, 5000); // a fix may already be waiting
+  });
 }
 
 await check();

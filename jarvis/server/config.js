@@ -17,7 +17,7 @@ export function loadEnv() {
   const env = process.env;
   if (!env.ALPACA_KEY_ID || !env.ALPACA_SECRET) {
     console.error('Missing ALPACA_KEY_ID / ALPACA_SECRET. Copy .env.example to .env and fill them in.');
-    process.exit(1);
+    process.exit(2); // 2 = a setup problem, so start.js won't keep restarting
   }
   return env;
 }
