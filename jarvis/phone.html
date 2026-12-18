@@ -50,7 +50,7 @@ body.thinking .r1,body.thinking .r4{animation-duration:1.2s}
   display:grid;place-items:center;cursor:pointer}
 .round:focus-visible,#chips button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 body.listening #mic{background:var(--c);color:var(--bg)}
-#mic[hidden]{display:none}
+#mic.off{opacity:.45;border-style:dashed}
 .round svg{width:24px;height:24px}
 #voice{background:transparent;border:0;color:var(--c);font:inherit;font-size:13px}
 #note{font-size:13px;text-align:center;opacity:.6;padding:0 16px 2px;position:relative}
@@ -73,7 +73,7 @@ body.listening #mic{background:var(--c);color:var(--bg)}
 </div>
 <div id="note">Not financial advice. Trades only happen in the desktop version, with your approval.</div>
 <div id="bar">
-  <button class="round" id="mic" aria-label="Talk" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+  <button class="round off" id="mic" aria-label="Talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
   <input id="text" placeholder="Ask Jarvis anything" autocomplete="off" enterkeyhint="send">
   <button class="round" id="send" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
 </div>
@@ -206,13 +206,17 @@ $('chips').addEventListener('click', e => { const b = e.target.closest('button')
 
 // Mic: Claude's dictation. Tap to start, tap again (or pause) to send.
 mic.addEventListener('click', () => {
-  if (!dict) return;
+  if (!dict) {
+    add('assistant', "My own microphone only works in Chrome on Android or on a computer, not on iPhone or inside the Claude app. Easy fix: tap the text box, then tap the microphone key on your keyboard and speak. I will still answer out loud.");
+    text.focus();
+    return;
+  }
   if (document.body.classList.contains('listening')) { dict.stop().catch(() => {}); return; }
   if (tts) try { tts.stop(); } catch {}
   heard = '';
   dict.start().catch(e => {
     setMode('');
-    if (e && e.code === 'not_granted') { mic.hidden = true; add('assistant', 'Microphone access was declined. You can still type to me.'); }
+    if (e && e.code === 'not_granted') { dict = null; mic.classList.add('off'); add('assistant', 'Microphone access was declined. You can still type to me.'); }
   });
 });
 
@@ -221,7 +225,7 @@ window.claude?.use('tts').then(t => { tts = t; }).catch(() => {});
 window.claude?.use('dictation').then(d => {
   dict = d;
   if (!d) return;
-  mic.hidden = false;
+  mic.classList.remove('off');
   d.onPartial(({ text: t }) => { text.value = (heard + ' ' + t).trim(); });
   d.onFinal(({ text: t }) => { heard = (heard + ' ' + t).trim(); text.value = heard; });
   d.onState(({ state }) => {
