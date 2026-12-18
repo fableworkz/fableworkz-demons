@@ -52,8 +52,8 @@ body.thinking .r1,body.thinking .r4{animation-duration:1.2s}
 body.listening #mic{background:var(--c);color:var(--bg)}
 #mic.off{opacity:.45;border-style:dashed}
 .round svg{width:24px;height:24px}
-#voice,#auto,#memBtn{background:transparent;border:0;color:var(--c);font:inherit;font-size:13px;min-height:32px}
-#auto[aria-pressed=false]{opacity:.55}
+#voice,#auto,#wake,#memBtn{background:transparent;border:0;color:var(--c);font:inherit;font-size:13px;min-height:32px}
+#auto[aria-pressed=false],#wake[aria-pressed=false]{opacity:.55}
 #mem{position:fixed;inset:auto 0 0 0;max-height:70vh;overflow-y:auto;z-index:5;background:#04101f;border-top:1px solid var(--c);
   padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:none}
 #mem.open{display:block}
@@ -80,7 +80,7 @@ body.listening #mic{background:var(--c);color:var(--bg)}
 </head>
 <body>
 <div class="grid"></div>
-<header><span>J.A.R.V.I.S.</span><button id="memBtn">Memory</button><button id="auto" aria-pressed="true">Auto-send: on</button>
+<header><span>J.A.R.V.I.S.</span><button id="memBtn">Memory</button><button id="auto" aria-pressed="true">Auto-send: on</button><button id="wake" aria-pressed="false">Wake word: off</button>
   <select id="voice" aria-label="Voice"><option value="glassy">Voice: glassy</option><option value="rounded">Voice: rounded</option><option value="buttery">Voice: buttery</option><option value="airy">Voice: airy</option></select></header>
 <div id="hud"><div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><div class="ring r4"></div>
   <div id="core"></div><canvas id="wave"></canvas></div>
@@ -363,7 +363,47 @@ function add(role, body, sources) {
   return d;
 }
 
+// Echo guard: the microphone can hear Jarvis's own voice through the speakers.
+// While Jarvis talks, and for a moment after, anything the microphone hears is ignored,
+// and words that mostly repeat what Jarvis just said are never sent.
+let talking = false, talkEnd = 0, lastSaid = '';
+const ECHO_MS = 1500;
+const words = t => (t || '').toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/).filter(Boolean);
+function isEcho(q) {
+  if (talking || Date.now() - talkEnd < ECHO_MS) return true;
+  const w = words(q); if (w.length < 3 || !lastSaid) return false;
+  const said = new Set(words(lastSaid));
+  return w.filter(x => said.has(x)).length / w.length >= 0.7;
+}
+// Wake word: when on, spoken requests only count if they start with "Jarvis".
+let wakeOn = false;
+try { wakeOn = localStorage.getItem('jarvis_wake') === 'on'; } catch {}
+const wakeBtn = $('wake');
+const showWake = () => { wakeBtn.textContent = 'Wake word: ' + (wakeOn ? 'on' : 'off'); wakeBtn.setAttribute('aria-pressed', wakeOn); };
+showWake();
+wakeBtn.addEventListener('click', () => {
+  wakeOn = !wakeOn; showWake();
+  try { localStorage.setItem('jarvis_wake', wakeOn ? 'on' : 'off'); } catch {}
+  add('assistant', wakeOn ? 'Wake word on. Start what you say with "Jarvis", and I will ignore other voices.' : 'Wake word off. I will answer anything I hear.');
+});
+const WAKE = /^\W*(?:hey\s+|ok(?:ay)?\s+)?jarvis\b[\s,.!?:-]*/i;
+// Returns what to send from spoken words, or '' to ignore them.
+function heardToSend(q) {
+  q = (q || '').trim();
+  if (!q || isEcho(q)) return '';
+  if (!wakeOn) return q;
+  return WAKE.test(q) ? q.replace(WAKE, '').trim() || 'Yes?' : '';
+}
+function quietMic() { // stop listening while Jarvis talks, so it never hears itself
+  if (nativeRec) { try { nativeRec.abort(); } catch {} nativeRec = null; }
+  if (dict && document.body.classList.contains('listening')) { heard = ''; dict.stop().catch(() => {}); }
+}
+
 async function speak(line) {
+  lastSaid = line; talking = true; quietMic();
+  try { await speakNow(line); } finally { talking = false; talkEnd = Date.now(); }
+}
+async function speakNow(line) {
   if (tts) {
     try { setMode('speaking'); await tts.speak(line.slice(0, 2000), { voice: $('voice').value }); return; }
     catch (e) { if (e && (e.code === 'viewer_stopped' || e.code === 'not_granted')) return; } // else try the browser's voice
@@ -371,8 +411,11 @@ async function speak(line) {
   }
   try { // fallback: the browser's own voice
     const u = new SpeechSynthesisUtterance(line); u.pitch = .85;
-    u.onstart = () => setMode('speaking'); u.onend = u.onerror = () => setMode('');
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
+    await new Promise(res => {
+      u.onstart = () => setMode('speaking'); u.onend = u.onerror = () => { setMode(''); res(); };
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+      setTimeout(res, 1000 + line.length * 90); // in case the browser never says it finished
+    });
   } catch {}
 }
 
@@ -476,9 +519,10 @@ text.addEventListener('keydown', e => { if (e.key === 'Enter') ask(text.value); 
 text.addEventListener('input', () => {
   clearTimeout(autoTimer);
   if (!text.value.trim()) { typed = false; return; }
+  if (!typed && (talking || Date.now() - talkEnd < ECHO_MS)) { text.value = ''; return; } // the mic heard Jarvis, not you
   if (!autoSend || typed || busy) return;
   // Closing the keyboard ends iPhone dictation, which otherwise keeps the speaker quiet while Jarvis answers.
-  autoTimer = setTimeout(() => { text.blur(); ask(text.value); }, 2000);
+  autoTimer = setTimeout(() => { const q = heardToSend(text.value); if (!q) { text.value = ''; return; } text.blur(); ask(q); }, 2000);
 });
 // iPhone Safari only lets a page talk after a tap. Speak nothing on the first tap so later replies, including auto-sent ones, are heard.
 document.addEventListener('pointerdown', () => {
@@ -512,6 +556,7 @@ function nativeListen() {
   let finalText = '', failed = false;
   rec.onstart = () => setMode('listening');
   rec.onresult = e => {
+    if (talking) return;
     let interim = '';
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const r = e.results[i];
@@ -525,7 +570,8 @@ function nativeListen() {
   };
   rec.onend = () => {
     nativeRec = null; setMode('');
-    const q = text.value.trim();
+    const q = heardToSend(text.value);
+    if (!q) text.value = '';
     if (!failed && q) ask(q);
   };
   try { rec.start(); nativeRec = rec; } catch { nativeOk = false; keyboardMic(true); }
@@ -561,11 +607,11 @@ window.claude?.use('dictation').then(d => {
   dict = d;
   if (!d) return;
   mic.classList.remove('off');
-  d.onPartial(({ text: t }) => { text.value = (heard + ' ' + t).trim(); });
-  d.onFinal(({ text: t }) => { heard = (heard + ' ' + t).trim(); text.value = heard; });
+  d.onPartial(({ text: t }) => { if (talking) return; text.value = (heard + ' ' + t).trim(); });
+  d.onFinal(({ text: t }) => { if (talking) return; heard = (heard + ' ' + t).trim(); text.value = heard; });
   d.onState(({ state }) => {
     if (state === 'listening') setMode('listening');
-    else { setMode(''); if (heard) { const q = heard; heard = ''; ask(q); } }
+    else { setMode(''); if (heard) { const q = heardToSend(heard); heard = ''; if (q) ask(q); else text.value = ''; } }
   });
 }).catch(() => {});
 

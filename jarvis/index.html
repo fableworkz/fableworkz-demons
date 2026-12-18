@@ -220,11 +220,12 @@
   if (SR) {
     const rec = new SR();
     rec.continuous = false; rec.interimResults = false; rec.lang = 'en-US';
-    rec.onresult = e => respond(e.results[0][0].transcript);
+    rec.onresult = e => { if (!speaking) respond(e.results[0][0].transcript); }; // never answer its own voice
     rec.onend = () => { micBtn.classList.remove('on'); statusEl.textContent = 'STANDBY'; };
     rec.onerror = () => { micBtn.classList.remove('on'); statusEl.textContent = 'MIC ERROR'; };
     micBtn.onclick = () => {
       if (micBtn.classList.contains('on')) { rec.stop(); return; }
+      speechSynthesis.cancel(); speaking = false; // stop talking before listening, so the mic only hears you
       micBtn.classList.add('on'); statusEl.textContent = 'LISTENING';
       rec.start();
     };
