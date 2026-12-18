@@ -103,3 +103,23 @@ test('Claude is only the last resort', async () => {
   assert.equal((await askApp(app, 'explain stars')).from, 'local');
   assert.equal(claudeAsked, 1);
 });
+
+test('"status check" says what is working, in plain words', async () => {
+  const engine = { summary: () => ({ leaderboard: [{}, {}, {}], prices: {}, market: { open: true } }) };
+  const brain = { available: async () => false, reply: async () => null, note() {}, history: () => [] };
+  const claude = { off: () => false, check: async () => true, ask: async () => { throw new Error('should not be asked'); } };
+  const r = await askApp(createApp({ engine, root: '.', brain, claude }), 'jarvis run a status check');
+  assert.equal(r.say, "All good, sir. Practice trading is running with 3 bots, and the market is open. The free AI model isn't installed yet, so I chat with my own replies. Claude is ready as my last-resort backup.");
+});
+
+test('the Claude Code check runs "claude --version" once', async () => {
+  const spawnFn = fakeSpawn();
+  const calls = [];
+  const fn = (cmd, args, opts) => { calls.push(args); const c = new EventEmitter(); setImmediate(() => c.emit('close', 0)); c.kill = () => {}; return c; };
+  const c = claudeFallback({ spawnFn: fn });
+  assert.equal(await c.check(), true); assert.equal(await c.check(), true);
+  assert.deepEqual(calls, [['--version']]);
+  const gone = claudeFallback({ spawnFn: () => { const x = new EventEmitter(); setImmediate(() => x.emit('error', Object.assign(new Error(), { code: 'ENOENT' }))); return x; } });
+  assert.equal(await gone.check(), false);
+  assert.equal(await gone.ask('hi'), null);
+});

@@ -10,8 +10,19 @@ const send = (res, code, body, type = 'application/json') => {
   res.end(type === 'application/json' ? JSON.stringify(body) : body);
 };
 
+const HEALTH = /\b(status check|system'?s? check|are you working|is everything working|what('?s| is) working|run a (check|diagnostic)|diagnostics?)\b/i;
+
 export function createApp({ engine, root, lights = null, brain = null, claude = null }) {
   let lastSay = '';
+  async function health(st) {
+    const bots = (st.leaderboard || []).length, open = st.market && st.market.open;
+    const parts = [bots ? `Practice trading is running with ${bots} bots, and the market is ${open ? 'open' : 'closed'}.` : `Practice trading is running, and the market is ${open ? 'open' : 'closed'}.`];
+    const local = brain && await brain.available();
+    parts.push(local ? 'My free AI model is on, so I can chat about anything.' : "The free AI model isn't installed yet, so I chat with my own replies.");
+    if (claude && !claude.off()) parts.push(await claude.check() ? 'Claude is ready as my last-resort backup.' : "I can't find Claude Code on this computer, so I can't ask Claude for help.");
+    else parts.push('Asking Claude is turned off.');
+    return `All good, sir. ${parts.join(' ')}`;
+  }
   const version = readVersion(root); // the page reloads itself when this changes after an update
   return http.createServer(async (req, res) => {
     try {
@@ -39,6 +50,7 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
         const { text } = JSON.parse(body || '{}');
         const q = String(text || ''), st = engine.summary();
         // Trading facts come from Jarvis itself, so the numbers are always right; anything else goes to the AI model if there is one.
+        if (HEALTH.test(q)) return send(res, 200, { say: await health(st), from: 'jarvis' });
         const exact = answer(q, st);
         if (exact) { lastSay = exact; if (brain) brain.note(q, exact); return send(res, 200, { say: exact }); }
         // Order: Jarvis's own replies first, then a free AI model on this computer, and Claude only as the last resort.

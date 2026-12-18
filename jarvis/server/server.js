@@ -42,6 +42,9 @@ loop();
 setInterval(loop, cfg.tickMs);
 
 const port = Number(env.PORT || 8787);
-createApp({ engine, root, lights: lightController({ root, env }), brain: chatBrain({ env }), claude: claudeFallback({ env }) }).listen(port, '127.0.0.1', () => {
+const brain = chatBrain({ env }), claude = claudeFallback({ env });
+createApp({ engine, root, lights: lightController({ root, env }), brain, claude }).listen(port, '127.0.0.1', async () => {
   console.log(`Jarvis on http://127.0.0.1:${port}  (${live ? 'LIVE MONEY' : 'paper account'}, tracking ${cfg.symbols.join(', ')})`);
+  console.log(await brain.available() ? `Free AI model: on (${brain.model()})` : 'Free AI model: not installed (optional, see README)');
+  console.log(claude.off() ? 'Claude backup: turned off' : await claude.check() ? 'Claude backup: ready (uses your Claude plan, last resort only)' : 'Claude backup: Claude Code not found (optional)');
 });

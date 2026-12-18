@@ -47,5 +47,20 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000 } 
       child.stdin.end(prompt);
     });
   }
-  return { ask, missing: () => missing };
+  // Is Claude Code on this computer? Runs "claude --version" once and remembers the answer.
+  let found = null;
+  function check() {
+    if (off) return Promise.resolve(false);
+    if (found !== null) return Promise.resolve(found && !missing);
+    return new Promise(resolve => {
+      let child, done = false;
+      const finish = v => { if (done) return; done = true; clearTimeout(timer); found = v; if (!v) missing = true; resolve(v); };
+      try { child = spawnFn('claude', ['--version'], { shell: process.platform === 'win32', windowsHide: true, stdio: ['ignore', 'ignore', 'ignore'] }); }
+      catch { return finish(false); }
+      const timer = setTimeout(() => { try { child.kill(); } catch {} finish(false); }, 15000);
+      child.on('error', () => finish(false));
+      child.on('close', code => finish(code === 0));
+    });
+  }
+  return { ask, check, off: () => off, missing: () => missing };
 }
