@@ -2,13 +2,15 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { readVersion } from './update.js';
 
 const send = (res, code, body, type = 'application/json') => {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
   res.end(type === 'application/json' ? JSON.stringify(body) : body);
 };
 
-export function createApp({ engine, root }) {
+export function createApp({ engine, root, lights = null }) {
+  const version = readVersion(root); // the page reloads itself when this changes after an update
   return http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
@@ -20,8 +22,15 @@ export function createApp({ engine, root }) {
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
         return send(res, 200, fs.readFileSync(path.join(root, 'index.html')), 'text/html; charset=utf-8');
       }
-      if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, engine.summary());
+      if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...engine.summary(), version });
       if (req.method === 'GET' && url.pathname === '/api/report') return send(res, 200, engine.report());
+      if (req.method === 'POST' && url.pathname === '/api/lights') {
+        let body = '';
+        for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
+        const { text } = JSON.parse(body || '{}');
+        const r = lights ? await lights.handle(String(text || '')) : null;
+        return send(res, 200, r || { ok: false, notLights: true });
+      }
       const m = url.pathname.match(/^\/api\/proposals\/([\w-]+)\/(approve|reject)$/);
       if (req.method === 'POST' && m) {
         const p = m[2] === 'approve' ? await engine.approve(m[1]) : engine.reject(m[1]);

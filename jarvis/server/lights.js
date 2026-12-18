@@ -1,0 +1,105 @@
+// Room lights: turns what you say or type ("make my room blue", "lights off", "dim the lights")
+// into a command for the Keepsmile helper (lights/keepsmile.py), which talks to the lights over Bluetooth.
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+
+export const LIGHT_WORDS = /\b(lights?|lamp|leds?|led strip|room)\b/i;
+
+const COLORS = {
+  red: [255, 0, 0], orange: [255, 100, 0], yellow: [255, 200, 0], gold: [255, 170, 0],
+  green: [0, 255, 0], lime: [150, 255, 0], teal: [0, 200, 150], cyan: [0, 255, 255], aqua: [0, 255, 255],
+  blue: [0, 0, 255], 'light blue': [80, 170, 255], 'sky blue': [80, 170, 255], 'dark blue': [0, 0, 160], navy: [0, 0, 120],
+  purple: [140, 0, 255], violet: [160, 60, 255], magenta: [255, 0, 255], pink: [255, 60, 150], 'hot pink': [255, 20, 120],
+  white: [255, 255, 255], warm: [255, 140, 40], 'warm white': [255, 160, 60], cozy: [255, 120, 30],
+};
+const EFFECTS = [[/\b(rainbow|party|disco|colorful|colourful|all the colou?rs)\b/i, 'rainbow'],
+  [/\b(fade|fading|smooth|chill mode)\b/i, 'fade'], [/\b(flash|flashing|strobe|blink)\b/i, 'flash']];
+
+// Returns { change, say } for a light request, or null when the words are not about the lights.
+export function parseLights(text, now = { on: true, rgb: [255, 255, 255], brightness: 100 }) {
+  const t = ` ${String(text).toLowerCase()} `;
+  if (!LIGHT_WORDS.test(t)) return null;
+  const next = { ...now, effect: null };
+  let what = [];
+  if (/\b(off|out)\b/.test(t) && !/\bon\b/.test(t)) return { change: { on: false }, state: { ...now, on: false }, say: 'Lights off.' };
+  if (/\bon\b/.test(t)) { next.on = true; what.push('on'); }
+  const name = Object.keys(COLORS).sort((a, b) => b.length - a.length).find(c => new RegExp(`\\b${c}\\b`).test(t));
+  if (name) { next.rgb = COLORS[name]; next.on = true; what.push(name); }
+  const fx = EFFECTS.find(([re]) => re.test(t));
+  if (fx) { next.effect = fx[1]; next.on = true; what.push(fx[1] + ' mode'); }
+  const n = t.match(/(\d{1,3})\s*(%|percent)/);
+  if (n) next.brightness = Math.max(1, Math.min(100, +n[1]));
+  else if (/\b(full|max|brightest|all the way up)\b/.test(t)) next.brightness = 100;
+  else if (/\b(brighter|more light|turn (it|them) up|brightness up)\b/.test(t)) next.brightness = Math.min(100, (now.brightness || 100) + 25);
+  else if (/\b(dimmer|darker|dim|turn (it|them) down|brightness down|lower)\b/.test(t)) next.brightness = Math.max(5, (now.brightness || 100) - 25);
+  else if (/\b(low|soft|night ?light)\b/.test(t)) next.brightness = 20;
+  if (next.brightness !== now.brightness) { next.on = true; what.push(`at ${next.brightness} percent`); }
+  if (!what.length) return { change: null, say: 'I can turn your lights on or off, change the color, or make them brighter or dimmer. Try "make my room blue".' };
+  return { change: { on: next.on, rgb: next.rgb, brightness: next.brightness, effect: next.effect }, state: { on: next.on, rgb: next.rgb, brightness: next.brightness },
+    say: name || fx ? `Done. Your lights are ${what.filter(w => w !== 'on').join(', ')}.` : `Done. Lights ${what.join(', ')}.` };
+}
+
+const PLAIN_ERRORS = {
+  no_python: "I can't control your lights yet, because Python isn't set up on this computer.",
+  bleak_missing: "I can't control your lights yet. The Bluetooth helper isn't installed. In the black window, type: py -m pip install bleak",
+  not_found: "I couldn't find your lights. Make sure they're plugged in and Bluetooth is on. Close the Keepsmile app on your phone too, because the lights only talk to one device at a time.",
+  failed: "I found your lights but couldn't change them. Try again in a few seconds.",
+  timeout: "Your lights took too long to answer. Try again in a few seconds.",
+};
+
+// Runs the Python helper once and keeps it open, so the Bluetooth connection stays up between commands.
+export function lightController({ root, env = process.env, spawnFn = spawn }) {
+  let proc = null, buf = '', waiting = [], state = { on: true, rgb: [255, 255, 255], brightness: 100 };
+  const script = path.join(root, 'lights', 'keepsmile.py');
+  const candidates = env.LIGHTS_PYTHON ? [[env.LIGHTS_PYTHON, []]]
+    : process.platform === 'win32' ? [['py', ['-3']], ['python', []]] : [['python3', []], ['python', []]];
+  let tried = 0;
+
+  function start() {
+    const [cmd, pre] = candidates[tried];
+    proc = spawnFn(cmd, [...pre, script], { env: { ...env, PYTHONUNBUFFERED: '1' }, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+    const me = proc;
+    me.stdin.on('error', () => {}); // a helper that never started: handled below
+    me.on('error', e => {
+      me.failed = true;
+      if (proc === me) proc = null;
+      if (e.code === 'ENOENT' && tried < candidates.length - 1) { // try the next way of starting Python
+        tried++; start(); for (const w of waiting) proc.stdin.write(w.line); return;
+      }
+      finishAll({ ok: false, error: e.code === 'ENOENT' ? 'no_python' : 'failed' });
+    });
+    me.on('exit', () => { if (me.failed) return; if (proc === me) proc = null; finishAll({ ok: false, error: 'failed' }); });
+    proc.stdout.on('data', d => {
+      buf += d;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1);
+        let reply; try { reply = JSON.parse(line); } catch { continue; }
+        const w = waiting.shift(); if (w) { clearTimeout(w.timer); w.resolve(reply); }
+      }
+    });
+  }
+  function finishAll(reply) { for (const w of waiting.splice(0)) { clearTimeout(w.timer); w.resolve(reply); } }
+
+  function send(change) {
+    return new Promise(resolve => {
+      if (!proc) start();
+      const line = JSON.stringify(change) + '\n';
+      const timer = setTimeout(() => { waiting = waiting.filter(x => x.resolve !== resolve); resolve({ ok: false, error: 'timeout' }); }, 30000);
+      waiting.push({ resolve, timer, line });
+      try { proc.stdin.write(line); } catch { /* the error handler answers */ }
+    });
+  }
+
+  return {
+    async handle(text) {
+      const p = parseLights(text, state);
+      if (!p) return null;
+      if (!p.change) return { ok: true, say: p.say };
+      const r = await send(p.change);
+      if (r.ok) { state = p.state; return { ok: true, say: p.say }; }
+      return { ok: false, error: r.error, say: PLAIN_ERRORS[r.error] || PLAIN_ERRORS.failed };
+    },
+    stop() { if (proc) proc.kill(); },
+  };
+}

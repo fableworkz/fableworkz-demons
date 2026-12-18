@@ -13,6 +13,21 @@ Needs Node 18 or newer. There are no packages to install.
 
 Keep the terminal running. Background paper trading only runs while the server is on.
 
+## Updates
+
+After you download this folder once, you never have to download it again. Each time you run `npm start`, Jarvis checks for a newer version and gets it by itself, and it checks again every hour while it runs. When it finds one, it restarts on its own and the page reloads. Your `.env` file and your saved data in `data/` are never touched. To turn this off, put `UPDATE=off` in `.env`. Use `npm run start-no-update` to start once without checking.
+
+## Room lights
+
+Jarvis can change Keepsmile Bluetooth LED strips (the ones whose name starts with KS03). There is no button. Just say or type things like "make my room blue", "lights off", "turn the lights on", "dim the lights", "lights to 30 percent" or "rainbow lights".
+
+This only works on the computer version, because the phone page can't reach Bluetooth. It needs two things on the computer, one time:
+
+1. **Python 3.12 or newer** from https://www.python.org/downloads/. On Windows, tick **Add python.exe to PATH** in the installer.
+2. **bleak**, the free Bluetooth helper for Python. In a terminal: `py -m pip install bleak` (on Mac or Linux: `python3 -m pip install bleak`).
+
+Turn Bluetooth on. There is no pairing step in Windows settings: Jarvis finds the lights by itself. Close the Keepsmile app on your phone first, because the lights only talk to one thing at a time. If you have more than one set, run `py lights/keepsmile.py scan` to see their names and put one in `.env` as `LIGHTS_NAME=`.
+
 ## How it works
 
 - **Practice first.** On its very first start, the server downloads the last 10 trading days of minute prices and replays them through the same paper trading and evolution. So day one starts with strategies that have already been tested. This takes about a minute. Change the number of days with `WARMUP_DAYS` in `.env`, or set it to `0` to skip. For more practice any time, stop the server and run `npm run practice -- 30` (any number of trading days up to 250). It starts the strategies over, replays those days with simulated money, prints how each strategy did, and saves the result for `npm start` to carry on from.
