@@ -4,7 +4,10 @@
   "type": "module",
   "scripts": {
     "start": "node server/server.js",
+    "practice": "node server/practice.js",
     "test": "node --test server/test/*.test.js"
   },
-  "engines": { "node": ">=18" }
+  "engines": {
+    "node": ">=18"
+  }
 }

@@ -15,7 +15,7 @@ Keep the terminal running. Background paper trading only runs while the server i
 
 ## How it works
 
-- **Practice first.** On its very first start, the server downloads the last 10 trading days of minute prices and replays them through the same paper trading and evolution. So day one starts with strategies that have already been tested. This takes about a minute. Change the number of days with `WARMUP_DAYS` in `.env`, or set it to `0` to skip. Delete `data/state.json` to start over and practice again.
+- **Practice first.** On its very first start, the server downloads the last 10 trading days of minute prices and replays them through the same paper trading and evolution. So day one starts with strategies that have already been tested. This takes about a minute. Change the number of days with `WARMUP_DAYS` in `.env`, or set it to `0` to skip. For more practice any time, stop the server and run `npm run practice -- 30` (any number of trading days up to 250). It starts the strategies over, replays those days with simulated money, prints how each strategy did, and saves the result for `npm start` to carry on from.
 - **Background paper trading.** Every minute while the market is open, 8 strategy variants each trade their own $10,000 of simulated money on live prices. The variants are momentum strategies and mean-reversion strategies.
 - **Improving.** Once a trading day, the worse half of the variants is replaced by small tweaks of the better half. A variant needs 6 hours of history and 2 trades before it is judged.
 - **Champion.** The best eligible variant is the champion. Only the champion's signals become real proposals.
@@ -24,6 +24,13 @@ Keep the terminal running. Background paper trading only runs while the server i
 - **Real money.** Approved orders go to your Alpaca **paper** account until you set `ALPACA_LIVE=true` and use live keys. In live mode the page asks you to confirm again.
 
 Paper results are not a promise. Strategies that do well on recent minutes often stop working, and real fills differ from simulated ones. Run it on paper for a few weeks before you turn on live mode. Nothing here is financial advice.
+
+## On your iPhone
+
+`phone.html` is the phone version, published as the Jarvis page in Claude. Open it in the Claude app. It answers questions out loud and can look up prices and news, but it never trades.
+
+- **Talking:** tap the text box, then the microphone key on the keyboard, and speak. When you stop for 2 seconds, Jarvis sends it by itself, closes the keyboard and answers out loud. Typing on the keys never auto-sends, so you can pause while typing. Turn this off with **Auto-send** at the top.
+- **Sound:** if you hear nothing, check that the ringer switch is not on silent and the volume is up.
 
 ## Tests
 

@@ -146,9 +146,9 @@ function add(role, body, sources) {
 
 async function speak(line) {
   if (tts) {
-    try { setMode('speaking'); await tts.speak(line.slice(0, 2000), { voice: $('voice').value }); }
-    catch {} finally { if (document.body.classList.contains('speaking')) setMode(''); }
-    return;
+    try { setMode('speaking'); await tts.speak(line.slice(0, 2000), { voice: $('voice').value }); return; }
+    catch (e) { if (e && (e.code === 'viewer_stopped' || e.code === 'not_granted')) return; } // else try the browser's voice
+    finally { if (document.body.classList.contains('speaking')) setMode(''); }
   }
   try { // fallback: the browser's own voice
     const u = new SpeechSynthesisUtterance(line); u.pitch = .85;
@@ -216,8 +216,13 @@ text.addEventListener('input', () => {
   clearTimeout(autoTimer);
   if (!text.value.trim()) { typed = false; return; }
   if (!autoSend || typed || busy) return;
-  autoTimer = setTimeout(() => ask(text.value), 2000);
+  // Closing the keyboard ends iPhone dictation, which otherwise keeps the speaker quiet while Jarvis answers.
+  autoTimer = setTimeout(() => { text.blur(); ask(text.value); }, 2000);
 });
+// iPhone Safari only lets a page talk after a tap. Speak nothing on the first tap so later replies, including auto-sent ones, are heard.
+document.addEventListener('pointerdown', () => {
+  try { if (window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch {}
+}, { once: true, capture: true });
 $('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) ask(b.textContent); });
 
 // Mic: Claude's dictation. Tap to start, tap again (or pause) to send.
