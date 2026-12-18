@@ -2,6 +2,7 @@
 // Listens on 127.0.0.1 only: the approve endpoint places orders, so it must not be reachable from other machines.
 import fs from 'node:fs';
 import { createApp } from './app.js';
+import { warmup } from './warmup.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { alpaca } from './broker.js';
@@ -43,7 +44,22 @@ const stateFile = path.join(dataDir, 'state.json');
 const state = fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, 'utf8')) : initialState(cfg, Date.now());
 const save = s => fs.writeFileSync(stateFile + '.tmp', JSON.stringify(s)) || fs.renameSync(stateFile + '.tmp', stateFile);
 
-const engine = new Engine({ broker: alpaca({ keyId: env.ALPACA_KEY_ID, secret: env.ALPACA_SECRET, live }), cfg, state, save });
+const broker = alpaca({ keyId: env.ALPACA_KEY_ID, secret: env.ALPACA_SECRET, live });
+const engine = new Engine({ broker, cfg, state, save });
+
+// First start only: practice on recent history before trading live prices.
+const warmupDays = Number(env.WARMUP_DAYS ?? 10);
+if (!state.warmedUp && warmupDays > 0) {
+  console.log(`Practicing on the last ${warmupDays} trading days of ${cfg.symbols.join(', ')}...`);
+  try {
+    const r = warmup(state, cfg, await broker.history(cfg.symbols, warmupDays));
+    engine.note(`Practiced on ${r.days} past trading days (${r.minutes} minutes of prices). Best strategy: ${r.champion || 'none yet'}.`);
+    console.log(`Practice done: ${r.days} days. Best strategy: ${r.champion || 'none yet'}.`);
+    save(state);
+  } catch (e) {
+    console.error('Practice run failed, starting fresh instead:', e.message);
+  }
+}
 
 let running = false;
 async function loop() {

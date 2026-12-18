@@ -15,6 +15,7 @@ Keep the terminal running. Background paper trading only runs while the server i
 
 ## How it works
 
+- **Practice first.** On its very first start, the server downloads the last 10 trading days of minute prices and replays them through the same paper trading and evolution. So day one starts with strategies that have already been tested. This takes about a minute. Change the number of days with `WARMUP_DAYS` in `.env`, or set it to `0` to skip. Delete `data/state.json` to start over and practice again.
 - **Background paper trading.** Every minute while the market is open, 8 strategy variants each trade their own $10,000 of simulated money on live prices. The variants are momentum strategies and mean-reversion strategies.
 - **Improving.** Once a trading day, the worse half of the variants is replaced by small tweaks of the better half. A variant needs 6 hours of history and 2 trades before it is judged.
 - **Champion.** The best eligible variant is the champion. Only the champion's signals become real proposals.

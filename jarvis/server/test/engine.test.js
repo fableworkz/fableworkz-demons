@@ -156,3 +156,32 @@ test('a strategy that never trades cannot become champion', async () => {
   assert.equal(champion([idle, active], portfolios, {}, 1, 0, 2).id, 'active');
   assert.equal(champion([idle, active], portfolios, {}, 1, 0, 0).id, 'idle');
 });
+
+test('warm-up replays history, evolves, and never proposes trades', async () => {
+  const { warmup } = await import('../warmup.js');
+  const wcfg = { ...cfg, symbols: ['ANT', 'NVDA'], minAgeMs: 0, minTrades: 1 };
+  const state = initialState(wcfg, Date.now());
+  const history = { ANT: [], NVDA: [], OTHER: [{ t: 1, c: 5 }] };
+  const day0 = Date.parse('2026-12-07T14:30:00Z');
+  for (let d = 0; d < 3; d++) for (let m = 0; m < 390; m++) {
+    const t = day0 + d * 86400000 + m * 60000, x = d * 390 + m;
+    history.ANT.push({ t, c: 100 + 5 * Math.sin(x / 40) + x * 0.01 });
+    history.NVDA.push({ t, c: 150 + 8 * Math.sin(x / 25) });
+  }
+  const r = warmup(state, wcfg, history);
+  assert.equal(r.days, 3);
+  assert.equal(r.minutes, 1170);
+  assert.ok(state.variants.some(v => v.generation >= 1), 'expected evolved variants');
+  assert.ok(Object.values(state.portfolios).some(p => p.trades > 0));
+  assert.ok(r.champion, 'expected a champion after practice');
+  assert.equal(state.proposals.length, 0);
+  assert.ok(state.warmedUp && state.prices.ANT && state.prices.NVDA);
+  assert.equal(state.variants.length, 8);
+});
+
+test('warm-up with no history changes nothing', async () => {
+  const { warmup } = await import('../warmup.js');
+  const state = initialState(cfg, 0);
+  assert.deepEqual(warmup(state, cfg, {}), { days: 0, minutes: 0, champion: null });
+  assert.equal(state.warmedUp, undefined);
+});

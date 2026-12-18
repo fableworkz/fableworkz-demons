@@ -35,6 +35,23 @@ export function alpaca({ keyId, secret, live }) {
       } while (token);
       return out;
     },
+    // Past 1-minute bars for warm-up practice: { SYMBOL: [{ t: ms, c: close }, ...] }, oldest first.
+    // Asks for enough calendar days to cover the requested trading days, weekends included.
+    async history(symbols, tradingDays) {
+      const calendarDays = Math.ceil(tradingDays * 7 / 5) + 4;
+      const start = new Date(Date.now() - calendarDays * 86400000).toISOString();
+      const end = new Date(Date.now() - 16 * 60000).toISOString(); // free data is delayed 15 minutes
+      const q = new URLSearchParams({ symbols: symbols.join(','), timeframe: '1Min', start, end, limit: '10000', feed: 'iex' });
+      const out = Object.fromEntries(symbols.map(s => [s, []]));
+      let token;
+      do {
+        if (token) q.set('page_token', token);
+        const res = await call(data, `/v2/stocks/bars?${q}`);
+        for (const [sym, bars] of Object.entries(res.bars || {})) out[sym].push(...bars.map(b => ({ t: Date.parse(b.t), c: b.c })));
+        token = res.next_page_token;
+      } while (token);
+      return out;
+    },
     // Returns { SYMBOL: qty } for shares held in the account.
     async positions() {
       const list = await call(trading, '/v2/positions');
