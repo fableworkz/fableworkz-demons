@@ -38,8 +38,9 @@ def commands(style, c):
         if fx in EFFECTS:
             out.append(bytes([0x5C, 0x00, EFFECTS[fx] + 128, 0, b, 0x00, 0xC5]))
         elif rgb:
-            r, g, bl = (pct(x) for x in rgb)
-            out.append(bytes([0x5A, 0x00, 0x01, r, g, bl, 0x00, b, 0x00, 0xA5]))
+            # Some of these lights ignore the brightness byte, so the color itself is scaled by the brightness.
+            r, g, bl = (max(0, min(100, round(pct(x) * b / 100))) for x in rgb)
+            out.append(bytes([0x5A, 0x00, 0x01, r, g, bl, 0x00, 100, 0x00, 0xA5]))
     else:
         if on is not None:
             out.append(bytes.fromhex("7e0404f00101ff00ef" if on else "7e0404100100ff00ef"))

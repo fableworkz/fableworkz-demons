@@ -19,7 +19,7 @@ After you download this folder once, you never have to download it again. Each t
 
 ## Room lights
 
-Jarvis can change Keepsmile Bluetooth LED strips (the ones whose name starts with KS03). There is no button. Just say or type things like "make my room blue", "lights off", "turn the lights on", "dim the lights", "lights to 30 percent" or "rainbow lights".
+Jarvis can change Keepsmile Bluetooth LED strips (the ones whose name starts with KS03). There is no button. Just say or type things like "make my room blue", "lights off", "turn the lights on", "dim the lights", "make it brighter", "lights to 30 percent", "max brightness" or "rainbow lights".
 
 This only works on the computer version, because the phone page can't reach Bluetooth. It needs two things on the computer, one time:
 
@@ -41,6 +41,7 @@ Turn Bluetooth on. There is no pairing step in Windows settings: Jarvis finds th
 
 - **Live chart.** Click **LIVE CHART**, click a stock in the panel, or say "show me the NVDA chart" to open a TradingView chart of that stock. It moves on its own while the market is open, one-minute bars by default. It needs an internet connection, and it is only for looking: Jarvis does not trade from it.
 - **Heads-ups.** While the market is open, Jarvis says it out loud each time a stock moves another 2 percent from its first price of the day, like "Heads up, sir. ANT is down 2.2 percent since this morning." Keep the page open to hear them.
+- **Everyday questions.** Ask things like "how is paper trading going", "what is NVDA at", "which bot is winning", "what are the bots holding" or "how much money did they make", and Jarvis answers in plain words from what its practice bots are doing. It also copes with common misheard words, like "pay for training". Say "what can you do" to hear the list.
 - **Simple words.** Jarvis talks in everyday words and short sentences, on the computer and the phone. The strategies are called practice bots, because they only use pretend money.
 - **Daily report.** When the market closes, Jarvis writes a report: how much each of the 8 strategies made or lost today and overall, which one leads, how many losing setups they have learned to avoid, and how many proposals you approved. The computer page reads it out loud once after the close. Click **READ TODAY'S REPORT**, or say or type "report", to hear it any time. During the day it gives the numbers so far. The last 30 reports are kept in `data/state.json`.
 

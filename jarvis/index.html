@@ -189,27 +189,37 @@
     "I've run the numbers. The coffee is not optional."
   ];
 
+  // Everyday questions go to the server, which answers in plain words. Null means it is not about trading.
+  async function ask(raw) {
+    try {
+      const r = await fetch('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw }) });
+      if (!r.ok) return null;
+      return (await r.json()).say || null;
+    } catch { return null; }
+  }
+
   async function respond(raw) {
     const q = raw.toLowerCase().trim();
     if (!q) return;
     addLog(raw, 'you');
     let reply;
     if (/\b(report|summary|recap)\b|how did (the|my) strateg/.test(q)) return readReport();
-    if (/\b(lights?|lamp|leds?|room|bluetooth|mirror)\b/.test(q) || /\bscan\b/.test(q)) return lights(raw);
+    if (/\b(lights?|lamp|leds?|room|bluetooth|mirror|brighter|dimmer|brightness|brightest|dimmest)\b/.test(q) || /\bscan\b/.test(q)) return lights(raw);
     if (/\b(chart|graph)\b/.test(q)) {
       const syms = tstate ? tstate.symbols : ['ANT', 'NVDA'];
       const sym = syms.find(x => new RegExp('\\b' + x.toLowerCase() + '\\b').test(q)) || (/nvidia/.test(q) && 'NVDA') || (/anthropic/.test(q) && 'ANT') || syms[0];
       openChart(sym); return say(`Here is the live ${sym} chart, sir.`);
     }
-    else if (/\b(time)\b/.test(q)) reply = `It is ${new Date().toLocaleTimeString()}, sir.`;
+    const said = await ask(raw);
+    if (said) return say(said);
+    if (/\b(time)\b/.test(q)) reply = `It is ${new Date().toLocaleTimeString()}, sir.`;
     else if (/\b(date|day|today)\b/.test(q)) reply = `Today is ${new Date().toLocaleDateString(undefined, { weekday:'long', year:'numeric', month:'long', day:'numeric' })}.`;
     else if (/joke/.test(q)) reply = jokes[Math.floor(Math.random()*jokes.length)];
-    else if (/(investment|stock|market|invest|nvidia|nvda|anthropic|trade|portfolio|strateg)/.test(q)) reply = stockReply(q);
-    else if (/\b(hello|hi|hey|jarvis)\b/.test(q)) reply = 'Good to hear from you. How may I help?';
     else if (/(thank|thanks)/.test(q)) reply = 'Always a pleasure, sir.';
-    else if (/(news)/.test(q))
-      reply = 'No news feed is connected yet. Add a news API key and I will brief you each morning.';
-    else reply = `I heard "${raw}". I am not sure how to handle that yet.`;
+    else if (/^\W*(((hey|hi|hello|ok(ay)?|yo)\s*)?(jarvis)?)?\W*((what'?s up|how are you|you there|sup|good (morning|afternoon|evening))\W*)?$/.test(q)) reply = 'Good to hear from you. How may I help?';
+    else if (/(news)/.test(q)) reply = 'I can\'t read the news on the computer yet. The phone version can do a morning briefing with headlines.';
+    else if (/(investment|stock|market|invest|nvidia|nvda|anthropic|trad|portfolio|strateg|paper|bots?)/.test(q)) reply = "The trading part of me isn't running. Open the black window in the jarvis folder and type npm start.";
+    else reply = 'Sorry, I didn\'t get that. You can ask me things like how is paper trading going, what is NVDA at, which bot is winning, or make my room blue.';
     say(reply);
   }
 
@@ -381,21 +391,6 @@
   $('chartClose').onclick = () => $('chartPanel').classList.remove('open');
   $('chartTabs').onclick = e => { const b = e.target.closest('button'); if (b) openChart(b.dataset.sym); };
   $('quotes').onclick = e => { const r = e.target.closest('.row[data-sym]'); if (r) openChart(r.dataset.sym); };
-  function stockReply(q) {
-    if (!tstate) return "The trading part of me isn't running. Open the black window in the jarvis folder and type npm start.";
-    const s = tstate;
-    const plainSig = { buy: 'would buy right now', sell: 'would sell right now', hold: 'would wait for now' };
-    const parts = s.symbols.map(sym => `${sym} is at ${money(s.prices[sym])}. My top practice bot ${plainSig[s.signals[sym]] || plainSig.hold}.`);
-    if (/anthropic/.test(q) && !s.symbols.includes('ANT'))
-      parts.unshift("I'm not watching Anthropic yet. Add ANT to TICKERS in the .env file, then restart me.");
-    const champ = s.leaderboard.find(r => r.id === s.championId);
-    if (champ) parts.push(`With practice money, that bot is ${champ.returnPct >= 0 ? 'up' : 'down'} ${Math.abs(champ.returnPct).toFixed(1)} percent so far.`);
-    else parts.push("My practice bots are still learning, so I won't suggest trades yet.");
-    const pending = s.proposals.filter(p => p.status === 'pending').length;
-    if (pending) parts.push(`${pending} trade idea${pending > 1 ? 's are' : ' is'} waiting for you to say yes or no.`);
-    return parts.join(' ') + ' This is not financial advice.';
-  }
-
   pollServer();
   setInterval(pollServer, 5000);
 

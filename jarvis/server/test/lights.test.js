@@ -71,3 +71,15 @@ test('a Bluetooth scan only looks, and lists the closest first in plain words', 
   assert.match((await l.handle('make my mirror pink')).say, /can't change your mirror yet/);
   assert.equal(sent.length, 1);
 });
+
+test('brighter and dimmer always do something', () => {
+  const full = { on: true, rgb: [0, 0, 255], brightness: 100 };
+  assert.deepEqual(parseLights('make it brighter', full).change, { on: true, rgb: [0, 0, 255], brightness: 100, effect: null });
+  assert.equal(parseLights('make it brighter', full).say, 'Done. Your lights are as bright as they go.');
+  assert.equal(parseLights('make the lights brighter', { ...full, brightness: 50 }).change.brightness, 75);
+  assert.equal(parseLights('dimmer', full).change.brightness, 75);
+  assert.equal(parseLights('lights to 50%', full).change.brightness, 50);
+  assert.equal(parseLights('lights to half', full).change.brightness, 50);
+  assert.equal(parseLights('lowest brightness', full).change.brightness, 5);
+  assert.equal(parseLights('max brightness', { ...full, brightness: 30 }).change.brightness, 100);
+});

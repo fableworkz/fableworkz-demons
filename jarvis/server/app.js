@@ -3,6 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { readVersion } from './update.js';
+import { answer } from './ask.js';
 
 const send = (res, code, body, type = 'application/json') => {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
@@ -30,6 +31,12 @@ export function createApp({ engine, root, lights = null }) {
         const { text } = JSON.parse(body || '{}');
         const r = lights ? await lights.handle(String(text || '')) : null;
         return send(res, 200, r || { ok: false, notLights: true });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/ask') { // everyday questions, answered from what Jarvis knows
+        let body = '';
+        for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
+        const { text } = JSON.parse(body || '{}');
+        return send(res, 200, { say: answer(String(text || ''), engine.summary()) });
       }
       const m = url.pathname.match(/^\/api\/proposals\/([\w-]+)\/(approve|reject)$/);
       if (req.method === 'POST' && m) {

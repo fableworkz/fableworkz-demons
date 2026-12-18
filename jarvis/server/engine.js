@@ -5,7 +5,7 @@
 //   4. every so often, evolve the population
 // No order reaches the broker until approve() is called with a proposal id.
 import { signal, describe } from './strategy.js';
-import { newPortfolio, returnPct } from './paper.js';
+import { newPortfolio, returnPct, value } from './paper.js';
 import { seedVariants, evolve, champion, rank } from './evolve.js';
 import { trade, avoids, context, learned } from './learn.js';
 import { startDay, buildReport, dayKey } from './report.js';
@@ -167,6 +167,8 @@ export class Engine {
       leaderboard: rank(state.variants, state.portfolios, state.prices, now, cfg.minAgeMs, cfg.minTrades ?? 0).map(r => ({
         id: r.v.id, desc: describe(r.v), generation: r.v.generation,
         returnPct: +r.ret.toFixed(3), trades: state.portfolios[r.v.id].trades, eligible: r.eligible, avoids: learned(r.v).length,
+        kind: r.v.kind, value: +value(state.portfolios[r.v.id], state.prices).toFixed(2), startCash: state.portfolios[r.v.id].startCash,
+        holding: { ...state.portfolios[r.v.id].positions },
       })),
       proposals: state.proposals.slice(-20).reverse(),
       log: state.log.slice(-20).reverse(),

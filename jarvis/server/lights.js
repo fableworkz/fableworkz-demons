@@ -3,7 +3,7 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 
-export const LIGHT_WORDS = /\b(lights?|lamp|leds?|led strip|room)\b/i;
+export const LIGHT_WORDS = /\b(lights?|lamp|leds?|led strip|room|brighter|dimmer|brightness|brightest|dimmest)\b/i;
 
 const COLORS = {
   red: [255, 0, 0], orange: [255, 100, 0], yellow: [255, 200, 0], gold: [255, 170, 0],
@@ -29,11 +29,21 @@ export function parseLights(text, now = { on: true, rgb: [255, 255, 255], bright
   if (fx) { next.effect = fx[1]; next.on = true; what.push(fx[1] + ' mode'); }
   const n = t.match(/(\d{1,3})\s*(%|percent)/);
   if (n) next.brightness = Math.max(1, Math.min(100, +n[1]));
-  else if (/\b(full|max|brightest|all the way up)\b/.test(t)) next.brightness = 100;
+  else if (/\b(half|halfway)\b/.test(t)) next.brightness = 50;
+  else if (/\b(min|minimum|lowest|dimmest|all the way down)\b/.test(t)) next.brightness = 5;
+  else if (/\b(full|max|maximum|brightest|all the way up)\b/.test(t)) next.brightness = 100;
   else if (/\b(brighter|more light|turn (it|them) up|brightness up)\b/.test(t)) next.brightness = Math.min(100, (now.brightness || 100) + 25);
   else if (/\b(dimmer|darker|dim|turn (it|them) down|brightness down|lower)\b/.test(t)) next.brightness = Math.max(5, (now.brightness || 100) - 25);
   else if (/\b(low|soft|night ?light)\b/.test(t)) next.brightness = 20;
   if (next.brightness !== now.brightness) { next.on = true; what.push(`at ${next.brightness} percent`); }
+  const asked = /\b(brighter|more light|turn (it|them) up|brightness up|full|max|maximum|brightest)\b/.test(t) ? 'up'
+    : /\b(dimmer|darker|dim|turn (it|them) down|brightness down|min|minimum|lowest|dimmest)\b/.test(t) ? 'down' : null;
+  // Already at the top or bottom by my count: send it anyway, since the lights may have been changed from the phone app.
+  if (!what.length && asked) {
+    next.on = true;
+    const st = { on: true, rgb: next.rgb, brightness: next.brightness };
+    return { change: { ...st, effect: null }, state: st, say: asked === 'up' ? 'Done. Your lights are as bright as they go.' : 'Done. Your lights are as dim as they go.' };
+  }
   if (!what.length) return { change: null, say: 'I can turn your lights on or off, change the color, or make them brighter or dimmer. Try "make my room blue".' };
   return { change: { on: next.on, rgb: next.rgb, brightness: next.brightness, effect: next.effect }, state: { on: next.on, rgb: next.rgb, brightness: next.brightness },
     say: name || fx ? `Done. Your lights are ${what.filter(w => w !== 'on').join(', ')}.` : `Done. Lights ${what.join(', ')}.` };
