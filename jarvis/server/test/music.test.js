@@ -116,3 +116,16 @@ test('switching the device, and reading the scene playlist', async () => {
   assert.match(await sp.act(parseMusic('play it on the kitchen speaker')), /can't find kitchen/);
   assert.deepEqual((await sp.sceneTracks('PL')).map(t => t.id), ['t1', 't2']);
 });
+
+test('"update yourself" asks the black window to get the newest version', async () => {
+  const { createApp } = await import('../app.js');
+  let asked = 0;
+  const server = createApp({ engine: { summary: () => ({}) }, root: '.', onUpdate: () => asked++ }).listen(0, '127.0.0.1');
+  await new Promise(r => server.once('listening', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const r = await fetch(base + '/api/update', { method: 'POST', headers: { Origin: base } }).then(x => x.json());
+  assert.match(r.say, /newest version/);
+  await new Promise(r => setTimeout(r, 400));
+  assert.equal(asked, 1);
+  server.close();
+});

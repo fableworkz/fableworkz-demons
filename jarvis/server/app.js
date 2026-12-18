@@ -13,7 +13,7 @@ const send = (res, code, body, type = 'application/json') => {
 
 const HEALTH = /\b(status check|system'?s? check|are you working|is everything working|what('?s| is) working|run a (check|diagnostic)|diagnostics?)\b/i;
 
-export function createApp({ engine, root, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, sceneList = '' }) {
+export function createApp({ engine, root, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, sceneList = '', onUpdate = null }) {
   async function readJson(req) {
     let body = '';
     for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
@@ -73,6 +73,12 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
         if (m && music) return send(res, 200, { say: await music.act(m) });
         const r = computer ? await computer.handle(q) : null;
         return send(res, 200, r || { notComputer: true });
+      }
+      // "Update yourself": the black window gets the newest version and starts again. The page reloads by itself after.
+      if (req.method === 'POST' && url.pathname === '/api/update') {
+        if (!onUpdate) return send(res, 200, { say: 'I can only update myself when I was started with npm start. Close the black window and run npm start.' });
+        send(res, 200, { say: "Getting the newest version. I'll be back in a few seconds." });
+        setTimeout(onUpdate, 300); return;
       }
       if (req.method === 'POST' && url.pathname === '/api/lights') {
         let body = '';

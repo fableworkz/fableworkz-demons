@@ -24,9 +24,10 @@ async function check() {
 // If Jarvis stops by mistake, start it again, a few times at most. A setup problem (exit code 2) just stops.
 let child = null, restarting = false, crashes = [];
 function run() {
-  child = spawn(process.execPath, [path.join(root, 'server', 'server.js')], { stdio: 'inherit' });
+  child = spawn(process.execPath, [path.join(root, 'server', 'server.js')], { stdio: 'inherit', env: { ...process.env, JARVIS_SUPERVISED: '1' } });
   child.on('exit', code => {
     if (restarting) return;
+    if (code === 3) { console.log('Checking for a newer Jarvis, like you asked...'); check().then(run); return; } // you said "update yourself"
     if (code === 0 || code === 2 || code === null) process.exit(code ?? 0);
     crashes = crashes.filter(t => Date.now() - t < 10 * 60 * 1000).concat(Date.now());
     if (crashes.length > 5) {

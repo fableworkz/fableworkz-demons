@@ -15,6 +15,8 @@ Keep the terminal running. Background paper trading only runs while the server i
 
 ## Updates
 
+Say or type "update yourself" to get the newest version right away, without closing the black window. The page reloads by itself when it's done.
+
 After you download this folder once, you never have to download it again. Each time you run `npm start`, Jarvis checks for a newer version and gets it by itself, and it checks again every hour while it runs. When it finds one, it restarts on its own and the page reloads. Your `.env` file and your saved data in `data/` are never touched. To turn this off, put `UPDATE=off` in `.env`. Use `npm run start-no-update` to start once without checking.
 
 ## Room lights

@@ -511,6 +511,9 @@
     if (/^\W*(ok(ay)?\W+)?(thank|thanks|thx|ty)\b/.test(q)) return say('Always a pleasure, sir.');
     if (/^\W*(((hey|hi|hello|ok(ay)?|yo)\s*)?(jarvis)?)?\W*((what'?s up|you there|sup|good (afternoon|evening))\W*)?$/.test(q)) return say('Good to hear from you. How may I help?');
     if (/\bnews\b/.test(q)) return say('I can\'t read the news on the computer yet. The phone version can do a morning briefing with headlines.');
+    if (/^\W*(hey\s+)?(jarvis\W+)?(please\s+)?(update yourself|update jarvis|check for (an )?updates?|get (the )?(newest|latest) version|install (the )?update)\W*$/.test(q)) {
+      try { const r = await fetch('/api/update', { method: 'POST' }); const j = await r.json(); return say(j.say); } catch { return say("I couldn't reach the black window."); }
+    }
     const pc = await computerCall({ text: raw });
     if (pc && pc.say) { if (pc.confirm) pendingYes = { token: pc.confirm, at: Date.now() }; refreshMusic(800); return say(pc.say); }
     // Everything else goes to the computer: trading answers, then chat, then (last) Claude.
