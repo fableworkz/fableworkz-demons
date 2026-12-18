@@ -64,13 +64,15 @@ body.listening #mic{background:var(--c);color:var(--bg)}
 #mem button{background:transparent;border:1px solid var(--dim);color:var(--ink);border-radius:16px;padding:6px 12px;font:inherit;font-size:13px;min-height:36px}
 #mem .row{display:flex;gap:8px;margin-top:12px}
 #watch{display:flex;gap:8px;overflow-x:auto;padding:8px 16px 0;position:relative;flex:none;align-items:stretch}
-.card{flex:none;min-width:92px;min-height:52px;padding:6px 10px;border-radius:10px;background:rgba(5,25,50,.8);border:1px solid var(--dim);
+.tile{flex:none;display:flex;flex-direction:column;border-radius:10px;background:rgba(5,25,50,.8);border:1px solid var(--dim);overflow:hidden}
+.card{min-width:92px;min-height:52px;padding:6px 10px;background:transparent;border:0;
   color:var(--ink);font:inherit;text-align:left;display:flex;flex-direction:column;justify-content:center;line-height:1.25}
+.tv{display:block;font-size:12px;color:var(--c);text-decoration:none;padding:6px 10px;border-top:1px solid rgba(58,216,255,.2);min-height:30px}
 .card b{font-size:13px;color:var(--c);letter-spacing:.05em}
 .card span{font-size:15px}
 .card i{font-style:normal;font-size:12px;opacity:.85}
 .card i.up{color:#5dffa8}.card i.down{color:#ff7a8a}
-#wRefresh{flex:none;background:transparent;border:1px dashed var(--dim);color:var(--c);border-radius:10px;padding:0 12px;font:inherit;font-size:13px;min-height:52px}
+#wRefresh{flex:none;background:transparent;border:1px dashed var(--dim);color:var(--c);border-radius:10px;padding:0 12px;font:inherit;font-size:13px;min-height:82px}
 #wNote{font-size:12px;opacity:.6;padding:2px 16px 0;position:relative;flex:none}
 #note{font-size:13px;text-align:center;opacity:.6;padding:0 16px 2px;position:relative}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
@@ -204,6 +206,7 @@ function watchRemove(sym) {
   watch.headlines = watch.headlines.filter(h => h.symbol !== sym);
   saveWatch(); renderWatch(); return true;
 }
+const tvSymbol = sym => ({ ANT: 'NASDAQ:ANT', NVDA: 'NASDAQ:NVDA' }[sym] || sym);
 const money = n => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const chg = n => (n > 0 ? '+' : '') + Number(n).toFixed(2) + '%';
 function renderWatch() {
@@ -217,7 +220,12 @@ function renderWatch() {
     if (q && Number.isFinite(q.change)) { c.textContent = chg(q.change); c.className = q.change > 0 ? 'up' : q.change < 0 ? 'down' : ''; }
     b.append(t, pr, c);
     b.addEventListener('click', () => ask(`How is ${sym} doing today?`));
-    cards.appendChild(b);
+    // TradingView can't load inside this page, so each card links to its live chart there.
+    const a = document.createElement('a'); a.className = 'tv'; a.target = '_blank'; a.rel = 'noopener';
+    a.href = 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(tvSymbol(sym)); a.textContent = 'Live chart';
+    a.setAttribute('aria-label', 'Live ' + sym + ' chart on TradingView');
+    const tile = document.createElement('div'); tile.className = 'tile'; tile.append(b, a);
+    cards.appendChild(tile);
   }
   $('wRefresh').textContent = watch.loading ? 'Updating...' : 'Refresh';
   $('wRefresh').disabled = watch.loading;

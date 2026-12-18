@@ -67,6 +67,18 @@
     background: transparent; }
   .prop .ok { border: 1px solid #6fffb0; color: #6fffb0; } .prop .ok:hover { background: #6fffb0; color: #02060d; }
   .prop .no { border: 1px solid #ff7a7a; color: #ff7a7a; } .prop .no:hover { background: #ff7a7a; color: #02060d; }
+  #quotes .row { cursor: pointer; } #quotes .row:hover .sym { color: #fff; text-decoration: underline; }
+  #chartPanel { position: fixed; left: 350px; right: calc(min(340px, 30vw) + 56px); top: 80px; bottom: 110px; z-index: 5;
+    display: none; flex-direction: column; border: 1px solid var(--c); border-radius: 8px; background: #030b16; padding: 10px; }
+  #chartPanel.open { display: flex; }
+  #chartBar { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; font-size: 12px; letter-spacing: 2px; }
+  #chartBar button { background: transparent; border: 1px solid var(--dim); color: var(--c); border-radius: 4px; padding: 5px 10px;
+    cursor: pointer; letter-spacing: 2px; font-size: 11px; }
+  #chartBar button.on, #chartBar button:hover { border-color: var(--c); background: rgba(58,216,255,.15); }
+  #chartBar .sp { flex: 1; }
+  #tvBox { flex: 1; min-height: 0; position: relative; }
+  #tvBox .tradingview-widget-container, #tvBox .tradingview-widget-container__widget { height: 100%; width: 100%; }
+  #tvNote { font-size: 11px; opacity: .6; margin-top: 6px; }
   #status { position: fixed; left: 50%; top: calc(46% + min(35vmin, 310px) + 16px); transform: translateX(-50%);
     font-size: 13px; letter-spacing: 4px; opacity: .85; white-space: nowrap; }
 </style>
@@ -94,11 +106,17 @@
   <div id="quotes"></div>
   <div id="props"></div>
   <h4>PAPER STRATEGIES</h4>
+  <button id="chartBtn" class="repbtn">LIVE CHART</button>
   <button id="reportBtn" class="repbtn">READ TODAY'S REPORT</button>
   <div id="board" class="lb">--</div>
   <div class="note">Every buy and sell needs your click. Signals are experiments, not financial advice.</div>
 </div>
 <div id="log"></div>
+<div id="chartPanel" role="dialog" aria-label="Live chart">
+  <div id="chartBar"><span>LIVE CHART</span><span id="chartTabs"></span><span class="sp"></span><button id="chartClose">CLOSE</button></div>
+  <div id="tvBox"></div>
+  <div id="tvNote">Chart by TradingView, updating live. Not financial advice.</div>
+</div>
 
 <div id="bar">
   <button id="mic">MIC</button>
@@ -177,6 +195,11 @@
     addLog(raw, 'you');
     let reply;
     if (/\b(report|summary|recap)\b|how did (the|my) strateg/.test(q)) return readReport();
+    if (/\b(chart|graph)\b/.test(q)) {
+      const syms = tstate ? tstate.symbols : ['ANT', 'NVDA'];
+      const sym = syms.find(x => new RegExp('\\b' + x.toLowerCase() + '\\b').test(q)) || (/nvidia/.test(q) && 'NVDA') || (/anthropic/.test(q) && 'ANT') || syms[0];
+      openChart(sym); return say(`Here is the live ${sym} chart, sir.`);
+    }
     else if (/\b(time)\b/.test(q)) reply = `It is ${new Date().toLocaleTimeString()}, sir.`;
     else if (/\b(date|day|today)\b/.test(q)) reply = `Today is ${new Date().toLocaleDateString(undefined, { weekday:'long', year:'numeric', month:'long', day:'numeric' })}.`;
     else if (/joke/.test(q)) reply = jokes[Math.floor(Math.random()*jokes.length)];
@@ -240,7 +263,7 @@
 
     $('quotes').innerHTML = s.symbols.map(sym => {
       const sig = s.signals[sym] || 'hold';
-      return `<div class="row"><span class="sym">${esc(sym)}</span><span>${money(s.prices[sym])}</span><span class="${sig}">${esc(sig.toUpperCase())}</span></div>`;
+      return `<div class="row" data-sym="${esc(sym)}" title="Open the live chart"><span class="sym">${esc(sym)}</span><span>${money(s.prices[sym])}</span><span class="${sig}">${esc(sig.toUpperCase())}</span></div>`;
     }).join('');
 
     const pending = s.proposals.filter(p => p.status === 'pending');
@@ -295,6 +318,31 @@
     } catch { say('The trading server is not running, so I have no report. Start it with npm start.'); }
   }
   $('reportBtn').onclick = readReport;
+
+  // ---- Live chart: TradingView's chart widget, which updates on its own while the market is open ----
+  const tvSymbol = sym => ({ ANT: 'NASDAQ:ANT', NVDA: 'NASDAQ:NVDA' }[sym] || sym);
+  let chartSym = null;
+  function openChart(sym) {
+    const syms = tstate ? tstate.symbols : ['ANT', 'NVDA'];
+    sym = sym || chartSym || syms[0];
+    $('chartPanel').classList.add('open');
+    $('chartTabs').innerHTML = syms.map(x => `<button data-sym="${esc(x)}" class="${x === sym ? 'on' : ''}">${esc(x)}</button>`).join(' ');
+    if (sym === chartSym && $('tvBox').firstChild) return;
+    chartSym = sym;
+    const box = $('tvBox'); box.textContent = '';
+    const wrap = document.createElement('div'); wrap.className = 'tradingview-widget-container';
+    const inner = document.createElement('div'); inner.className = 'tradingview-widget-container__widget';
+    const sc = document.createElement('script');
+    sc.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js'; sc.async = true;
+    sc.textContent = JSON.stringify({ autosize: true, symbol: tvSymbol(sym), interval: '1', timezone: 'America/New_York', theme: 'dark',
+      style: '1', locale: 'en', allow_symbol_change: true, hide_side_toolbar: true, support_host: 'https://www.tradingview.com' });
+    sc.onerror = () => { box.textContent = 'The TradingView chart could not load. Check your internet connection.'; };
+    wrap.append(inner, sc); box.appendChild(wrap);
+  }
+  $('chartBtn').onclick = () => openChart();
+  $('chartClose').onclick = () => $('chartPanel').classList.remove('open');
+  $('chartTabs').onclick = e => { const b = e.target.closest('button'); if (b) openChart(b.dataset.sym); };
+  $('quotes').onclick = e => { const r = e.target.closest('.row[data-sym]'); if (r) openChart(r.dataset.sym); };
   function stockReply(q) {
     if (!tstate) return 'The trading server is not running. Start it with npm start in the jarvis folder, then open this page from it.';
     const s = tstate;
