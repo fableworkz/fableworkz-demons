@@ -4,123 +4,201 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>J.A.R.V.I.S.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&display=swap">
 <style>
-  :root { --c: #3ad8ff; --dim: #1a6fa0; }
+  /* An original holographic look: glass panels with corner brackets, and one bright reactor in the middle.
+     The reactor's colour follows what Jarvis is doing: cyan waiting, green listening, amber thinking, white-hot talking. */
+  :root {
+    --void: #020b14; --glass: rgba(9, 36, 58, .46); --edge: rgba(82, 228, 255, .28);
+    --c: #52e4ff; --ice: #dcfaff; --amber: #ffb547; --red: #ff6170; --green: #63ffb4;
+    --dim: #2a7da3; --text: #cfeefa; --muted: #7fb3c9;
+    --accent: var(--c); --lvl: 0;
+    --hud: "Rajdhani", "Bahnschrift", "Segoe UI", sans-serif;
+    --read: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  }
+  body[data-state="listening"] { --accent: var(--green); }
+  body[data-state="thinking"] { --accent: var(--amber); }
+  body[data-state="speaking"] { --accent: var(--ice); }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { height: 100%; background: #02060d; color: var(--c);
-    font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif; overflow: hidden; }
-  body::before { content: ""; position: fixed; inset: 0;
-    background: radial-gradient(ellipse at center, rgba(20,80,160,.35), transparent 70%);
-    pointer-events: none; }
-  .grid { position: fixed; inset: 0; opacity: .12; pointer-events: none;
-    background-image: linear-gradient(var(--c) 1px, transparent 1px),
-      linear-gradient(90deg, var(--c) 1px, transparent 1px);
-    background-size: 60px 60px; transform: perspective(600px) rotateX(60deg) translateY(-20%); }
-  header { position: fixed; top: 20px; left: 28px; right: 28px; display: flex;
-    justify-content: space-between; font-size: 13px; letter-spacing: 3px; opacity: .8; }
-  #hud { position: fixed; left: 50%; top: 46%; width: min(70vmin, 620px); height: min(70vmin, 620px);
-    transform: translate(-50%, -50%); }
-  #hud .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid transparent; }
-  #hud .r1 { border-top-color: var(--c); border-bottom-color: var(--dim); animation: spin 9s linear infinite; }
-  #hud .r2 { inset: 8%; border-left-color: var(--c); border-right-color: var(--dim); animation: spin 6s linear infinite reverse; }
-  #hud .r3 { inset: 16%; border: 1px dashed var(--dim); animation: spin 14s linear infinite; }
-  #hud .r4 { inset: 24%; border: 3px dotted var(--c); opacity: .6; animation: spin 4s linear infinite; }
+  html, body { height: 100%; }
+  body { background: var(--void); color: var(--text); font: 15px/1.55 var(--read); overflow: hidden;
+    display: grid; grid-template-columns: minmax(280px, 330px) 1fr minmax(300px, 380px);
+    grid-template-rows: auto 1fr auto; gap: 16px; padding: 16px 22px 20px; }
+  body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: -1;
+    background: radial-gradient(ellipse 55% 60% at 50% 45%, rgba(30, 110, 170, .28), transparent 70%),
+      radial-gradient(ellipse 40% 30% at 50% 100%, rgba(255, 181, 71, .06), transparent 70%); }
+  .grid { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .07;
+    background-image: radial-gradient(var(--c) 1px, transparent 1.4px); background-size: 26px 26px;
+    mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%); }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+  header { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; font-family: var(--hud);
+    font-weight: 600; letter-spacing: .08em; color: var(--muted); }
+  header .mark { color: var(--c); font-size: 22px; letter-spacing: .32em; text-shadow: 0 0 12px rgba(82,228,255,.6); }
+  header .line { flex: 1; height: 1px; background: linear-gradient(90deg, var(--edge), transparent 80%); }
+  header #clock { color: var(--ice); font-size: 20px; font-variant-numeric: tabular-nums; }
+  #stats { display: none; }
+
+  /* Glass panel with lit corner brackets */
+  .panel { position: relative; background: var(--glass); border: 1px solid var(--edge); padding: 14px 16px;
+    backdrop-filter: blur(8px); clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+    box-shadow: inset 0 0 40px rgba(82, 228, 255, .05); }
+  .panel::before, .panel::after { content: ""; position: absolute; width: 18px; height: 18px; pointer-events: none; }
+  .panel::before { left: 0; top: 0; border-left: 2px solid var(--c); border-top: 2px solid var(--c); }
+  .panel::after { right: 0; bottom: 0; border-right: 2px solid var(--c); border-bottom: 2px solid var(--c); }
+  .panel h2 { font: 700 16px/1.2 var(--hud); letter-spacing: .1em; color: var(--c); margin-bottom: 8px;
+    display: flex; align-items: center; gap: 8px; }
+  .panel h2 .tag { font-size: 12px; font-weight: 600; letter-spacing: .06em; color: var(--amber);
+    border: 1px solid rgba(255,181,71,.5); padding: 0 6px; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+  #left { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow-y: auto; padding-right: 4px; }
+  #stocks .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  #stocks .mode { font: 700 13px var(--hud); letter-spacing: .08em; color: var(--green); }
+  #stocks .mode.live { color: var(--red); }
+  #quotes { margin: 8px 0; }
+  #quotes .row { cursor: pointer; padding: 7px 4px; border-bottom: 1px solid rgba(82,228,255,.12); font-variant-numeric: tabular-nums; }
+  #quotes .row:hover { background: rgba(82,228,255,.07); }
+  #quotes .sym { font: 700 17px var(--hud); letter-spacing: .08em; color: var(--ice); min-width: 56px; }
+  #quotes .row > span:nth-child(2) { font-size: 15px; }
+  #quotes .row > span:last-child { font: 700 13px var(--hud); letter-spacing: .08em; min-width: 40px; text-align: right; }
+  .buy { color: var(--green); } .sell { color: var(--red); } .hold { color: var(--muted); }
+  .btns { display: flex; gap: 8px; margin: 10px 0; }
+  .repbtn { flex: 1; padding: 8px 6px; background: rgba(82,228,255,.06); border: 1px solid var(--edge); color: var(--c);
+    cursor: pointer; font: 600 14px var(--hud); letter-spacing: .06em; }
+  .repbtn:hover { background: rgba(82,228,255,.18); border-color: var(--c); }
+  #stocks h4 { font: 600 13px var(--hud); letter-spacing: .08em; color: var(--muted); margin: 6px 0 4px; }
+  #stocks .lb { font-size: 12.5px; line-height: 1.6; color: var(--muted); }
+  #stocks .lb .champ { color: var(--ice); }
+  .prop { border: 1px solid rgba(255,181,71,.6); padding: 10px; margin: 8px 0; background: rgba(255,181,71,.07); }
+  .prop .act { display: flex; gap: 8px; margin-top: 8px; }
+  .prop button { flex: 1; padding: 7px; cursor: pointer; font: 700 14px var(--hud); letter-spacing: .08em; background: transparent; }
+  .prop .ok { border: 1px solid var(--green); color: var(--green); } .prop .ok:hover { background: var(--green); color: var(--void); }
+  .prop .no { border: 1px solid var(--red); color: var(--red); } .prop .no:hover { background: var(--red); color: var(--void); }
+
+  #invest .plan { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; padding: 8px 0; border-bottom: 1px solid rgba(82,228,255,.12); }
+  #invest .plan b { font: 700 15px var(--hud); letter-spacing: .05em; color: var(--ice); }
+  #invest .plan .pc { font: 700 17px var(--hud); text-align: right; font-variant-numeric: tabular-nums; }
+  #invest .plan small { grid-column: 1 / -1; color: var(--muted); font-size: 12.5px; }
+  #investChart { width: 100%; height: 56px; margin-top: 8px; display: block; }
+  #investChart .l1 { stroke: var(--c); } #investChart .l2 { stroke: var(--amber); }
+  .key { display: inline-block; width: 10px; height: 2px; vertical-align: middle; margin-right: 4px; }
+
+  /* The reactor */
+  #center { grid-column: 2; grid-row: 2; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; }
+  #hud { position: relative; width: min(100%, 58vh, 560px); aspect-ratio: 1; }
+  #hud svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  #hud .arc { fill: none; stroke: var(--accent); transition: stroke .4s; filter: drop-shadow(0 0 4px var(--accent)); }
+  #hud .warm { fill: none; stroke: var(--amber); filter: drop-shadow(0 0 5px var(--amber)); }
+  #hud .faint { fill: none; stroke: var(--dim); opacity: .55; }
+  #hud .spin { transform-box: view-box; transform-origin: 50% 50%; animation: spin var(--t, 20s) linear infinite; }
+  #hud .rev { animation-direction: reverse; }
+  body[data-state="thinking"] #hud .spin, body[data-state="speaking"] #hud .spin { animation-duration: calc(var(--t, 20s) / 3); }
+  body[data-state="listening"] #hud .spin { animation-duration: calc(var(--t, 20s) / 1.6); }
   @keyframes spin { to { transform: rotate(360deg); } }
-  #core { position: absolute; left: 50%; top: 50%; width: 36%; height: 36%; transform: translate(-50%, -50%);
-    border-radius: 50%; background: radial-gradient(circle, #bff6ff 0%, var(--c) 30%, rgba(20,120,200,.2) 70%, transparent 72%);
-    box-shadow: 0 0 60px var(--c), 0 0 140px #1a7fd0; transition: transform .15s; }
-  #core.talking { transform: translate(-50%, -50%) scale(1.12); }
-  #wave { position: absolute; left: 50%; bottom: 6%; transform: translateX(-50%); width: 80%; height: 90px; }
-  #log { position: fixed; right: 28px; top: 90px; width: min(340px, 30vw); bottom: 150px; overflow-y: auto;
-    font-size: 14px; line-height: 1.5; padding-right: 8px; }
-  #log p { margin-bottom: 10px; padding: 8px 12px; border-left: 2px solid var(--c); background: rgba(10,40,80,.35); }
-  #log p.you { border-color: #7cf; color: #bfeaff; text-align: right; border-left: none; border-right: 2px solid #7cf; }
-  #stats { display: none; } /* replaced by the trading panel */
-  #stats-old { position: fixed; left: 28px; top: 90px; width: 240px; font-size: 13px; line-height: 1.8; }
-  #stats b { display: block; font-size: 22px; font-weight: 300; letter-spacing: 2px; }
-  #bar { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); display: flex; gap: 10px;
-    width: min(680px, 90vw); }
-  #bar input { flex: 1; background: rgba(5,25,50,.7); border: 1px solid var(--dim); color: var(--c);
-    padding: 14px 16px; font-size: 16px; border-radius: 6px; outline: none; }
-  #bar input:focus { border-color: var(--c); box-shadow: 0 0 16px rgba(58,216,255,.4); }
-  #bar button { background: transparent; border: 1px solid var(--c); color: var(--c); padding: 0 20px;
-    border-radius: 6px; cursor: pointer; font-size: 14px; letter-spacing: 2px; }
-  #bar button:hover, #bar button.on { background: var(--c); color: #02060d; }
-  #stocks { position: fixed; left: 28px; top: 80px; width: 300px; max-height: calc(100vh - 200px); overflow-y: auto;
-    font-size: 13px; line-height: 1.5; border: 1px solid var(--dim); border-radius: 8px; padding: 12px;
-    background: rgba(5,25,50,.55); }
-  #stocks h4 { font-weight: 400; letter-spacing: 3px; font-size: 12px; opacity: .7; margin: 8px 0 4px; }
-  #stocks .row { display: flex; justify-content: space-between; }
-  #stocks .sym { letter-spacing: 2px; }
-  #stocks .buy { color: #6fffb0; } #stocks .sell { color: #ff7a7a; }
-  #stocks .mode { font-weight: 600; letter-spacing: 2px; }
-  #stocks .mode.live { color: #ff7a7a; }
-  #stocks .note { font-size: 11px; opacity: .6; margin-top: 8px; }
-  #stocks .lb { font-size: 11px; opacity: .85; }
-  #stocks .lb .champ { color: #fff; }
-  .repbtn { width: 100%; margin: 2px 0 8px; padding: 7px; background: transparent; border: 1px solid var(--c);
-    color: var(--c); border-radius: 4px; cursor: pointer; letter-spacing: 2px; font-size: 11px; }
-  .repbtn:hover { background: var(--c); color: #02060d; }
-  .prop { border: 1px solid var(--c); border-radius: 6px; padding: 8px; margin: 6px 0; background: rgba(58,216,255,.08); }
-  .prop .act { display: flex; gap: 6px; margin-top: 6px; }
-  .prop button { flex: 1; padding: 6px; border-radius: 4px; cursor: pointer; font-weight: 600; letter-spacing: 1px;
-    background: transparent; }
-  .prop .ok { border: 1px solid #6fffb0; color: #6fffb0; } .prop .ok:hover { background: #6fffb0; color: #02060d; }
-  .prop .no { border: 1px solid #ff7a7a; color: #ff7a7a; } .prop .no:hover { background: #ff7a7a; color: #02060d; }
-  #quotes .row { cursor: pointer; } #quotes .row:hover .sym { color: #fff; text-decoration: underline; }
-  #chartPanel { position: fixed; left: 350px; right: calc(min(340px, 30vw) + 56px); top: 80px; bottom: 110px; z-index: 5;
-    display: none; flex-direction: column; border: 1px solid var(--c); border-radius: 8px; background: #030b16; padding: 10px; }
+  #core { position: absolute; left: 50%; top: 50%; width: 30%; height: 30%; border-radius: 50%;
+    transform: translate(-50%, -50%) scale(calc(1 + var(--lvl) * .14));
+    background: radial-gradient(circle, #fff 0%, var(--ice) 18%, var(--accent) 42%, rgba(30,120,190,.25) 68%, transparent 71%);
+    box-shadow: 0 0 calc(40px + var(--lvl) * 50px) var(--accent), 0 0 120px rgba(40,140,220,.45);
+    transition: background .4s, box-shadow .12s; }
+  #wave { position: absolute; left: 10%; bottom: 8%; width: 80%; height: 70px; opacity: .85; }
+  #status { margin-top: 14px; font: 700 15px var(--hud); letter-spacing: .3em; color: var(--accent);
+    text-shadow: 0 0 10px var(--accent); transition: color .4s; text-align: center; max-width: 100%; }
+
+  /* Conversation */
+  #talk { grid-column: 3; grid-row: 2; display: flex; flex-direction: column; min-height: 0; }
+  #log { flex: 1; overflow-y: auto; padding-right: 6px; scroll-behavior: smooth; }
+  #log p { margin: 0 0 10px; padding: 9px 12px; background: rgba(82,228,255,.06); border-left: 2px solid var(--c); color: var(--text); }
+  #log p.you { margin-left: 28px; background: rgba(255,181,71,.07); border-left: none; border-right: 2px solid var(--amber); color: #ffe7c2; text-align: right; }
+
+  #bar { grid-column: 1 / -1; grid-row: 3; display: flex; gap: 10px; width: min(760px, 100%); justify-self: center; }
+  #bar input { flex: 1; background: rgba(6, 26, 44, .8); border: 1px solid var(--edge); padding: 14px 16px; font-size: 16px; color: var(--ice);
+    outline: none; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+  #bar input::placeholder { color: var(--muted); }
+  #bar input:focus { border-color: var(--c); box-shadow: inset 0 0 18px rgba(82,228,255,.18); }
+  #bar button { background: rgba(82,228,255,.08); border: 1px solid var(--c); color: var(--c); padding: 0 22px; cursor: pointer;
+    font: 700 16px var(--hud); letter-spacing: .14em; }
+  #bar button:hover { background: rgba(82,228,255,.2); }
+  #bar button.on { background: var(--green); border-color: var(--green); color: var(--void); box-shadow: 0 0 18px var(--green); }
+
+  #chartPanel { position: absolute; inset: 0; z-index: 5; display: none; flex-direction: column; background: rgba(2, 11, 20, .96); padding: 12px; }
   #chartPanel.open { display: flex; }
-  #chartBar { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; font-size: 12px; letter-spacing: 2px; }
-  #chartBar button { background: transparent; border: 1px solid var(--dim); color: var(--c); border-radius: 4px; padding: 5px 10px;
-    cursor: pointer; letter-spacing: 2px; font-size: 11px; }
-  #chartBar button.on, #chartBar button:hover { border-color: var(--c); background: rgba(58,216,255,.15); }
+  #chartBar { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; font: 700 15px var(--hud); letter-spacing: .08em; color: var(--c); }
+  #chartBar button { background: transparent; border: 1px solid var(--edge); color: var(--c); padding: 4px 12px; cursor: pointer; font: 600 14px var(--hud); letter-spacing: .06em; }
+  #chartBar button.on, #chartBar button:hover { border-color: var(--c); background: rgba(82,228,255,.15); }
   #chartBar .sp { flex: 1; }
   #tvBox { flex: 1; min-height: 0; position: relative; }
   #tvBox .tradingview-widget-container, #tvBox .tradingview-widget-container__widget { height: 100%; width: 100%; }
-  #tvNote { font-size: 11px; opacity: .6; margin-top: 6px; }
-  #status { position: fixed; left: 50%; top: calc(46% + min(35vmin, 310px) + 16px); transform: translateX(-50%);
-    font-size: 13px; letter-spacing: 4px; opacity: .85; white-space: nowrap; }
+  #tvNote { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+  @media (max-width: 1000px) {
+    body { overflow: auto; height: auto; min-height: 100%; grid-template-columns: 1fr; grid-template-rows: auto; }
+    #center, #left, #talk, #bar { grid-column: 1; grid-row: auto; }
+    #center { order: 1; } #talk { order: 2; height: 50vh; } #left { order: 3; overflow: visible; } #bar { order: 4; position: sticky; bottom: 10px; }
+    #hud { width: min(80vw, 420px); }
+  }
+  @media (prefers-reduced-motion: reduce) { #hud .spin { animation: none; } #log { scroll-behavior: auto; } }
 </style>
 </head>
-<body>
+<body data-state="idle">
 <div class="grid"></div>
-<header><span>J.A.R.V.I.S. // ONLINE</span><span id="clock"></span></header>
+<header><span class="mark">JARVIS</span><span>Online <span id="uptime">00:00:00</span></span><span class="line"></span><span id="clock"></span></header>
+<div id="stats"><b id="cpu">--</b><b id="net">SECURE</b></div>
 
-<div id="stats">
-  <span>SYSTEM</span><b id="uptime">00:00:00</b>
-  <span>CPU / MEM (simulated)</span><b id="cpu">--</b>
-  <span>NETWORK</span><b id="net">SECURE</b>
-</div>
+<aside id="left">
+  <section id="stocks" class="panel" aria-label="Day trading">
+    <div class="row"><h2>Day trading</h2><span class="mode" id="mode">SERVER OFFLINE</span></div>
+    <div id="market" class="note" style="margin-top:0">Start it with: npm start</div>
+    <div id="quotes"></div>
+    <div id="props"></div>
+    <div class="btns"><button id="chartBtn" class="repbtn">Live chart</button><button id="reportBtn" class="repbtn">Today's report</button></div>
+    <h4>Practice bots</h4>
+    <div id="board" class="lb">--</div>
+    <div class="note">Every real buy and sell needs your click. Practice only, not financial advice.</div>
+  </section>
+  <section id="invest" class="panel" aria-label="Long-term investing">
+    <h2>Long-term investing <span class="tag">practice</span></h2>
+    <div id="investBody" class="note" style="margin-top:0">Starts the next time the market is open.</div>
+    <svg id="investChart" viewBox="0 0 300 56" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <div class="btns"><button id="investBtn" class="repbtn">Tell me how it's doing</button></div>
+    <div class="note">Its own $10,000 of pretend money that buys and holds for weeks or months. Not financial advice.</div>
+  </section>
+</aside>
 
-<div id="hud">
-  <div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><div class="ring r4"></div>
-  <div id="core"></div>
-  <canvas id="wave" width="800" height="90"></canvas>
-</div>
-<div id="status">STANDBY</div>
+<main id="center">
+  <div id="hud" aria-hidden="true">
+    <svg viewBox="0 0 400 400">
+      <circle class="faint" cx="200" cy="200" r="194" stroke-width="1" stroke-dasharray="1.2 9"/>
+      <g class="spin" style="--t:28s"><circle class="arc" cx="200" cy="200" r="180" stroke-width="2.5" stroke-dasharray="210 40 90 40 150 600"/>
+        <circle class="warm" cx="200" cy="200" r="180" stroke-width="5" stroke-dasharray="34 1097" stroke-dashoffset="-260"/></g>
+      <g class="spin rev" style="--t:18s"><circle class="faint" cx="200" cy="200" r="164" stroke-width="7" stroke-dasharray="2 6"/></g>
+      <g class="spin" style="--t:12s"><circle class="arc" cx="200" cy="200" r="146" stroke-width="1.5" stroke-dasharray="60 30 10 30"/></g>
+      <g class="spin rev" style="--t:40s"><circle class="arc" cx="200" cy="200" r="126" stroke-width="12" stroke-dasharray="22.5 4.2" opacity=".35"/></g>
+      <g class="spin" style="--t:7s"><circle class="warm" cx="200" cy="200" r="108" stroke-width="2" stroke-dasharray="80 600"/>
+        <circle class="arc" cx="200" cy="200" r="108" stroke-width="2" stroke-dasharray="80 600" stroke-dashoffset="-340"/></g>
+      <circle class="faint" cx="200" cy="200" r="96" stroke-width="1"/>
+    </svg>
+    <div id="core"></div>
+    <canvas id="wave" width="800" height="90"></canvas>
+  </div>
+  <div id="status">STANDBY</div>
+  <div id="chartPanel" class="panel" role="dialog" aria-label="Live chart">
+    <div id="chartBar"><span>Live chart</span><span id="chartTabs"></span><span class="sp"></span><button id="chartClose">Close</button></div>
+    <div id="tvBox"></div>
+    <div id="tvNote">Chart by TradingView, updating live. Not financial advice.</div>
+  </div>
+</main>
 
-<div id="stocks">
-  <div class="row"><span>TRADING</span><span class="mode" id="mode">SERVER OFFLINE</span></div>
-  <div id="market" class="note" style="margin-top:2px">Start it with: npm start</div>
-  <div id="quotes"></div>
-  <div id="props"></div>
-  <h4>PAPER STRATEGIES</h4>
-  <button id="chartBtn" class="repbtn">LIVE CHART</button>
-  <button id="reportBtn" class="repbtn">READ TODAY'S REPORT</button>
-  <div id="board" class="lb">--</div>
-  <div class="note">Every buy and sell needs your click. Signals are experiments, not financial advice.</div>
-</div>
-<div id="log"></div>
-<div id="chartPanel" role="dialog" aria-label="Live chart">
-  <div id="chartBar"><span>LIVE CHART</span><span id="chartTabs"></span><span class="sp"></span><button id="chartClose">CLOSE</button></div>
-  <div id="tvBox"></div>
-  <div id="tvNote">Chart by TradingView, updating live. Not financial advice.</div>
-</div>
+<section id="talk" class="panel" aria-label="Conversation">
+  <h2>Conversation</h2>
+  <div id="log" aria-live="polite"></div>
+</section>
 
 <div id="bar">
-  <button id="mic">MIC</button>
-  <input id="text" placeholder="Type a command, e.g. 'what time is it' or 'tell me a joke'" autocomplete="off">
+  <button id="mic" title="Talk to Jarvis">MIC</button>
+  <input id="text" placeholder="Ask anything, like 'how are my investments doing'" autocomplete="off" aria-label="Message to Jarvis">
   <button id="send">SEND</button>
 </div>
 
@@ -142,11 +220,21 @@
     $('cpu').textContent = `${Math.floor(20 + Math.random()*30)}% / ${Math.floor(40 + Math.random()*20)}%`;
   }, 1000);
 
+  // The reactor's colour follows the status line: listening, thinking, speaking, or waiting.
+  const pageBody = document.body;
+  const WAVE = { idle: '#52e4ff', listening: '#63ffb4', thinking: '#ffb547', speaking: '#dcfaff' };
+  function syncState() {
+    const t = statusEl.textContent;
+    pageBody.dataset.state = /SPEAK/.test(t) ? 'speaking' : /THINK/.test(t) ? 'thinking' : /LISTEN/.test(t) ? 'listening' : 'idle';
+  }
+  new MutationObserver(syncState).observe(statusEl, { childList: true, characterData: true, subtree: true });
+
   // Waveform animation
   function drawWave() {
     const w = wave.width, h = wave.height;
     wctx.clearRect(0, 0, w, h);
-    wctx.strokeStyle = '#3ad8ff'; wctx.lineWidth = 2; wctx.shadowBlur = 12; wctx.shadowColor = '#3ad8ff';
+    const col = WAVE[pageBody.dataset.state] || WAVE.idle;
+    wctx.strokeStyle = col; wctx.lineWidth = 2; wctx.shadowBlur = 12; wctx.shadowColor = col;
     wctx.beginPath();
     const amp = (speaking ? 30 : 6) + level * 30;
     for (let x = 0; x <= w; x += 4) {
@@ -156,6 +244,7 @@
     }
     wctx.stroke();
     core.classList.toggle('talking', speaking);
+    core.style.setProperty('--lvl', speaking ? (0.35 + level * 0.65).toFixed(2) : '0');
     requestAnimationFrame(drawWave);
   }
   drawWave();
@@ -474,7 +563,7 @@
   let tstate = null, seenVersion = null;
   const announced = new Set();
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
-  const money = n => n == null ? '--' : '$' + Number(n).toFixed(2);
+  const money = n => n == null ? '--' : '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   // Heads-ups: when a stock moves another 2% from its first price of the day, Jarvis says so once.
   const MOVE_STEP = 2;
@@ -586,6 +675,8 @@
           <button class="no" data-id="${esc(p.id)}" data-act="reject">REJECT</button></div>
       </div>`).join('');
 
+    renderInvest(s.invest);
+
     $('board').innerHTML = s.leaderboard.slice(0, 6).map(r =>
       `<div class="${r.id === s.championId ? 'champ' : ''}">${r.id === s.championId ? '&#9733; ' : ''}${r.returnPct >= 0 ? '+' : ''}${r.returnPct.toFixed(2)}% · ${esc(r.desc)} · gen ${r.generation}${r.avoids ? ` · avoids ${r.avoids}` : ''}${r.eligible ? '' : ' (warming up)'}</div>`
     ).join('') || '--';
@@ -601,6 +692,25 @@
       say(`Sir, I would like to ${p.side} ${p.qty} shares of ${p.symbol} at about ${Math.round(p.price)} dollars. Approve it on screen if you agree.`);
     }
   }
+
+  // Long-term practice investing panel
+  function renderInvest(inv) {
+    if (!inv || !inv.lump.buys) { $('investBody').textContent = 'Starts the next time the market is open.'; $('investChart').innerHTML = ''; return; }
+    const pc = n => `<span class="pc ${n > 0.05 ? 'buy' : n < -0.05 ? 'sell' : ''}">${n > 0 ? '+' : ''}${n.toFixed(1)}%</span>`;
+    const next = inv.nextBuyAt ? `next $${inv.amount} on ${new Date(inv.nextBuyAt).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}` : inv.steady.cashLeft < 1 ? 'all in, now holding' : `next $${inv.amount} when the market opens`;
+    $('investBody').className = '';
+    $('investBody').innerHTML =
+      `<div class="plan"><b><i class="key" style="background:var(--c)"></i>Steady, $${inv.amount} every ${inv.everyDays === 7 ? 'week' : inv.everyDays + ' days'}</b>${pc(inv.steady.gainPct)}<small>Put in ${money(inv.steady.putIn)}, worth ${money(inv.steady.worthNow)}. ${esc(next)}.</small></div>` +
+      `<div class="plan"><b><i class="key" style="background:var(--amber)"></i>All at once</b>${pc(inv.lump.gainPct)}<small>Put in ${money(inv.lump.putIn)} on day one, worth ${money(inv.lump.worthNow)}.</small></div>`;
+    const h = inv.history || [];
+    if (h.length < 2) { $('investChart').innerHTML = ''; return; }
+    // Both plans as growth since they started, on one scale.
+    const g1 = h.map(p => p.steady / inv.pot), g2 = h.map(p => p.lump / inv.pot), all = g1.concat(g2);
+    const lo = Math.min(...all), hi = Math.max(...all), span = hi - lo || 1;
+    const line = (g, cls) => `<polyline class="${cls}" fill="none" stroke-width="2" vector-effect="non-scaling-stroke" points="${g.map((v, i) => `${(i / (g.length - 1) * 300).toFixed(1)},${(52 - (v - lo) / span * 48).toFixed(1)}`).join(' ')}"/>`;
+    $('investChart').innerHTML = line(g1, 'l1') + line(g2, 'l2');
+  }
+  $('investBtn').onclick = () => respond('how are my investments doing');
 
   $('props').addEventListener('click', async e => {
     const b = e.target.closest('button[data-id]');

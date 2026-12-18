@@ -33,6 +33,9 @@ export function makeCfg(env) {
     evolveEveryTicks: Number(env.EVOLVE_EVERY_TICKS || 390), // about one trading day
     costBps: Number(env.COST_BPS || 5),
     minTrades: Number(env.MIN_TRADES || 2),
+    investCash: Number(env.INVEST_CASH || 10000), // long-term practice pot
+    investAmount: Number(env.INVEST_AMOUNT || 500), // put in this much each time
+    investEveryDays: Number(env.INVEST_EVERY_DAYS || 7),
     tickMs: 60000,
   };
 }

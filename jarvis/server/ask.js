@@ -30,7 +30,7 @@ function holdingWords(h = {}) {
 }
 
 export const HELP = 'You can ask me things like: how is paper trading going, what is NVDA at, which bot is winning, what are the bots holding, ' +
-  'how much money did they make, or read today\'s report. I can also do the lights, like "make my room blue", ' +
+  'how much money did they make, how are my investments doing, or read today\'s report. I can also do the lights, like "make my room blue", ' +
   'set timers, like "remind me in 10 minutes to check the oven", price alerts, like "tell me when NVDA goes above 200",  quick math, and remembering things, like "remember that my favorite color is blue". Say "status check" to hear what\'s working.';
 
 // Returns a reply, or null when the question is not about trading or stocks.
@@ -41,6 +41,16 @@ export function answer(text, s) {
   if (has(t, /\bwhat (is|does) (a |the )?(paper trading|practice money|practice bots?)\b|\bpaper trading mean\b/))
     return 'Paper trading means practice. I have 8 practice bots. Each one gets $10,000 of pretend money and buys and sells on real prices, ' +
       'so we can see what works without risking anything. No real money moves unless you click yes on a trade idea.';
+
+  // Long-term practice investing, separate from the day-trading bots
+  if (has(t, /\bwhat (is|does) (the )?(long term investing|investing part|investing|steady plan|dollar cost\w*)\b|\bhow does (the )?investing work\b/))
+    return 'The investing part is long-term practice, separate from the day-trading bots. It has its own $10,000 of pretend money and two plans. ' +
+      'The steady plan puts the same amount in every week, split across your stocks. The all at once plan put everything in on day one. Both just hold for weeks or months, so we can see which way does better. ' +
+      'It is practice money, not financial advice.';
+  if (has(t, /\b(invest\w*|long term|steady plan|all at once plan|holding for (months|years))\b/)) {
+    if (!s) return "The trading part of me isn't running. Open the black window in the jarvis folder and type npm start.";
+    return investSay(s.invest, s.marketOpen);
+  }
 
   const about = has(t, /\b(paper|practice|pretend|trading|trade|trades|bots?|strateg\w*|stocks?|market|portfolio|account|invest\w*|money|profit|winning|losing|holding|shares|ant|nvda|price|worth)\b/);
   if (!about) return null;
@@ -100,6 +110,24 @@ export function answer(text, s) {
   const pending = (s.proposals || []).filter(p => p.status === 'pending').length;
   if (pending) r += `${pending} trade ${pending > 1 ? 'ideas are' : 'idea is'} waiting for you to say yes or no. `;
   return (r + 'It is all practice money.' + closedNote).trim();
+}
+
+const when = ms => {
+  const d = new Date(ms), days = Math.round((ms - Date.now()) / 86400000);
+  if (days <= 0) return 'the next time the market is open';
+  return days === 1 ? 'tomorrow' : `on ${d.toLocaleDateString('en-US', { weekday: 'long' })}`;
+};
+
+export function investSay(inv, marketOpen) {
+  if (!inv || !inv.lump.buys) return 'Long-term practice investing starts the next time the market is open. It gets its own $10,000 of pretend money, separate from the day-trading bots.';
+  const { steady: st, lump } = inv;
+  const age = inv.days < 1 ? 'today' : inv.days < 14 ? `${inv.days} ${inv.days === 1 ? 'day' : 'days'} ago` : `${Math.round(inv.days / 7)} weeks ago`;
+  let r = `Your long-term practice investing started ${age}. `;
+  r += `The steady plan has put in ${money(st.putIn)} so far, and that's worth ${money(st.worthNow)} now, ${pct(st.gainPct)}. `;
+  r += inv.nextBuyAt ? `It puts in ${money(inv.amount)} more ${when(inv.nextBuyAt)}. ` : st.cashLeft < 1 ? 'All of its money is in now, so it just holds. ' : '';
+  r += `The all at once plan put in ${money(lump.putIn)} on day one, and it's worth ${money(lump.worthNow)} now, ${pct(lump.gainPct)}. `;
+  if (inv.days < 30) r += 'It is early, long-term means weeks and months, so small moves now don\'t mean much. ';
+  return r + 'This is pretend money for practice, not financial advice.';
 }
 
 // Small talk and follow-ups, for when no AI model is running on the computer.

@@ -9,11 +9,12 @@ import { newPortfolio, returnPct, value } from './paper.js';
 import { seedVariants, evolve, champion, rank } from './evolve.js';
 import { trade, avoids, context, learned } from './learn.js';
 import { startDay, buildReport, dayKey } from './report.js';
+import { newInvest, investTick, investSummary } from './invest.js';
 
 export function initialState(cfg, now) {
   const variants = seedVariants();
   const portfolios = Object.fromEntries(variants.map(v => [v.id, newPortfolio(cfg.paperCash, now)]));
-  return { variants, portfolios, proposals: [], prices: {}, ticks: 0, log: [], lastSignals: {} };
+  return { variants, portfolios, proposals: [], prices: {}, ticks: 0, log: [], lastSignals: {}, invest: newInvest(cfg, now) };
 }
 
 export class Engine {
@@ -44,6 +45,12 @@ export class Engine {
     if (!state.day || state.day.key !== dayKey(now)) startDay(state, now);
     state.day.open = state.day.open || {};
     for (const sym of cfg.symbols) if (state.day.open[sym] == null && state.prices[sym] != null) state.day.open[sym] = state.prices[sym];
+
+    // Long-term practice investing: its own pretend pot, bought and held for weeks or months.
+    state.invest ||= newInvest(cfg, now);
+    const bought = investTick(state.invest, state.prices, cfg.symbols, now, cfg.costBps);
+    if (bought.includes('lump')) this.note(`Long-term practice: put the whole $${state.invest.pot.toLocaleString('en-US')} in, split across ${cfg.symbols.join(' and ')}, to hold.`);
+    if (bought.includes('steady')) this.note(`Long-term practice: put $${state.invest.amount} in, split across ${cfg.symbols.join(' and ')}. Next one in ${state.invest.everyDays} days.`);
 
     // Background paper trading: every variant acts on its own simulated money.
     for (const v of state.variants) {
@@ -173,6 +180,7 @@ export class Engine {
       proposals: state.proposals.slice(-20).reverse(),
       log: state.log.slice(-20).reverse(),
       lastReport: (state.reports || []).slice(-1)[0] || null,
+      invest: investSummary(state.invest, state.prices, now),
     };
   }
 }
