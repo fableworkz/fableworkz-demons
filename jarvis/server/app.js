@@ -12,7 +12,7 @@ const send = (res, code, body, type = 'application/json') => {
 
 const HEALTH = /\b(status check|system'?s? check|are you working|is everything working|what('?s| is) working|run a (check|diagnostic)|diagnostics?)\b/i;
 
-export function createApp({ engine, root, lights = null, brain = null, claude = null }) {
+export function createApp({ engine, root, lights = null, brain = null, claude = null, notes = null }) {
   let lastSay = '';
   async function health(st) {
     const bots = (st.leaderboard || []).length, open = st.market && st.market.open;
@@ -50,14 +50,17 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
         const { text } = JSON.parse(body || '{}');
         const q = String(text || ''), st = engine.summary();
         // Trading facts come from Jarvis itself, so the numbers are always right; anything else goes to the AI model if there is one.
+        const noted = notes ? notes.handle(q) : null;
+        if (noted) { lastSay = noted; return send(res, 200, { say: noted, from: 'jarvis' }); }
         if (HEALTH.test(q)) return send(res, 200, { say: await health(st), from: 'jarvis' });
         const exact = answer(q, st);
         if (exact) { lastSay = exact; if (brain) brain.note(q, exact); return send(res, 200, { say: exact }); }
         // Order: Jarvis's own replies first, then a free AI model on this computer, and Claude only as the last resort.
         const facts = [answer('how is paper trading going', st), answer('prices', st)].filter(Boolean).join(' ');
         let say = smallTalk(q, lastSay), from = 'jarvis';
-        if (!say && brain) { say = await brain.reply(q, facts); from = 'local'; }
-        if (!say && claude) { say = await claude.ask(q, { facts, history: brain ? brain.history() : [] }); from = 'claude'; }
+        const known = notes ? notes.forTheAI() : '';
+        if (!say && brain) { say = await brain.reply(q, facts, known); from = 'local'; }
+        if (!say && claude) { say = await claude.ask(q, { facts, notes: known, history: brain ? brain.history() : [] }); from = 'claude'; }
         if (say && brain && from !== 'local') brain.note(q, say);
         lastSay = say || lastSay;
         return send(res, 200, { say, from: say ? from : null });

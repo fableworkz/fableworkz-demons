@@ -32,6 +32,8 @@ Turn Bluetooth on. There is no pairing step in Windows settings: Jarvis finds th
 
 Say **"Hey Jarvis"** and then what you want, or say "Hey Jarvis", wait for the beep, then talk. No click needed. Chrome asks once to use the mic. Say "stop listening" to turn it off and click MIC to turn it back on.
 
+Memory: "remember that my favorite color is blue", "what do you remember", "forget my favorite color", "forget everything". It's saved in `data/notes.json` on your computer and shared with the AI so it knows you. It won't keep how much money or stock you have.
+
 Handy extras: "set a timer for 5 minutes", "remind me in 10 minutes to check the oven", "what timers do I have", "cancel my timers", quick math like "what's 15 times 23", price alerts like "tell me when NVDA goes above 200" ("what alerts do I have", "cancel my alerts"), "say that again", "talk faster" or "slower", "louder" or "quieter", "normal voice", and "status check" to hear what's working. Say "Jarvis, stop" to cut it off mid-sentence. Timers stay set even when the page reloads after an update.
 
 Jarvis answers in this order:

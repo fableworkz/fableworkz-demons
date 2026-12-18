@@ -2,7 +2,7 @@
 // Jarvis uses it to talk about anything. Without it, Jarvis still answers with its built-in replies.
 // Nothing here costs money and nothing leaves the computer: Ollama runs on 127.0.0.1.
 
-export function systemPrompt(facts, now = new Date()) {
+export function systemPrompt(facts, now = new Date(), notes = '') {
   return [
     'You are Jarvis, a friendly, witty voice assistant that lives on the user\'s computer. Call the user "sir" now and then.',
     'Talk simply: everyday words a teenager uses, short sentences, no jargon. If you must use a money or stock term, explain it in a few words.',
@@ -14,7 +14,8 @@ export function systemPrompt(facts, now = new Date()) {
     'Never give financial advice. Only use the numbers below, never make up numbers.',
     `Right now it is ${now.toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' })}.`,
     `What you know about the practice trading right now: ${facts || 'nothing yet, the trading part is not running.'}`,
-  ].join('\n');
+    notes ? `Things the user asked you to remember: ${notes}.` : '',
+  ].filter(Boolean).join('\n');
 }
 
 export function chatBrain({ env = {}, fetchFn = globalThis.fetch } = {}) {
@@ -41,13 +42,13 @@ export function chatBrain({ env = {}, fetchFn = globalThis.fetch } = {}) {
     return ok;
   }
 
-  async function reply(text, facts) {
+  async function reply(text, facts, notes = '') {
     if (!await available()) return null;
     try {
       const r = await fetchFn(`${base}/api/chat`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ model, stream: false, options: { num_predict: 200 },
-          messages: [{ role: 'system', content: systemPrompt(facts) }, ...history, { role: 'user', content: text }] }),
+          messages: [{ role: 'system', content: systemPrompt(facts, new Date(), notes) }, ...history, { role: 'user', content: text }] }),
         signal: AbortSignal.timeout(60000),
       });
       const out = String(((await r.json()).message || {}).content || '').replace(/[*_#`]/g, '').trim();

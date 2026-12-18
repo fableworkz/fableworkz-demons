@@ -8,6 +8,8 @@ import { root, loadEnv, makeCfg, loadState, saveState as save } from './config.j
 import { lightController } from './lights.js';
 import { chatBrain } from './chat.js';
 import { claudeFallback } from './claude.js';
+import { notesStore } from './memory.js';
+import path from 'node:path';
 
 const env = loadEnv();
 const cfg = makeCfg(env);
@@ -43,7 +45,7 @@ setInterval(loop, cfg.tickMs);
 
 const port = Number(env.PORT || 8787);
 const brain = chatBrain({ env }), claude = claudeFallback({ env });
-createApp({ engine, root, lights: lightController({ root, env }), brain, claude }).listen(port, '127.0.0.1', async () => {
+createApp({ engine, root, lights: lightController({ root, env }), brain, claude, notes: notesStore({ file: path.join(root, 'data', 'notes.json') }) }).listen(port, '127.0.0.1', async () => {
   console.log(`Jarvis on http://127.0.0.1:${port}  (${live ? 'LIVE MONEY' : 'paper account'}, tracking ${cfg.symbols.join(', ')})`);
   console.log(await brain.available() ? `Free AI model: on (${brain.model()})` : 'Free AI model: not installed (optional, see README)');
   console.log(claude.off() ? 'Claude backup: turned off' : await claude.check() ? 'Claude backup: ready (uses your Claude plan, last resort only)' : 'Claude backup: Claude Code not found (optional)');

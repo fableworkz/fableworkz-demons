@@ -15,7 +15,7 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000 } 
   let missing = false;
   const off = /^off$/i.test(env.CLAUDE_FALLBACK || '');
 
-  function ask(text, { facts = '', history = [] } = {}) {
+  function ask(text, { facts = '', notes = '', history = [] } = {}) {
     if (off || missing) return Promise.resolve(null);
     const dir = path.join(os.tmpdir(), 'jarvis-claude');
     try { fs.mkdirSync(dir, { recursive: true }); } catch { /* use it anyway */ }
@@ -25,6 +25,7 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000 } 
       'Use everyday words a teenager uses, no jargon, no lists, no markdown, no emoji. Never give financial advice.',
       'You cannot place trades, browse the web or change anything; real trades only happen when the user clicks APPROVE.',
       facts ? `Practice trading right now: ${facts}` : '',
+      notes ? `Things the user asked you to remember: ${notes}.` : '',
       past ? `Conversation so far:\n${past}` : '',
       `User: ${text}`, 'Jarvis:',
     ].filter(Boolean).join('\n\n');

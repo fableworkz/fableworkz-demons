@@ -316,8 +316,10 @@
     if (!q) return;
     addLog(raw, 'you');
     let reply;
+    const memoryAsk = /^\W*(hey\s+)?(jarvis\W+)?(please\s+)?(remember|don'?t forget|keep in mind|forget|what do you (remember|know))\b/.test(q) && !/\bremind\b/.test(q);
+    if (memoryAsk) { const said = await ask(raw); return say(said || "I couldn't do that just now. If the black window is closed, type npm start in the jarvis folder."); }
     if (/\b(report|summary|recap)\b|how did (the|my) strateg/.test(q)) return readReport();
-    if (/\b(lights?|lamp|leds?|room|bluetooth|mirror|brighter|dimmer|brightness|brightest|dimmest)\b/.test(q) || /\bscan\b/.test(q)) return lights(raw);
+    if (!memoryAsk && (/\b(lights?|lamp|leds?|room|bluetooth|mirror|brighter|dimmer|brightness|brightest|dimmest)\b/.test(q) || /\bscan\b/.test(q)) && await lights(raw)) return;
     if (/\b(chart|graph)\b/.test(q)) {
       const syms = tstate ? tstate.symbols : ['ANT', 'NVDA'];
       const sym = syms.find(x => new RegExp('\\b' + x.toLowerCase() + '\\b').test(q)) || (/nvidia/.test(q) && 'NVDA') || (/anthropic/.test(q) && 'ANT') || syms[0];
@@ -580,9 +582,10 @@
     try {
       const r = await fetch('/api/lights', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw }) });
       const j = await r.json();
-      if (j.notLights) return say("I'm not set up to change your lights yet.");
+      if (j.notLights) return false; // not really about the lights, so answer it another way
       say(j.say || "Something went wrong with your lights.");
     } catch { say("The main part of me isn't running, so I can't reach your lights. Type npm start in the black window."); }
+    return true;
   }
 
   async function readReport() {
