@@ -52,14 +52,15 @@ body.thinking .r1,body.thinking .r4{animation-duration:1.2s}
 body.listening #mic{background:var(--c);color:var(--bg)}
 #mic.off{opacity:.45;border-style:dashed}
 .round svg{width:24px;height:24px}
-#voice{background:transparent;border:0;color:var(--c);font:inherit;font-size:13px}
+#voice,#auto{background:transparent;border:0;color:var(--c);font:inherit;font-size:13px;min-height:32px}
+#auto[aria-pressed=false]{opacity:.55}
 #note{font-size:13px;text-align:center;opacity:.6;padding:0 16px 2px;position:relative}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
 <body>
 <div class="grid"></div>
-<header><span>J.A.R.V.I.S.</span><span id="clock"></span>
+<header><span>J.A.R.V.I.S.</span><button id="auto" aria-pressed="true">Auto-send: on</button>
   <select id="voice" aria-label="Voice"><option value="glassy">Voice: glassy</option><option value="rounded">Voice: rounded</option><option value="buttery">Voice: buttery</option><option value="airy">Voice: airy</option></select></header>
 <div id="hud"><div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><div class="ring r4"></div>
   <div id="core"></div><canvas id="wave"></canvas></div>
@@ -86,9 +87,17 @@ const history = []; // {role, content}
 let sample = null, tts = null, dict = null, canSearch = false;
 let busy = false, heard = '';
 
-// Clock
-const tick = () => { $('clock').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
-tick(); setInterval(tick, 10000);
+// Auto-send: when words arrive without key presses (the keyboard's mic key), send after a 2 second pause.
+// Typing on the keys turns it off for that message, so a pause while typing never sends half a sentence.
+let autoSend = true, typed = false, autoTimer = null;
+try { autoSend = localStorage.getItem('jarvis_autosend') !== 'off'; } catch {}
+const autoBtn = $('auto');
+const showAuto = () => { autoBtn.textContent = 'Auto-send: ' + (autoSend ? 'on' : 'off'); autoBtn.setAttribute('aria-pressed', autoSend); };
+showAuto();
+autoBtn.addEventListener('click', () => {
+  autoSend = !autoSend; showAuto();
+  try { localStorage.setItem('jarvis_autosend', autoSend ? 'on' : 'off'); } catch {}
+});
 
 // Remember the chosen voice on this device only.
 try { const v = localStorage.getItem('jarvis_voice'); if (v) $('voice').value = v; } catch {}
@@ -166,8 +175,9 @@ const jokes = ["I would tell you a joke about UDP, but you might not get it.", "
 
 async function ask(q) {
   q = q.trim();
+  clearTimeout(autoTimer);
   if (!q || busy) return;
-  busy = true; text.value = '';
+  busy = true; text.value = ''; typed = false;
   add('user', q);
   let reply = '', sources = [];
   if (!sample) {
@@ -201,7 +211,13 @@ async function ask(q) {
 }
 
 $('send').addEventListener('click', () => ask(text.value));
-text.addEventListener('keydown', e => { if (e.key === 'Enter') ask(text.value); });
+text.addEventListener('keydown', e => { if (e.key === 'Enter') ask(text.value); else typed = true; });
+text.addEventListener('input', () => {
+  clearTimeout(autoTimer);
+  if (!text.value.trim()) { typed = false; return; }
+  if (!autoSend || typed || busy) return;
+  autoTimer = setTimeout(() => ask(text.value), 2000);
+});
 $('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) ask(b.textContent); });
 
 // Mic: Claude's dictation. Tap to start, tap again (or pause) to send.
