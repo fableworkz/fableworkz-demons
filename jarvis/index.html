@@ -243,6 +243,28 @@
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const money = n => n == null ? '--' : '$' + Number(n).toFixed(2);
 
+  // Heads-ups: when a stock moves another 2% from its first price of the day, Jarvis says so once.
+  const MOVE_STEP = 2;
+  function sinceOpen(s, sym) {
+    const o = s.dayOpen && s.dayOpen[sym], p = s.prices && s.prices[sym];
+    return o && p ? (p / o - 1) * 100 : null;
+  }
+  function headsUp(s) {
+    if (!s.marketOpen) return;
+    const key = new Date().toDateString();
+    let said = {}; try { said = JSON.parse(localStorage.getItem('jarvis_moves') || '{}'); } catch {}
+    if (said.key !== key) said = { key, lv: {} };
+    for (const sym of s.symbols) {
+      const pc = sinceOpen(s, sym); if (pc == null) continue;
+      const lv = Math.trunc(pc / MOVE_STEP), prev = said.lv[sym] || 0;
+      if (lv !== 0 && (Math.abs(lv) > Math.abs(prev) || Math.sign(lv) !== Math.sign(prev))) {
+        say(`Heads up, sir. ${sym} is ${pc > 0 ? 'up' : 'down'} ${Math.abs(pc).toFixed(1)} percent since this morning. It's at ${money(s.prices[sym])} now.`);
+      }
+      if (lv !== 0) said.lv[sym] = lv;
+    }
+    try { localStorage.setItem('jarvis_moves', JSON.stringify(said)); } catch {}
+  }
+
   async function pollServer() {
     try {
       const r = await fetch('/api/state', { cache: 'no-store' });
@@ -260,12 +282,14 @@
     const s = tstate;
     $('mode').textContent = s.live ? 'LIVE MONEY' : 'PAPER ACCOUNT';
     $('mode').className = 'mode' + (s.live ? ' live' : '');
-    $('market').textContent = s.marketOpen === false ? 'Market closed. Strategies resume at the open.' : s.marketOpen ? 'Market open' : 'Connecting...';
+    $('market').textContent = s.marketOpen === false ? 'Market closed. My practice bots start again when it opens.' : s.marketOpen ? 'Market open' : 'Connecting...';
 
     $('quotes').innerHTML = s.symbols.map(sym => {
-      const sig = s.signals[sym] || 'hold';
-      return `<div class="row" data-sym="${esc(sym)}" title="Open the live chart"><span class="sym">${esc(sym)}</span><span>${money(s.prices[sym])}</span><span class="${sig}">${esc(sig.toUpperCase())}</span></div>`;
+      const sig = s.signals[sym] || 'hold', pc = sinceOpen(s, sym);
+      const mv = pc == null ? '' : ` <small class="${pc > 0 ? 'buy' : pc < 0 ? 'sell' : ''}">${pc > 0 ? '+' : ''}${pc.toFixed(1)}%</small>`;
+      return `<div class="row" data-sym="${esc(sym)}" title="Open the live chart"><span class="sym">${esc(sym)}</span><span>${money(s.prices[sym])}${mv}</span><span class="${sig}">${esc(sig.toUpperCase())}</span></div>`;
     }).join('');
+    headsUp(s);
 
     const pending = s.proposals.filter(p => p.status === 'pending');
     $('props').innerHTML = pending.map(p => `
@@ -316,7 +340,7 @@
       const r = await fetch('/api/report', { cache: 'no-store' });
       if (!r.ok) throw new Error(r.status);
       say((await r.json()).text);
-    } catch { say('The trading server is not running, so I have no report. Start it with npm start.'); }
+    } catch { say("The trading part of me isn't running, so I don't have a report. Type npm start in the black window to start it."); }
   }
   $('reportBtn').onclick = readReport;
 
@@ -345,17 +369,18 @@
   $('chartTabs').onclick = e => { const b = e.target.closest('button'); if (b) openChart(b.dataset.sym); };
   $('quotes').onclick = e => { const r = e.target.closest('.row[data-sym]'); if (r) openChart(r.dataset.sym); };
   function stockReply(q) {
-    if (!tstate) return 'The trading server is not running. Start it with npm start in the jarvis folder, then open this page from it.';
+    if (!tstate) return "The trading part of me isn't running. Open the black window in the jarvis folder and type npm start.";
     const s = tstate;
-    const parts = s.symbols.map(sym => `${sym} is at ${money(s.prices[sym])}, my champion strategy says ${(s.signals[sym] || 'hold')}.`);
+    const plainSig = { buy: 'would buy right now', sell: 'would sell right now', hold: 'would wait for now' };
+    const parts = s.symbols.map(sym => `${sym} is at ${money(s.prices[sym])}. My top practice bot ${plainSig[s.signals[sym]] || plainSig.hold}.`);
     if (/anthropic/.test(q) && !s.symbols.includes('ANT'))
-      parts.unshift('I am not tracking Anthropic yet. Add ANT to TICKERS in the .env file and restart me.');
+      parts.unshift("I'm not watching Anthropic yet. Add ANT to TICKERS in the .env file, then restart me.");
     const champ = s.leaderboard.find(r => r.id === s.championId);
-    if (champ) parts.push(`The best paper strategy is ${champ.desc}, at ${champ.returnPct.toFixed(2)} percent.`);
-    else parts.push('My paper strategies are still warming up, so I will not propose trades yet.');
+    if (champ) parts.push(`With practice money, that bot is ${champ.returnPct >= 0 ? 'up' : 'down'} ${Math.abs(champ.returnPct).toFixed(1)} percent so far.`);
+    else parts.push("My practice bots are still learning, so I won't suggest trades yet.");
     const pending = s.proposals.filter(p => p.status === 'pending').length;
-    if (pending) parts.push(`${pending} trade${pending > 1 ? 's are' : ' is'} waiting for your approval.`);
-    return parts.join(' ') + ' Not financial advice.';
+    if (pending) parts.push(`${pending} trade idea${pending > 1 ? 's are' : ' is'} waiting for you to say yes or no.`);
+    return parts.join(' ') + ' This is not financial advice.';
   }
 
   pollServer();

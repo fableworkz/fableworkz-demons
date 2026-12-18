@@ -19,9 +19,9 @@ test('the market closing writes a daily report covering every strategy', async (
   assert.equal(r.final, true);
   assert.equal(r.date, '2026-12-18');
   assert.equal(r.rows.length, 8);
-  assert.match(r.text, /^Here is the trading report for Friday, December 18\./);
-  assert.match(r.text, /of my 8 paper strategies made money today/);
-  assert.match(r.text, /simulated money/);
+  assert.match(r.text, /^Here's your report for Friday, December 18\./);
+  assert.match(r.text, /of my 8 practice bots made money today/);
+  assert.match(r.text, /practice money, not real money/);
   assert.equal(state.reports.length, 1);
   await eng.tick(); // still closed: no second report
   assert.equal(state.reports.length, 1);
@@ -36,7 +36,7 @@ test('before the market opens, the report gives overall results and no made-up d
   const r = eng.report();
   assert.equal(r.final, false);
   assert.ok(r.rows.every(x => x.todayPct === null));
-  assert.match(r.text, /has not been open yet today/);
-  assert.match(r.text, /^Here is where things stand on Saturday, December 19\./);
+  assert.match(r.text, /market hasn't opened yet today/);
+  assert.match(r.text, /^Here's where things stand, Saturday, December 19\./);
   assert.doesNotMatch(r.text, /(flat|percent) today/);
 });

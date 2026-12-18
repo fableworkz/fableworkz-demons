@@ -42,6 +42,8 @@ export class Engine {
       if (c && c.length) state.prices[sym] = c[c.length - 1];
     }
     if (!state.day || state.day.key !== dayKey(now)) startDay(state, now);
+    state.day.open = state.day.open || {};
+    for (const sym of cfg.symbols) if (state.day.open[sym] == null && state.prices[sym] != null) state.day.open[sym] = state.prices[sym];
 
     // Background paper trading: every variant acts on its own simulated money.
     for (const v of state.variants) {
@@ -74,7 +76,7 @@ export class Engine {
     state.ticks++;
     if (state.ticks % cfg.evolveEveryTicks === 0) {
       const born = evolve(state, state.prices, now, cfg);
-      if (born.length) { state.day.replaced += born.length; this.note(`Evolved: replaced ${born.length} weak strategies with tweaks of the best.`); }
+      if (born.length) { state.day.replaced += born.length; this.note(`Swapped out ${born.length} practice bots that did badly for copies of the best ones.`); }
     }
     this.save(state);
   }
@@ -92,19 +94,19 @@ export class Engine {
     const p = {
       id: `p${now.toString(36)}${symbol}`,
       symbol, side, qty, price,
-      reason: `Champion strategy (${describe(champ)}) says ${side}. It is ${returnPct(state.portfolios[champ.id], state.prices).toFixed(2)}% on paper.`,
+      reason: `My top practice bot would ${side} now. With practice money it is ${returnPct(state.portfolios[champ.id], state.prices).toFixed(1)}% so far.`,
       status: 'pending', createdAt: now, expiresAt: now + cfg.proposalTtlMs,
     };
     state.proposals.push(p);
     if (state.proposals.length > 100) state.proposals.shift();
-    this.note(`Proposed ${side} ${qty} ${symbol} at about $${price.toFixed(2)}. Waiting for your approval.`);
+    this.note(`Trade idea: ${side} ${qty} ${symbol} at about $${price.toFixed(2)}. Waiting for your yes or no.`);
   }
 
   closeDay(now) {
     const r = buildReport(this.state, this.cfg, now, { final: true });
     (this.state.reports ||= []).push(r);
     if (this.state.reports.length > 30) this.state.reports.shift();
-    this.note(`Daily report for ${r.date} is ready.`);
+    this.note(`Your report for ${r.date} is ready.`);
   }
 
   // Today's report: the finished one after the close, or a so-far version during the day.
@@ -132,11 +134,11 @@ export class Engine {
       const order = await this.broker.submit({ symbol: p.symbol, qty: p.qty, side: p.side });
       p.status = 'approved';
       p.orderId = order && order.id;
-      this.note(`You approved: ${p.side} ${p.qty} ${p.symbol} sent to the ${this.broker.live ? 'LIVE' : 'paper'} account.`);
+      this.note(`You said yes: ${p.side} ${p.qty} ${p.symbol}, sent to your ${this.broker.live ? 'REAL MONEY' : 'practice'} account.`);
     } catch (e) {
       p.status = 'failed';
       p.error = e.message;
-      this.note(`Order failed: ${e.message}`);
+      this.note(`That trade didn't go through: ${e.message}`);
     }
     this.save(this.state);
     return p;
@@ -146,7 +148,7 @@ export class Engine {
     const p = this.state.proposals.find(x => x.id === id);
     if (!p || p.status !== 'pending') throw new Error('No pending proposal with that id.');
     p.status = 'rejected';
-    this.note(`You rejected: ${p.side} ${p.qty} ${p.symbol}.`);
+    this.note(`You said no: ${p.side} ${p.qty} ${p.symbol}.`);
     this.save(this.state);
     return p;
   }
@@ -159,6 +161,7 @@ export class Engine {
       marketOpen: state.marketOpen ?? null,
       symbols: cfg.symbols,
       prices: state.prices,
+      dayOpen: state.day && state.day.key === dayKey(now) ? state.day.open || {} : {},
       signals: state.lastSignals,
       championId: state.championId,
       leaderboard: rank(state.variants, state.portfolios, state.prices, now, cfg.minAgeMs, cfg.minTrades ?? 0).map(r => ({
