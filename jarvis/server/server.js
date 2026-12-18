@@ -1,0 +1,44 @@
+// Local Jarvis trading server. Run from the jarvis folder: node server/server.js
+// Listens on 127.0.0.1 only: the approve endpoint places orders, so it must not be reachable from other machines.
+import { createApp } from './app.js';
+import { warmup } from './warmup.js';
+import { alpaca } from './broker.js';
+import { Engine, initialState } from './engine.js';
+import { root, loadEnv, makeCfg, loadState, saveState as save } from './config.js';
+
+const env = loadEnv();
+const cfg = makeCfg(env);
+const live = env.ALPACA_LIVE === 'true';
+const state = loadState(() => initialState(cfg, Date.now()));
+
+const broker = alpaca({ keyId: env.ALPACA_KEY_ID, secret: env.ALPACA_SECRET, live });
+const engine = new Engine({ broker, cfg, state, save });
+
+// First start only: practice on recent history before trading live prices.
+const warmupDays = Number(env.WARMUP_DAYS ?? 10);
+if (!state.warmedUp && warmupDays > 0) {
+  console.log(`Practicing on the last ${warmupDays} trading days of ${cfg.symbols.join(', ')}...`);
+  try {
+    const r = warmup(state, cfg, await broker.history(cfg.symbols, warmupDays));
+    engine.note(`Practiced on ${r.days} past trading days (${r.minutes} minutes of prices). Best strategy: ${r.champion || 'none yet'}.`);
+    console.log(`Practice done: ${r.days} days. Best strategy: ${r.champion || 'none yet'}.`);
+    save(state);
+  } catch (e) {
+    console.error('Practice run failed, starting fresh instead:', e.message);
+  }
+}
+
+let running = false;
+async function loop() {
+  if (running) return;
+  running = true;
+  try { await engine.tick(); } catch (e) { engine.note(`Tick error: ${e.message}`); console.error(e); }
+  running = false;
+}
+loop();
+setInterval(loop, cfg.tickMs);
+
+const port = Number(env.PORT || 8787);
+createApp({ engine, root }).listen(port, '127.0.0.1', () => {
+  console.log(`Jarvis on http://127.0.0.1:${port}  (${live ? 'LIVE MONEY' : 'paper account'}, tracking ${cfg.symbols.join(', ')})`);
+});

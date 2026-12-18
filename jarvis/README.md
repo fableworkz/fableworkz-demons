@@ -1,0 +1,44 @@
+# Jarvis
+
+A voice assistant with a HUD that watches ANT (Anthropic) and NVDA, paper-trades strategies in the background, and asks you before every real trade.
+
+## Run it
+
+Needs Node 18 or newer. There are no packages to install.
+
+1. Make a free account at https://alpaca.markets and create **Paper Trading** API keys.
+2. In this folder: `cp .env.example .env`, then paste your keys into `.env`. Never commit `.env`. It is in `.gitignore`.
+3. `npm start`
+4. Open http://127.0.0.1:8787 in Chrome or Edge. The mic needs one of those browsers.
+
+Keep the terminal running. Background paper trading only runs while the server is on.
+
+## How it works
+
+- **Practice first.** On its very first start, the server downloads the last 10 trading days of minute prices and replays them through the same paper trading and evolution. So day one starts with strategies that have already been tested. This takes about a minute. Change the number of days with `WARMUP_DAYS` in `.env`, or set it to `0` to skip. For more practice any time, stop the server and run `npm run practice -- 30` (any number of trading days up to 250). It starts the strategies over, replays those days with simulated money, prints how each strategy did, and saves the result for `npm start` to carry on from.
+- **Background paper trading.** Every minute while the market is open, 8 strategy variants each trade their own $10,000 of simulated money on live prices. The variants are momentum strategies and mean-reversion strategies.
+- **Improving.** Once a trading day, the worse half of the variants is replaced by small tweaks of the better half. A variant needs 6 hours of history and 2 trades before it is judged.
+- **Learning from mistakes.** Every variant keeps a record of the setups it has lost money in. A setup is a coarse label made of the trend over the last hour (up, down or flat), how jumpy prices are (calm or wild) and the time of day (open, midday or close). Once a variant has traded a setup at least 3 times and lost money there on average, after costs, it stops buying in that setup, and the champion stops proposing buys there too. New variants inherit their parent's record. The record only grows from trades a variant actually made, so a setup it stopped trading stays avoided until the variant is replaced.
+- **Champion.** The best eligible variant is the champion. Only the champion's signals become real proposals.
+- **Your approval.** A proposal shows up as a card and Jarvis says it out loud. Nothing is sent to Alpaca until you click APPROVE. Buys and sells both need approval. Proposals expire after 5 minutes. Voice cannot approve, so a misheard word can't place an order.
+- **Limits.** Each buy is capped at `MAX_ORDER_USD`, $500 by default. There are at most `MAX_PROPOSALS_PER_DAY` proposals, 6 by default. Both are in `.env`.
+- **Real money.** Approved orders go to your Alpaca **paper** account until you set `ALPACA_LIVE=true` and use live keys. In live mode the page asks you to confirm again.
+
+- **Live chart.** Click **LIVE CHART**, click a stock in the panel, or say "show me the NVDA chart" to open a TradingView chart of that stock. It moves on its own while the market is open, one-minute bars by default. It needs an internet connection, and it is only for looking: Jarvis does not trade from it.
+- **Daily report.** When the market closes, Jarvis writes a report: how much each of the 8 strategies made or lost today and overall, which one leads, how many losing setups they have learned to avoid, and how many proposals you approved. The computer page reads it out loud once after the close. Click **READ TODAY'S REPORT**, or say or type "report", to hear it any time. During the day it gives the numbers so far. The last 30 reports are kept in `data/state.json`.
+
+Paper results are not a promise. Strategies that do well on recent minutes often stop working, and real fills differ from simulated ones. The learning step is a simple filter, not a guarantee. It can only avoid setups that look like past losses, it can learn the wrong lesson from bad luck, and markets change, so a setup that lost money last month may make money next month. Run it on paper for a few weeks before you turn on live mode. Nothing here is financial advice.
+
+## On your iPhone
+
+`phone.html` is the phone version, published as the Jarvis page in Claude. Open it in the Claude app. It answers questions out loud and can look up prices and news, but it never trades.
+
+- **Talking:** tap the microphone button. Where the page is allowed to use the microphone, Jarvis listens, and answers out loud when you stop talking. Inside the Claude app on iPhone the page usually isn't allowed, so the button opens the keyboard instead: tap the microphone key on the keyboard and speak. When you stop for 2 seconds, Jarvis sends it by itself, closes the keyboard and answers out loud. If the keyboard has no microphone key, turn on Dictation in Settings, General, Keyboard. Typing on the keys never auto-sends, so you can pause while typing. Turn this off with **Auto-send** at the top.
+- **Memory:** Jarvis picks up things worth keeping on its own as you talk, such as your name, plans or the stocks you watch, and remembers them next time, along with the last few messages. Everyday questions use a lighter Claude model so your usage lasts longer, and stock and news questions use the full one. Tap **Memory** at the top to see what it remembers, or tap **Forget everything**. You can also say "forget that". Memory is private to your Claude account and saved by the Jarvis page itself. It is separate from the computer version.
+- **Watchlist:** the cards under the rings show the last price and day's move for each stock you follow, ANT and NVDA to start. Jarvis looks prices up with a web search when you open it, if the last look is more than an hour old, and any time you tap **Refresh**. They are not streaming prices, and each look uses some of your Claude usage. Say or type "add AMD to my watchlist" or "remove AMD from my watchlist", or tap a card to ask about that stock. Tap **Live chart** under a card to open that stock's live chart on TradingView. The Jarvis page itself can't show TradingView, because pages in Claude can't load outside sites.
+- **Morning briefing:** tap **Morning briefing**, or say "good morning". Jarvis looks up fresh prices and the top headlines, then reads out how your watchlist is doing, the news that matters, and anything it remembers is coming up. The web search only sees the ticker symbols, never what Jarvis remembers about you.
+- **Sound:** if you hear nothing, check that the ringer switch is not on silent and the volume is up.
+
+## Tests
+
+`npm test`

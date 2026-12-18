@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J.A.R.V.I.S.</title>
+<style>
+  :root { --c: #3ad8ff; --dim: #1a6fa0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #02060d; color: var(--c);
+    font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif; overflow: hidden; }
+  body::before { content: ""; position: fixed; inset: 0;
+    background: radial-gradient(ellipse at center, rgba(20,80,160,.35), transparent 70%);
+    pointer-events: none; }
+  .grid { position: fixed; inset: 0; opacity: .12; pointer-events: none;
+    background-image: linear-gradient(var(--c) 1px, transparent 1px),
+      linear-gradient(90deg, var(--c) 1px, transparent 1px);
+    background-size: 60px 60px; transform: perspective(600px) rotateX(60deg) translateY(-20%); }
+  header { position: fixed; top: 20px; left: 28px; right: 28px; display: flex;
+    justify-content: space-between; font-size: 13px; letter-spacing: 3px; opacity: .8; }
+  #hud { position: fixed; left: 50%; top: 46%; width: min(70vmin, 620px); height: min(70vmin, 620px);
+    transform: translate(-50%, -50%); }
+  #hud .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid transparent; }
+  #hud .r1 { border-top-color: var(--c); border-bottom-color: var(--dim); animation: spin 9s linear infinite; }
+  #hud .r2 { inset: 8%; border-left-color: var(--c); border-right-color: var(--dim); animation: spin 6s linear infinite reverse; }
+  #hud .r3 { inset: 16%; border: 1px dashed var(--dim); animation: spin 14s linear infinite; }
+  #hud .r4 { inset: 24%; border: 3px dotted var(--c); opacity: .6; animation: spin 4s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #core { position: absolute; left: 50%; top: 50%; width: 36%; height: 36%; transform: translate(-50%, -50%);
+    border-radius: 50%; background: radial-gradient(circle, #bff6ff 0%, var(--c) 30%, rgba(20,120,200,.2) 70%, transparent 72%);
+    box-shadow: 0 0 60px var(--c), 0 0 140px #1a7fd0; transition: transform .15s; }
+  #core.talking { transform: translate(-50%, -50%) scale(1.12); }
+  #wave { position: absolute; left: 50%; bottom: 6%; transform: translateX(-50%); width: 80%; height: 90px; }
+  #log { position: fixed; right: 28px; top: 90px; width: min(340px, 30vw); bottom: 150px; overflow-y: auto;
+    font-size: 14px; line-height: 1.5; padding-right: 8px; }
+  #log p { margin-bottom: 10px; padding: 8px 12px; border-left: 2px solid var(--c); background: rgba(10,40,80,.35); }
+  #log p.you { border-color: #7cf; color: #bfeaff; text-align: right; border-left: none; border-right: 2px solid #7cf; }
+  #stats { display: none; } /* replaced by the trading panel */
+  #stats-old { position: fixed; left: 28px; top: 90px; width: 240px; font-size: 13px; line-height: 1.8; }
+  #stats b { display: block; font-size: 22px; font-weight: 300; letter-spacing: 2px; }
+  #bar { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); display: flex; gap: 10px;
+    width: min(680px, 90vw); }
+  #bar input { flex: 1; background: rgba(5,25,50,.7); border: 1px solid var(--dim); color: var(--c);
+    padding: 14px 16px; font-size: 16px; border-radius: 6px; outline: none; }
+  #bar input:focus { border-color: var(--c); box-shadow: 0 0 16px rgba(58,216,255,.4); }
+  #bar button { background: transparent; border: 1px solid var(--c); color: var(--c); padding: 0 20px;
+    border-radius: 6px; cursor: pointer; font-size: 14px; letter-spacing: 2px; }
+  #bar button:hover, #bar button.on { background: var(--c); color: #02060d; }
+  #stocks { position: fixed; left: 28px; top: 80px; width: 300px; max-height: calc(100vh - 200px); overflow-y: auto;
+    font-size: 13px; line-height: 1.5; border: 1px solid var(--dim); border-radius: 8px; padding: 12px;
+    background: rgba(5,25,50,.55); }
+  #stocks h4 { font-weight: 400; letter-spacing: 3px; font-size: 12px; opacity: .7; margin: 8px 0 4px; }
+  #stocks .row { display: flex; justify-content: space-between; }
+  #stocks .sym { letter-spacing: 2px; }
+  #stocks .buy { color: #6fffb0; } #stocks .sell { color: #ff7a7a; }
+  #stocks .mode { font-weight: 600; letter-spacing: 2px; }
+  #stocks .mode.live { color: #ff7a7a; }
+  #stocks .note { font-size: 11px; opacity: .6; margin-top: 8px; }
+  #stocks .lb { font-size: 11px; opacity: .85; }
+  #stocks .lb .champ { color: #fff; }
+  .repbtn { width: 100%; margin: 2px 0 8px; padding: 7px; background: transparent; border: 1px solid var(--c);
+    color: var(--c); border-radius: 4px; cursor: pointer; letter-spacing: 2px; font-size: 11px; }
+  .repbtn:hover { background: var(--c); color: #02060d; }
+  .prop { border: 1px solid var(--c); border-radius: 6px; padding: 8px; margin: 6px 0; background: rgba(58,216,255,.08); }
+  .prop .act { display: flex; gap: 6px; margin-top: 6px; }
+  .prop button { flex: 1; padding: 6px; border-radius: 4px; cursor: pointer; font-weight: 600; letter-spacing: 1px;
+    background: transparent; }
+  .prop .ok { border: 1px solid #6fffb0; color: #6fffb0; } .prop .ok:hover { background: #6fffb0; color: #02060d; }
+  .prop .no { border: 1px solid #ff7a7a; color: #ff7a7a; } .prop .no:hover { background: #ff7a7a; color: #02060d; }
+  #quotes .row { cursor: pointer; } #quotes .row:hover .sym { color: #fff; text-decoration: underline; }
+  #chartPanel { position: fixed; left: 350px; right: calc(min(340px, 30vw) + 56px); top: 80px; bottom: 110px; z-index: 5;
+    display: none; flex-direction: column; border: 1px solid var(--c); border-radius: 8px; background: #030b16; padding: 10px; }
+  #chartPanel.open { display: flex; }
+  #chartBar { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; font-size: 12px; letter-spacing: 2px; }
+  #chartBar button { background: transparent; border: 1px solid var(--dim); color: var(--c); border-radius: 4px; padding: 5px 10px;
+    cursor: pointer; letter-spacing: 2px; font-size: 11px; }
+  #chartBar button.on, #chartBar button:hover { border-color: var(--c); background: rgba(58,216,255,.15); }
+  #chartBar .sp { flex: 1; }
+  #tvBox { flex: 1; min-height: 0; position: relative; }
+  #tvBox .tradingview-widget-container, #tvBox .tradingview-widget-container__widget { height: 100%; width: 100%; }
+  #tvNote { font-size: 11px; opacity: .6; margin-top: 6px; }
+  #status { position: fixed; left: 50%; top: calc(46% + min(35vmin, 310px) + 16px); transform: translateX(-50%);
+    font-size: 13px; letter-spacing: 4px; opacity: .85; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="grid"></div>
+<header><span>J.A.R.V.I.S. // ONLINE</span><span id="clock"></span></header>
+
+<div id="stats">
+  <span>SYSTEM</span><b id="uptime">00:00:00</b>
+  <span>CPU / MEM (simulated)</span><b id="cpu">--</b>
+  <span>NETWORK</span><b id="net">SECURE</b>
+</div>
+
+<div id="hud">
+  <div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><div class="ring r4"></div>
+  <div id="core"></div>
+  <canvas id="wave" width="800" height="90"></canvas>
+</div>
+<div id="status">STANDBY</div>
+
+<div id="stocks">
+  <div class="row"><span>TRADING</span><span class="mode" id="mode">SERVER OFFLINE</span></div>
+  <div id="market" class="note" style="margin-top:2px">Start it with: npm start</div>
+  <div id="quotes"></div>
+  <div id="props"></div>
+  <h4>PAPER STRATEGIES</h4>
+  <button id="chartBtn" class="repbtn">LIVE CHART</button>
+  <button id="reportBtn" class="repbtn">READ TODAY'S REPORT</button>
+  <div id="board" class="lb">--</div>
+  <div class="note">Every buy and sell needs your click. Signals are experiments, not financial advice.</div>
+</div>
+<div id="log"></div>
+<div id="chartPanel" role="dialog" aria-label="Live chart">
+  <div id="chartBar"><span>LIVE CHART</span><span id="chartTabs"></span><span class="sp"></span><button id="chartClose">CLOSE</button></div>
+  <div id="tvBox"></div>
+  <div id="tvNote">Chart by TradingView, updating live. Not financial advice.</div>
+</div>
+
+<div id="bar">
+  <button id="mic">MIC</button>
+  <input id="text" placeholder="Type a command, e.g. 'what time is it' or 'tell me a joke'" autocomplete="off">
+  <button id="send">SEND</button>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const core = $('core'), logEl = $('log'), statusEl = $('status'), micBtn = $('mic');
+  const wave = $('wave'), wctx = wave.getContext('2d');
+  const start = Date.now();
+  let speaking = false, level = 0;
+
+  // Clock + uptime + simulated stats
+  setInterval(() => {
+    const d = new Date();
+    $('clock').textContent = d.toLocaleTimeString();
+    const s = Math.floor((Date.now() - start) / 1000);
+    const p = n => String(n).padStart(2, '0');
+    $('uptime').textContent = `${p(Math.floor(s/3600))}:${p(Math.floor(s%3600/60))}:${p(s%60)}`;
+    $('cpu').textContent = `${Math.floor(20 + Math.random()*30)}% / ${Math.floor(40 + Math.random()*20)}%`;
+  }, 1000);
+
+  // Waveform animation
+  function drawWave() {
+    const w = wave.width, h = wave.height;
+    wctx.clearRect(0, 0, w, h);
+    wctx.strokeStyle = '#3ad8ff'; wctx.lineWidth = 2; wctx.shadowBlur = 12; wctx.shadowColor = '#3ad8ff';
+    wctx.beginPath();
+    const amp = (speaking ? 30 : 6) + level * 30;
+    for (let x = 0; x <= w; x += 4) {
+      const t = Date.now() / 200;
+      const y = h/2 + Math.sin(x*0.03 + t) * amp * Math.sin(x*0.005 + t*0.5) * (0.6 + 0.4*Math.random());
+      x === 0 ? wctx.moveTo(x, y) : wctx.lineTo(x, y);
+    }
+    wctx.stroke();
+    core.classList.toggle('talking', speaking);
+    requestAnimationFrame(drawWave);
+  }
+  drawWave();
+
+  function say(text) {
+    addLog(text, 'ai');
+    if (!('speechSynthesis' in window)) return;
+    const u = new SpeechSynthesisUtterance(text);
+    const voices = speechSynthesis.getVoices();
+    const v = voices.find(v => /en[-_]GB/i.test(v.lang) && /male|daniel|google uk english male/i.test(v.name))
+           || voices.find(v => /en/i.test(v.lang));
+    if (v) u.voice = v;
+    u.pitch = 0.8; u.rate = 1.02;
+    u.onstart = () => { speaking = true; statusEl.textContent = 'SPEAKING'; };
+    u.onend = u.onerror = () => { speaking = false; statusEl.textContent = 'STANDBY'; };
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  }
+
+  function addLog(text, who) {
+    const p = document.createElement('p');
+    if (who === 'you') p.className = 'you';
+    p.textContent = (who === 'you' ? 'YOU: ' : 'JARVIS: ') + text;
+    logEl.appendChild(p);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  const jokes = [
+    "I would tell you a joke about UDP, but you might not get it.",
+    "Why do programmers prefer dark mode? Because light attracts bugs.",
+    "I've run the numbers. The coffee is not optional."
+  ];
+
+  async function respond(raw) {
+    const q = raw.toLowerCase().trim();
+    if (!q) return;
+    addLog(raw, 'you');
+    let reply;
+    if (/\b(report|summary|recap)\b|how did (the|my) strateg/.test(q)) return readReport();
+    if (/\b(chart|graph)\b/.test(q)) {
+      const syms = tstate ? tstate.symbols : ['ANT', 'NVDA'];
+      const sym = syms.find(x => new RegExp('\\b' + x.toLowerCase() + '\\b').test(q)) || (/nvidia/.test(q) && 'NVDA') || (/anthropic/.test(q) && 'ANT') || syms[0];
+      openChart(sym); return say(`Here is the live ${sym} chart, sir.`);
+    }
+    else if (/\b(time)\b/.test(q)) reply = `It is ${new Date().toLocaleTimeString()}, sir.`;
+    else if (/\b(date|day|today)\b/.test(q)) reply = `Today is ${new Date().toLocaleDateString(undefined, { weekday:'long', year:'numeric', month:'long', day:'numeric' })}.`;
+    else if (/joke/.test(q)) reply = jokes[Math.floor(Math.random()*jokes.length)];
+    else if (/(investment|stock|market|invest|nvidia|nvda|anthropic|trade|portfolio|strateg)/.test(q)) reply = stockReply(q);
+    else if (/\b(hello|hi|hey|jarvis)\b/.test(q)) reply = 'Good to hear from you. How may I help?';
+    else if (/(thank|thanks)/.test(q)) reply = 'Always a pleasure, sir.';
+    else if (/(news)/.test(q))
+      reply = 'No news feed is connected yet. Add a news API key and I will brief you each morning.';
+    else reply = `I heard "${raw}". I am not sure how to handle that yet.`;
+    say(reply);
+  }
+
+  $('send').onclick = () => { const v = $('text').value; $('text').value = ''; respond(v); };
+  $('text').addEventListener('keydown', e => { if (e.key === 'Enter') $('send').click(); });
+
+  // Voice input
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SR) {
+    const rec = new SR();
+    rec.continuous = false; rec.interimResults = false; rec.lang = 'en-US';
+    rec.onresult = e => respond(e.results[0][0].transcript);
+    rec.onend = () => { micBtn.classList.remove('on'); statusEl.textContent = 'STANDBY'; };
+    rec.onerror = () => { micBtn.classList.remove('on'); statusEl.textContent = 'MIC ERROR'; };
+    micBtn.onclick = () => {
+      if (micBtn.classList.contains('on')) { rec.stop(); return; }
+      micBtn.classList.add('on'); statusEl.textContent = 'LISTENING';
+      rec.start();
+    };
+  } else {
+    micBtn.disabled = true; micBtn.title = 'Voice input needs Chrome or Edge';
+  }
+
+  // Fake audio level pulse while speaking
+  setInterval(() => { level = speaking ? Math.random() : 0; }, 90);
+
+  // ---- Trading: talks to the local server (server/server.js) ----
+  // Approving only happens by clicking a button, never by voice, so a misheard word cannot place an order.
+  let tstate = null;
+  const announced = new Set();
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const money = n => n == null ? '--' : '$' + Number(n).toFixed(2);
+
+  async function pollServer() {
+    try {
+      const r = await fetch('/api/state', { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      tstate = await r.json();
+      renderTrading();
+    } catch {
+      tstate = null;
+      $('mode').textContent = 'SERVER OFFLINE'; $('mode').className = 'mode';
+      $('market').textContent = 'Start it with: npm start, then open http://127.0.0.1:8787';
+    }
+  }
+
+  function renderTrading() {
+    const s = tstate;
+    $('mode').textContent = s.live ? 'LIVE MONEY' : 'PAPER ACCOUNT';
+    $('mode').className = 'mode' + (s.live ? ' live' : '');
+    $('market').textContent = s.marketOpen === false ? 'Market closed. Strategies resume at the open.' : s.marketOpen ? 'Market open' : 'Connecting...';
+
+    $('quotes').innerHTML = s.symbols.map(sym => {
+      const sig = s.signals[sym] || 'hold';
+      return `<div class="row" data-sym="${esc(sym)}" title="Open the live chart"><span class="sym">${esc(sym)}</span><span>${money(s.prices[sym])}</span><span class="${sig}">${esc(sig.toUpperCase())}</span></div>`;
+    }).join('');
+
+    const pending = s.proposals.filter(p => p.status === 'pending');
+    $('props').innerHTML = pending.map(p => `
+      <div class="prop">
+        <div><b class="${p.side}">${esc(p.side.toUpperCase())} ${p.qty} ${esc(p.symbol)}</b> ~ ${money(p.price)}
+          (${money(p.qty * p.price)})</div>
+        <div class="note" style="margin-top:2px">${esc(p.reason)}</div>
+        <div class="note" style="margin-top:2px">Expires ${new Date(p.expiresAt).toLocaleTimeString()}</div>
+        <div class="act"><button class="ok" data-id="${esc(p.id)}" data-act="approve">APPROVE</button>
+          <button class="no" data-id="${esc(p.id)}" data-act="reject">REJECT</button></div>
+      </div>`).join('');
+
+    $('board').innerHTML = s.leaderboard.slice(0, 6).map(r =>
+      `<div class="${r.id === s.championId ? 'champ' : ''}">${r.id === s.championId ? '&#9733; ' : ''}${r.returnPct >= 0 ? '+' : ''}${r.returnPct.toFixed(2)}% · ${esc(r.desc)} · gen ${r.generation}${r.avoids ? ` · avoids ${r.avoids}` : ''}${r.eligible ? '' : ' (warming up)'}</div>`
+    ).join('') || '--';
+
+    // Read the daily report out loud once, the first time it appears after the close.
+    const lr = s.lastReport;
+    if (lr && lr.final) {
+      let seen = null; try { seen = localStorage.getItem('jarvis_report_read'); } catch {}
+      if (seen !== lr.date) { try { localStorage.setItem('jarvis_report_read', lr.date); } catch {} say(lr.text); }
+    }
+    for (const p of pending) if (!announced.has(p.id)) {
+      announced.add(p.id);
+      say(`Sir, I would like to ${p.side} ${p.qty} shares of ${p.symbol} at about ${Math.round(p.price)} dollars. Approve it on screen if you agree.`);
+    }
+  }
+
+  $('props').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-id]');
+    if (!b) return;
+    const act = b.dataset.act;
+    if (act === 'approve' && tstate && tstate.live && !confirm('This places a REAL order with real money. Continue?')) return;
+    b.disabled = true;
+    try {
+      const r = await fetch(`/api/proposals/${encodeURIComponent(b.dataset.id)}/${act}`, { method: 'POST' });
+      const p = await r.json();
+      if (!r.ok) say('That did not go through: ' + p.error);
+      else if (p.status === 'approved') say(`Order sent: ${p.side} ${p.qty} ${p.symbol}.`);
+      else if (p.status === 'failed') say('The broker refused the order: ' + p.error);
+      else say('Understood. Proposal rejected.');
+    } catch (err) { say('I could not reach the trading server.'); }
+    pollServer();
+  });
+
+  async function readReport() {
+    try {
+      const r = await fetch('/api/report', { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      say((await r.json()).text);
+    } catch { say('The trading server is not running, so I have no report. Start it with npm start.'); }
+  }
+  $('reportBtn').onclick = readReport;
+
+  // ---- Live chart: TradingView's chart widget, which updates on its own while the market is open ----
+  const tvSymbol = sym => ({ ANT: 'NASDAQ:ANT', NVDA: 'NASDAQ:NVDA' }[sym] || sym);
+  let chartSym = null;
+  function openChart(sym) {
+    const syms = tstate ? tstate.symbols : ['ANT', 'NVDA'];
+    sym = sym || chartSym || syms[0];
+    $('chartPanel').classList.add('open');
+    $('chartTabs').innerHTML = syms.map(x => `<button data-sym="${esc(x)}" class="${x === sym ? 'on' : ''}">${esc(x)}</button>`).join(' ');
+    if (sym === chartSym && $('tvBox').firstChild) return;
+    chartSym = sym;
+    const box = $('tvBox'); box.textContent = '';
+    const wrap = document.createElement('div'); wrap.className = 'tradingview-widget-container';
+    const inner = document.createElement('div'); inner.className = 'tradingview-widget-container__widget';
+    const sc = document.createElement('script');
+    sc.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js'; sc.async = true;
+    sc.textContent = JSON.stringify({ autosize: true, symbol: tvSymbol(sym), interval: '1', timezone: 'America/New_York', theme: 'dark',
+      style: '1', locale: 'en', allow_symbol_change: true, hide_side_toolbar: true, support_host: 'https://www.tradingview.com' });
+    sc.onerror = () => { box.textContent = 'The TradingView chart could not load. Check your internet connection.'; };
+    wrap.append(inner, sc); box.appendChild(wrap);
+  }
+  $('chartBtn').onclick = () => openChart();
+  $('chartClose').onclick = () => $('chartPanel').classList.remove('open');
+  $('chartTabs').onclick = e => { const b = e.target.closest('button'); if (b) openChart(b.dataset.sym); };
+  $('quotes').onclick = e => { const r = e.target.closest('.row[data-sym]'); if (r) openChart(r.dataset.sym); };
+  function stockReply(q) {
+    if (!tstate) return 'The trading server is not running. Start it with npm start in the jarvis folder, then open this page from it.';
+    const s = tstate;
+    const parts = s.symbols.map(sym => `${sym} is at ${money(s.prices[sym])}, my champion strategy says ${(s.signals[sym] || 'hold')}.`);
+    if (/anthropic/.test(q) && !s.symbols.includes('ANT'))
+      parts.unshift('I am not tracking Anthropic yet. Add ANT to TICKERS in the .env file and restart me.');
+    const champ = s.leaderboard.find(r => r.id === s.championId);
+    if (champ) parts.push(`The best paper strategy is ${champ.desc}, at ${champ.returnPct.toFixed(2)} percent.`);
+    else parts.push('My paper strategies are still warming up, so I will not propose trades yet.');
+    const pending = s.proposals.filter(p => p.status === 'pending').length;
+    if (pending) parts.push(`${pending} trade${pending > 1 ? 's are' : ' is'} waiting for your approval.`);
+    return parts.join(' ') + ' Not financial advice.';
+  }
+
+  pollServer();
+  setInterval(pollServer, 5000);
+
+  setTimeout(() => say('Systems online. Good day, sir. How may I help?'), 800);
+})();
+</script>
+</body>
+</html>
