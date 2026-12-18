@@ -45,6 +45,13 @@
   #bar button { background: transparent; border: 1px solid var(--c); color: var(--c); padding: 0 20px;
     border-radius: 6px; cursor: pointer; font-size: 14px; letter-spacing: 2px; }
   #bar button:hover, #bar button.on { background: var(--c); color: #02060d; }
+  #stocks { position: fixed; left: 28px; bottom: 150px; width: 240px; font-size: 13px; line-height: 1.6;
+    border: 1px solid var(--dim); border-radius: 8px; padding: 12px; background: rgba(5,25,50,.55); }
+  #stocks .sym { font-size: 18px; letter-spacing: 2px; }
+  #stocks .px { font-size: 26px; font-weight: 300; }
+  #stocks .up { color: #6fffb0; } #stocks .down { color: #ff7a7a; }
+  #stocks .sig { margin-top: 6px; font-weight: 600; letter-spacing: 1px; }
+  #stocks .note { font-size: 11px; opacity: .6; margin-top: 6px; }
   #status { position: fixed; left: 50%; top: calc(46% + min(35vmin, 310px) + 16px); transform: translateX(-50%);
     font-size: 13px; letter-spacing: 4px; opacity: .85; white-space: nowrap; }
 </style>
@@ -66,6 +73,14 @@
 </div>
 <div id="status">STANDBY</div>
 
+<div id="stocks">
+  <div class="sym">NVDA</div>
+  <div class="px" id="px">--</div>
+  <div id="chg">no key set</div>
+  <div class="sig" id="sig">Say: set key YOUR_FINNHUB_KEY</div>
+  <div class="why" id="why"></div>
+  <div class="note">Anthropic is private: no public ticker to track. Not financial advice.</div>
+</div>
 <div id="log"></div>
 
 <div id="bar">
@@ -139,7 +154,7 @@
     "I've run the numbers. The coffee is not optional."
   ];
 
-  function respond(raw) {
+  async function respond(raw) {
     const q = raw.toLowerCase().trim();
     if (!q) return;
     addLog(raw, 'you');
@@ -149,8 +164,12 @@
     else if (/joke/.test(q)) reply = jokes[Math.floor(Math.random()*jokes.length)];
     else if (/(hello|hi|hey|jarvis)\b/.test(q)) reply = 'Good to hear from you. How may I help?';
     else if (/(thank|thanks)/.test(q)) reply = 'Always a pleasure, sir.';
-    else if (/(investment|stock|market|invest)/.test(q))
-      reply = 'I do not have live market data connected yet. Connect a market data API and I can pull quotes and suggest ideas. This is not financial advice.';
+    else if (/^set key\s+\S+/.test(q)) {
+      localStorage.setItem(KEY_STORE, raw.trim().split(/\s+/)[2]);
+      reply = 'Finnhub key saved on this device. Pulling NVIDIA now.';
+      startPolling();
+    }
+    else if (/(investment|stock|market|invest|nvidia|nvda|anthropic)/.test(q)) reply = await stockReply(q);
     else if (/(news)/.test(q))
       reply = 'No news feed is connected yet. Add a news API key and I will brief you each morning.';
     else reply = `I heard "${raw}". I am not sure how to handle that yet.`;
@@ -179,6 +198,64 @@
 
   // Fake audio level pulse while speaking
   setInterval(() => { level = speaking ? Math.random() : 0; }, 90);
+
+  // ---- Live NVIDIA quote (Finnhub) ----
+  const KEY_STORE = 'jarvis_finnhub_key';
+  const apiKey = () => localStorage.getItem(KEY_STORE) || '';
+  let pollTimer = null;
+
+  async function fetchQuote(sym) {
+    const r = await fetch(`https://finnhub.io/api/v1/quote?symbol=${sym}&token=${encodeURIComponent(apiKey())}`);
+    if (!r.ok) throw new Error('HTTP ' + r.status + (r.status === 401 || r.status === 403 ? ' (check key)' : ''));
+    return r.json(); // c=current, d=change, dp=percent, h/l=day high/low
+  }
+
+  // Simple rule of thumb on today's move. Not financial advice.
+  function signalFor(qt) {
+    if (!qt || !qt.c) return { label: 'NO DATA', why: 'No price received.' };
+    const dp = qt.dp || 0;
+    const pos = qt.h > qt.l ? (qt.c - qt.l) / (qt.h - qt.l) : 0.5; // 0 = day low, 1 = day high
+    if (dp <= -3 && pos < 0.3) return { label: 'POSSIBLE BUY (dip)', why: `Down ${dp.toFixed(2)}% and near the day low. Could rebound, or keep falling.` };
+    if (dp >= 4 && pos > 0.8) return { label: 'CONSIDER SELLING (take profit)', why: `Up ${dp.toFixed(2)}% and near the day high. Reversal risk is high.` };
+    if (dp <= -5) return { label: 'WAIT / DO NOT CHASE', why: `Down ${dp.toFixed(2)}% on the day. Wait for stability.` };
+    return { label: 'HOLD / NEUTRAL', why: `Move ${dp.toFixed(2)}% with no strong signal.` };
+  }
+
+  function renderQuote(qt) {
+    const up = qt.d >= 0;
+    $('px').textContent = '$' + qt.c.toFixed(2);
+    $('chg').className = up ? 'up' : 'down';
+    $('chg').textContent = `${up ? '+' : ''}${qt.d.toFixed(2)} (${up ? '+' : ''}${qt.dp.toFixed(2)}%) today`;
+    const s = signalFor(qt);
+    $('sig').textContent = s.label;
+    $('why').textContent = s.why;
+    return s;
+  }
+
+  async function refreshNvda() {
+    try {
+      const qt = await fetchQuote('NVDA');
+      const s = renderQuote(qt);
+      return `NVIDIA is at $${qt.c.toFixed(2)}, ${qt.dp >= 0 ? 'up' : 'down'} ${Math.abs(qt.dp).toFixed(2)}% today. My read: ${s.label.toLowerCase()}. ${s.why} Not financial advice.`;
+    } catch (e) {
+      return 'I could not get the NVIDIA quote: ' + e.message + '.';
+    }
+  }
+
+  function startPolling() {
+    clearInterval(pollTimer);
+    refreshNvda();
+    pollTimer = setInterval(refreshNvda, 20000); // free tier allows about 60 calls a minute
+  }
+
+  async function stockReply(q) {
+    if (!apiKey()) return 'To get live NVIDIA prices, type: set key YOUR_FINNHUB_KEY. A free key is at finnhub.io. Anthropic is private and has no public ticker, so I can only track NVIDIA. This is not financial advice.';
+    startPolling();
+    if (/anthropic/.test(q)) return 'Anthropic is private, so there is no live share price to track. Here is NVIDIA instead. ' + await refreshNvda();
+    return await refreshNvda();
+  }
+
+  if (apiKey()) startPolling();
 
   setTimeout(() => say('Systems online. Good day, sir. How may I help?'), 800);
 })();
