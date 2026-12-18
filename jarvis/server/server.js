@@ -48,7 +48,7 @@ setInterval(loop, cfg.tickMs);
 const port = Number(env.PORT || 8787);
 const brain = chatBrain({ env }), claude = claudeFallback({ env });
 const music = spotify({ env, file: path.join(root, 'data', 'spotify.json'), port });
-createApp({ engine, root, lights: lightController({ root, env }), brain, claude, notes: notesStore({ file: path.join(root, 'data', 'notes.json') }), music, computer: computerControl() }).listen(port, '127.0.0.1', async () => {
+createApp({ engine, root, lights: lightController({ root, env }), brain, claude, notes: notesStore({ file: path.join(root, 'data', 'notes.json') }), music, computer: computerControl(), sceneList: env.SPOTIFY_SCENE_PLAYLIST || '50CWdJZTJv01jk4oj6vADS' }).listen(port, '127.0.0.1', async () => {
   console.log(`Jarvis on http://127.0.0.1:${port}  (${live ? 'LIVE MONEY' : 'paper account'}, tracking ${cfg.symbols.join(', ')})`);
   if (await brain.available()) {
     console.log(`Free AI model: on (${brain.model()}), getting it ready...`);

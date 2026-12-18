@@ -27,6 +27,9 @@ export function parseMusic(text) {
   if (vol) return { act: 'volume', to: Math.min(100, +vol[6]) };
   if (/^(turn (the )?music (up|louder)|music louder|louder music)$/.test(t)) return { act: 'volume', by: 15 };
   if (/^(turn (the )?music (down|quieter)|music quieter|quieter music)$/.test(t)) return { act: 'volume', by: -15 };
+  const dev = t.match(/^(switch|move|change|put|send|transfer|play)( the)?( music| it| spotify| song| playback)? (to|on|onto) (my |the )?(.+?)( speaker| device)?$/);
+  if (dev && !/^(spotify|repeat|loop|shuffle)$/.test(dev[6])) return { act: 'device', name: dev[6] };
+  if (/^(what|which) (devices?|speakers?)( can (you|i) (play|use)| are there| do i have)?|^(list|show)( my)? (devices|speakers)$/.test(t)) return { act: 'devices' };
   const m = t.match(/^(play|put on|start)\s+(.+?)(\s+on spotify)?$/);
   if (m) {
     let q = m[2].replace(/^(some|the song|the track|a song called|song)\s+/, '').trim();
@@ -110,7 +113,8 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
       connected: true, playing: !!r.json.is_playing, shuffle: !!r.json.shuffle_state,
       volume: r.json.device ? r.json.device.volume_percent : null, device: r.json.device ? r.json.device.name : null,
       progressMs: r.json.progress_ms || 0, durationMs: it.duration_ms || 0, at: now(),
-      item: { name: it.name, artists: (it.artists || []).map(a => a.name).join(', ') || (it.show && it.show.name) || '', album: it.album ? it.album.name : '',
+      context: r.json.context ? r.json.context.uri : null,
+      item: { id: it.id, name: it.name, artists: (it.artists || []).map(a => a.name).join(', ') || (it.show && it.show.name) || '', album: it.album ? it.album.name : '',
         art: (imgs.find(i => i.width && i.width <= 320) || imgs[0] || {}).url || null },
     };
   }
@@ -135,6 +139,21 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
       const r = await withDevice('PUT', `/me/player/volume?volume_percent=${to}`);
       return r.noDevice ? NO_DEVICE : r.status < 300 ? `Music volume ${to} percent.` : failed(r);
     }
+    if (a.act === 'devices') {
+      const list = await devices();
+      if (!list.length) return NO_DEVICE;
+      return `You can play on ${list.map(d => d.name + (d.active ? ' (playing now)' : '')).join(', ')}.`;
+    }
+    if (a.act === 'device') {
+      const list = await devices(), want = a.name.toLowerCase();
+      const words = { phone: 'Smartphone', computer: 'Computer', pc: 'Computer', laptop: 'Computer', tv: 'TV', speaker: 'Speaker', tablet: 'Tablet' };
+      const d = a.id ? list.find(x => x.id === a.id)
+        : list.find(x => x.name.toLowerCase() === want) || list.find(x => x.name.toLowerCase().includes(want))
+          || list.find(x => Object.entries(words).some(([w, type]) => want.includes(w) && x.type === type));
+      if (!d) return list.length ? `I can't find ${a.name}. You can play on ${list.map(x => x.name).join(', ')}.` : NO_DEVICE;
+      const r = await call('PUT', '/me/player', { device_ids: [d.id], play: true });
+      return r.status < 300 ? `Playing on ${d.name}.` : failed(r);
+    }
     if (a.act === 'play') {
       let type = a.type, q = a.q;
       if (type === 'playlist') { // your own playlists first
@@ -152,6 +171,27 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
     return null;
   }
 
+  async function devices() {
+    const r = await call('GET', '/me/player/devices');
+    return ((r.json && r.json.devices) || []).filter(d => d.id).map(d => ({ id: d.id, name: d.name, type: d.type, active: !!d.is_active, volume: d.volume_percent }));
+  }
+
+  // The songs of one playlist, so the page can play each one's own animation. Kept for 10 minutes.
+  let sceneCache = { at: 0, ids: [], id: null };
+  async function sceneTracks(playlistId) {
+    if (!ready() || !playlistId) return [];
+    if (sceneCache.id === playlistId && now() - sceneCache.at < 600000) return sceneCache.ids;
+    const out = [];
+    for (let offset = 0; offset < 500; offset += 50) {
+      const r = await call('GET', `/playlists/${encodeURIComponent(playlistId)}/items?limit=50&offset=${offset}`);
+      const items = (r.json && r.json.items) || [];
+      for (const it of items) { const tr = it && (it.item || it.track); if (tr && tr.id) out.push({ id: tr.id, name: tr.name }); }
+      if (items.length < 50) break;
+    }
+    if (out.length) sceneCache = { at: now(), ids: out, id: playlistId };
+    return out;
+  }
+
   async function start(body, what) {
     const r = await withDevice('PUT', '/me/player/play', body);
     if (r.noDevice) return NO_DEVICE;
@@ -166,7 +206,7 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
   }
 
   return {
-    ready, setupSay, nowPlaying, act,
+    ready, setupSay, nowPlaying, act, devices, sceneTracks,
     configured: () => !!clientId,
     // Step 1 of sign-in: send the browser to Spotify.
     loginUrl() {

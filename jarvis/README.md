@@ -40,6 +40,10 @@ One-time setup, about two minutes:
 4. In the jarvis folder, open `.env` and add a line: `SPOTIFY_CLIENT_ID=` followed by what you copied.
 5. Restart the black window (`npm start`), then click **Connect Spotify** on the music player and say yes on Spotify's page.
 
+**Choosing where it plays.** Click the device button on the music player (it shows where the music is playing now) and pick your computer, phone or a speaker. Or say "switch the music to my phone", "play it on my computer" or "what devices can you play on". A device shows up when Spotify is open on it.
+
+**Song animations.** While a song from your playlist "playlist for men who move in silence" plays, the whole background turns into that song's own animation, like falling cash for "Get paid", snow for "Colder", a city at night for "London Life", embers for "Chiltern Firehouse" and a starfield for "superstar". Songs you add to that playlist later get one too. The song's name shows for a few seconds when it starts. To use another playlist, put its id (the part after `/playlist/` in its link) in `.env` as `SPOTIFY_SCENE_PLAYLIST`. Your computer's "reduce motion" setting turns the animations off.
+
 There is no secret to paste: Jarvis uses Spotify's sign-in made for apps on your own computer. The sign-in is saved in `data/spotify.json` on this computer only. Keep the Spotify app open on your PC (or phone) so there is somewhere to play.
 
 ## Computer control

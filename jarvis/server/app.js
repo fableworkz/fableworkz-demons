@@ -13,7 +13,7 @@ const send = (res, code, body, type = 'application/json') => {
 
 const HEALTH = /\b(status check|system'?s? check|are you working|is everything working|what('?s| is) working|run a (check|diagnostic)|diagnostics?)\b/i;
 
-export function createApp({ engine, root, lights = null, brain = null, claude = null, notes = null, music = null, computer = null }) {
+export function createApp({ engine, root, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, sceneList = '' }) {
   async function readJson(req) {
     let body = '';
     for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
@@ -45,10 +45,12 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
       if (req.method === 'GET' && url.pathname === '/api/report') return send(res, 200, engine.report());
       // Music: what's playing, and the player's buttons.
       if (req.method === 'GET' && url.pathname === '/api/music') return send(res, 200, music ? await music.nowPlaying() : { connected: false, setup: false });
+      if (req.method === 'GET' && url.pathname === '/api/music/devices') return send(res, 200, music && music.ready() ? await music.devices() : []);
+      if (req.method === 'GET' && url.pathname === '/api/music/scene') return send(res, 200, music ? await music.sceneTracks(sceneList) : []);
       if (req.method === 'POST' && url.pathname === '/api/music') {
-        const { act } = await readJson(req);
-        if (!music || !['pause', 'resume', 'next', 'previous'].includes(act)) return send(res, 400, { error: 'Unknown music action.' });
-        return send(res, 200, { say: await music.act({ act }) });
+        const { act, id } = await readJson(req);
+        if (!music || !['pause', 'resume', 'next', 'previous', 'device'].includes(act)) return send(res, 400, { error: 'Unknown music action.' });
+        return send(res, 200, { say: await music.act(act === 'device' ? { act, id: String(id || ''), name: '' } : { act }) });
       }
       // Spotify's one-time sign-in: off to Spotify, then back here with a code.
       if (req.method === 'GET' && url.pathname === '/spotify/login') {

@@ -97,3 +97,22 @@ test('the page reaches music and computer control, and other pages are refused',
   assert.match(login.headers.get('location'), /^https:\/\/accounts\.spotify\.com\//);
   server.close();
 });
+
+test('switching the device, and reading the scene playlist', async () => {
+  const calls = [];
+  const fetchFn = async (url, o = {}) => {
+    if (url.includes('/api/token')) return { ok: true, json: async () => ({ access_token: 'T', refresh_token: 'R', expires_in: 3600 }) };
+    calls.push([o.method || 'GET', url.replace('https://api.spotify.com/v1', ''), o.body]);
+    const j = b => ({ ok: true, status: 200, json: async () => b });
+    if (url.endsWith('/me/player/devices')) return j({ devices: [{ id: 'pc', name: 'DESKTOP-PC', type: 'Computer', is_active: true }, { id: 'ph', name: "Sahand's iPhone", type: 'Smartphone', is_active: false }] });
+    if (url.includes('/playlists/')) return j({ items: [{ item: { id: 't1', name: 'Get paid' } }, { track: { id: 't2', name: 'Colder' } }] });
+    return { ok: true, status: 204 };
+  };
+  const sp = spotify({ env: { SPOTIFY_CLIENT_ID: 'abc' }, fetchFn, now: () => 0 });
+  await sp.finish('c', new URL(sp.loginUrl()).searchParams.get('state'));
+  assert.equal(await sp.act(parseMusic('switch the music to my phone')), "Playing on Sahand's iPhone.");
+  assert.deepEqual(calls.at(-1), ['PUT', '/me/player', JSON.stringify({ device_ids: ['ph'], play: true })]);
+  assert.equal(await sp.act({ act: 'device', id: 'pc', name: '' }), 'Playing on DESKTOP-PC.');
+  assert.match(await sp.act(parseMusic('play it on the kitchen speaker')), /can't find kitchen/);
+  assert.deepEqual((await sp.sceneTracks('PL')).map(t => t.id), ['t1', 't2']);
+});
