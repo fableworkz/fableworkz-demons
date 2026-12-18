@@ -139,6 +139,10 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
       const r = await withDevice('PUT', `/me/player/volume?volume_percent=${to}`);
       return r.noDevice ? NO_DEVICE : r.status < 300 ? `Music volume ${to} percent.` : failed(r);
     }
+    if (a.act === 'seek') {
+      const r = await withDevice('PUT', `/me/player/seek?position_ms=${Math.max(0, Math.round(Number(a.ms) || 0))}`);
+      return r.noDevice ? NO_DEVICE : r.status < 300 ? 'ok' : failed(r);
+    }
     if (a.act === 'devices') {
       const list = await devices();
       if (!list.length) return NO_DEVICE;
@@ -176,22 +180,6 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
     return ((r.json && r.json.devices) || []).filter(d => d.id).map(d => ({ id: d.id, name: d.name, type: d.type, active: !!d.is_active, volume: d.volume_percent }));
   }
 
-  // The songs of one playlist, so the page can play each one's own animation. Kept for 10 minutes.
-  let sceneCache = { at: 0, ids: [], id: null };
-  async function sceneTracks(playlistId) {
-    if (!ready() || !playlistId) return [];
-    if (sceneCache.id === playlistId && now() - sceneCache.at < 600000) return sceneCache.ids;
-    const out = [];
-    for (let offset = 0; offset < 500; offset += 50) {
-      const r = await call('GET', `/playlists/${encodeURIComponent(playlistId)}/items?limit=50&offset=${offset}`);
-      const items = (r.json && r.json.items) || [];
-      for (const it of items) { const tr = it && (it.item || it.track); if (tr && tr.id) out.push({ id: tr.id, name: tr.name }); }
-      if (items.length < 50) break;
-    }
-    if (out.length) sceneCache = { at: now(), ids: out, id: playlistId };
-    return out;
-  }
-
   async function start(body, what) {
     const r = await withDevice('PUT', '/me/player/play', body);
     if (r.noDevice) return NO_DEVICE;
@@ -206,7 +194,7 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
   }
 
   return {
-    ready, setupSay, nowPlaying, act, devices, sceneTracks,
+    ready, setupSay, nowPlaying, act, devices,
     configured: () => !!clientId,
     // Step 1 of sign-in: send the browser to Spotify.
     loginUrl() {

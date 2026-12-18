@@ -11,6 +11,7 @@ import { claudeFallback } from './claude.js';
 import { notesStore } from './memory.js';
 import { spotify } from './spotify.js';
 import { computerControl } from './computer.js';
+import { lyricsSource } from './lyrics.js';
 import path from 'node:path';
 
 const env = loadEnv();
@@ -48,7 +49,7 @@ setInterval(loop, cfg.tickMs);
 const port = Number(env.PORT || 8787);
 const brain = chatBrain({ env }), claude = claudeFallback({ env });
 const music = spotify({ env, file: path.join(root, 'data', 'spotify.json'), port });
-createApp({ engine, root, lights: lightController({ root, env }), brain, claude, notes: notesStore({ file: path.join(root, 'data', 'notes.json') }), music, computer: computerControl(), sceneList: env.SPOTIFY_SCENE_PLAYLIST || '50CWdJZTJv01jk4oj6vADS', onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).listen(port, '127.0.0.1', async () => {
+createApp({ engine, root, lights: lightController({ root, env }), brain, claude, notes: notesStore({ file: path.join(root, 'data', 'notes.json') }), music, computer: computerControl(), lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).listen(port, '127.0.0.1', async () => {
   console.log(`Jarvis on http://127.0.0.1:${port}  (${live ? 'LIVE MONEY' : 'paper account'}, tracking ${cfg.symbols.join(', ')})`);
   if (await brain.available()) {
     console.log(`Free AI model: on (${brain.model()}), getting it ready...`);

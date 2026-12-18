@@ -98,7 +98,7 @@ test('the page reaches music and computer control, and other pages are refused',
   server.close();
 });
 
-test('switching the device, and reading the scene playlist', async () => {
+test('switching the device', async () => {
   const calls = [];
   const fetchFn = async (url, o = {}) => {
     if (url.includes('/api/token')) return { ok: true, json: async () => ({ access_token: 'T', refresh_token: 'R', expires_in: 3600 }) };
@@ -114,7 +114,6 @@ test('switching the device, and reading the scene playlist', async () => {
   assert.deepEqual(calls.at(-1), ['PUT', '/me/player', JSON.stringify({ device_ids: ['ph'], play: true })]);
   assert.equal(await sp.act({ act: 'device', id: 'pc', name: '' }), 'Playing on DESKTOP-PC.');
   assert.match(await sp.act(parseMusic('play it on the kitchen speaker')), /can't find kitchen/);
-  assert.deepEqual((await sp.sceneTracks('PL')).map(t => t.id), ['t1', 't2']);
 });
 
 test('"update yourself" asks the black window to get the newest version', async () => {
