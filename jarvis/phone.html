@@ -176,14 +176,14 @@ function renderMem() {
 }
 // Jarvis marks what to remember or forget on lines of their own, which are taken out before you see or hear the reply.
 function applyMemoryLines(reply) {
-  const keep = [];
+  const keep = [], before = mem.facts.slice(); // FORGET numbers refer to the list Jarvis was shown
   for (const line of reply.split('\n')) {
     const r = line.match(/^\s*REMEMBER:\s*(.+)$/i), f = line.match(/^\s*FORGET:\s*(.+)$/i);
     if (r) memRemember(r[1]);
     else if (f) {
       const what = f[1].trim().toLowerCase();
-      if (what === 'all' || what === 'everything') memForget(mem.facts.map(x => x.id));
-      else memForget(what.split(/[ ,]+/).map(n => mem.facts[Number(n) - 1]).filter(Boolean).map(x => x.id));
+      if (what === 'all' || what === 'everything') memForget(before.map(x => x.id));
+      else memForget(what.split(/[ ,]+/).map(n => before[Number(n) - 1]).filter(Boolean).map(x => x.id));
     } else keep.push(line);
   }
   return keep.join('\n').trim();
@@ -272,7 +272,7 @@ Your reply is read aloud, so: plain sentences only, no markdown, no lists, no sy
 Today is ${today}. Anthropic is listed on the Nasdaq as ANT; NVIDIA is NVDA.
 For stock questions, search for current data, give the price and move, then a clear view (lean buy, lean sell, or hold) with the main reason and the main risk, and end with "Not financial advice."
 Never claim to have placed a trade: trades only happen in the user's desktop Jarvis, after they approve them.
-Memory: you remember things between chats. When the user tells you something about themselves worth keeping for later (their name, what they like, stocks they own or watch, goals, how they want you to talk), add a final line on its own: REMEMBER: followed by the fact in a few words. When they ask you to forget something, add a final line FORGET: followed by the numbers of those facts below, or FORGET: all. Never write these lines for anything else, and never mention them.
+Memory: you remember things between chats, on your own, without being asked. Whenever the user mentions anything about themselves that could help you later, even in passing (their name, age, school or work, interests, plans and events coming up, people in their life, stocks they own or watch, goals, likes and dislikes, how they want you to talk), add a final line on its own: REMEMBER: followed by the fact in a few words. Use one REMEMBER line per fact. Skip facts already in the list below, small talk, and anything about their health, money amounts, passwords or account numbers. If a new fact replaces one in the list, add FORGET: with the old fact's number and REMEMBER: with the new one. When they ask you to forget something, add a final line FORGET: followed by the numbers of those facts below, or FORGET: all. Never write these lines for anything else, and never mention them.
 ${mem.facts.length ? 'What you remember about the user:\n' + mem.facts.map((f, i) => `${i + 1}. ${f.text}`).join('\n') : 'You do not remember anything about the user yet.'}
 
 ${convo ? 'Conversation so far:\n' + convo + '\n\n' : ''}User: ${question}`;
