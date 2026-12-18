@@ -1,0 +1,10 @@
+{
+  "name": "jarvis",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node --test server/test/*.test.js"
+  },
+  "engines": { "node": ">=18" }
+}

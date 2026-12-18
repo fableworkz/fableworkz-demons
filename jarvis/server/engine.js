@@ -1,0 +1,146 @@
+// Ties it together. Each tick (while the market is open):
+//   1. pull recent prices
+//   2. every variant trades its own simulated portfolio
+//   3. the champion variant's signals become trade proposals for the account
+//   4. every so often, evolve the population
+// No order reaches the broker until approve() is called with a proposal id.
+import { signal, describe } from './strategy.js';
+import { newPortfolio, step, returnPct } from './paper.js';
+import { seedVariants, evolve, champion, rank } from './evolve.js';
+
+export function initialState(cfg, now) {
+  const variants = seedVariants();
+  const portfolios = Object.fromEntries(variants.map(v => [v.id, newPortfolio(cfg.paperCash, now)]));
+  return { variants, portfolios, proposals: [], prices: {}, ticks: 0, log: [], lastSignals: {} };
+}
+
+export class Engine {
+  constructor({ broker, cfg, state, save = () => {}, now = () => Date.now() }) {
+    Object.assign(this, { broker, cfg, state, save, now });
+  }
+
+  note(msg) {
+    this.state.log.push({ t: this.now(), msg });
+    if (this.state.log.length > 200) this.state.log.shift();
+  }
+
+  async tick() {
+    const { cfg, state } = this;
+    const now = this.now();
+    this.expireProposals(now);
+    if (!(await this.broker.isOpen())) { state.marketOpen = false; this.save(state); return; }
+    state.marketOpen = true;
+
+    const closes = await this.broker.closes(cfg.symbols);
+    for (const sym of cfg.symbols) {
+      const c = closes[sym];
+      if (c && c.length) state.prices[sym] = c[c.length - 1];
+    }
+
+    // Background paper trading: every variant acts on its own simulated money.
+    for (const v of state.variants) {
+      for (const sym of cfg.symbols) {
+        const c = closes[sym];
+        if (!c || !c.length) continue;
+        step(state.portfolios[v.id], sym, signal(v, c), state.prices[sym], { symbols: cfg.symbols.length, costBps: cfg.costBps });
+      }
+    }
+
+    // The current champion proposes trades for the real account.
+    const champ = champion(state.variants, state.portfolios, state.prices, now, cfg.minAgeMs, cfg.minTrades ?? 0);
+    state.championId = champ ? champ.id : null;
+    if (champ) {
+      const held = await this.broker.positions();
+      for (const sym of cfg.symbols) {
+        const c = closes[sym];
+        if (!c || !c.length) continue;
+        const sig = signal(champ, c);
+        state.lastSignals[sym] = sig;
+        if (sig === 'buy' && !held[sym]) this.propose(sym, 'buy', champ, now);
+        if (sig === 'sell' && held[sym] > 0) this.propose(sym, 'sell', champ, now, held[sym]);
+      }
+    }
+
+    state.ticks++;
+    if (state.ticks % cfg.evolveEveryTicks === 0) {
+      const born = evolve(state, state.prices, now, cfg);
+      if (born.length) this.note(`Evolved: replaced ${born.length} weak strategies with tweaks of the best.`);
+    }
+    this.save(state);
+  }
+
+  propose(symbol, side, champ, now, heldQty = 0) {
+    const { state, cfg } = this;
+    if (state.proposals.some(p => p.symbol === symbol && p.status === 'pending')) return;
+    const today = new Date(now).toDateString();
+    const todays = state.proposals.filter(p => new Date(p.createdAt).toDateString() === today).length;
+    if (todays >= cfg.maxProposalsPerDay) return;
+
+    const price = state.prices[symbol];
+    const qty = side === 'sell' ? heldQty : Math.floor(cfg.maxOrderUsd / price);
+    if (qty < 1) return;
+    const p = {
+      id: `p${now.toString(36)}${symbol}`,
+      symbol, side, qty, price,
+      reason: `Champion strategy (${describe(champ)}) says ${side}. It is ${returnPct(state.portfolios[champ.id], state.prices).toFixed(2)}% on paper.`,
+      status: 'pending', createdAt: now, expiresAt: now + cfg.proposalTtlMs,
+    };
+    state.proposals.push(p);
+    if (state.proposals.length > 100) state.proposals.shift();
+    this.note(`Proposed ${side} ${qty} ${symbol} at about $${price.toFixed(2)}. Waiting for your approval.`);
+  }
+
+  expireProposals(now) {
+    for (const p of this.state.proposals) if (p.status === 'pending' && now > p.expiresAt) p.status = 'expired';
+  }
+
+  // The only path to a real order.
+  async approve(id) {
+    const now = this.now();
+    this.expireProposals(now);
+    const p = this.state.proposals.find(x => x.id === id);
+    if (!p) throw new Error('No such proposal.');
+    if (p.status !== 'pending') throw new Error(`Proposal is ${p.status}, not pending.`);
+    p.status = 'submitting';
+    try {
+      const order = await this.broker.submit({ symbol: p.symbol, qty: p.qty, side: p.side });
+      p.status = 'approved';
+      p.orderId = order && order.id;
+      this.note(`You approved: ${p.side} ${p.qty} ${p.symbol} sent to the ${this.broker.live ? 'LIVE' : 'paper'} account.`);
+    } catch (e) {
+      p.status = 'failed';
+      p.error = e.message;
+      this.note(`Order failed: ${e.message}`);
+    }
+    this.save(this.state);
+    return p;
+  }
+
+  reject(id) {
+    const p = this.state.proposals.find(x => x.id === id);
+    if (!p || p.status !== 'pending') throw new Error('No pending proposal with that id.');
+    p.status = 'rejected';
+    this.note(`You rejected: ${p.side} ${p.qty} ${p.symbol}.`);
+    this.save(this.state);
+    return p;
+  }
+
+  summary() {
+    const { state, cfg } = this;
+    const now = this.now();
+    return {
+      live: !!this.broker.live,
+      marketOpen: state.marketOpen ?? null,
+      symbols: cfg.symbols,
+      prices: state.prices,
+      signals: state.lastSignals,
+      championId: state.championId,
+      leaderboard: rank(state.variants, state.portfolios, state.prices, now, cfg.minAgeMs, cfg.minTrades ?? 0).map(r => ({
+        id: r.v.id, desc: describe(r.v), generation: r.v.generation,
+        returnPct: +r.ret.toFixed(3), trades: state.portfolios[r.v.id].trades, eligible: r.eligible,
+      })),
+      proposals: state.proposals.slice(-20).reverse(),
+      log: state.log.slice(-20).reverse(),
+    };
+  }
+}

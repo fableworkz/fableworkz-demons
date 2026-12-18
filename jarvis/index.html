@@ -35,7 +35,8 @@
     font-size: 14px; line-height: 1.5; padding-right: 8px; }
   #log p { margin-bottom: 10px; padding: 8px 12px; border-left: 2px solid var(--c); background: rgba(10,40,80,.35); }
   #log p.you { border-color: #7cf; color: #bfeaff; text-align: right; border-left: none; border-right: 2px solid #7cf; }
-  #stats { position: fixed; left: 28px; top: 90px; width: 240px; font-size: 13px; line-height: 1.8; }
+  #stats { display: none; } /* replaced by the trading panel */
+  #stats-old { position: fixed; left: 28px; top: 90px; width: 240px; font-size: 13px; line-height: 1.8; }
   #stats b { display: block; font-size: 22px; font-weight: 300; letter-spacing: 2px; }
   #bar { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); display: flex; gap: 10px;
     width: min(680px, 90vw); }
@@ -45,13 +46,24 @@
   #bar button { background: transparent; border: 1px solid var(--c); color: var(--c); padding: 0 20px;
     border-radius: 6px; cursor: pointer; font-size: 14px; letter-spacing: 2px; }
   #bar button:hover, #bar button.on { background: var(--c); color: #02060d; }
-  #stocks { position: fixed; left: 28px; bottom: 150px; width: 240px; font-size: 13px; line-height: 1.6;
-    border: 1px solid var(--dim); border-radius: 8px; padding: 12px; background: rgba(5,25,50,.55); }
-  #stocks .sym { font-size: 18px; letter-spacing: 2px; }
-  #stocks .px { font-size: 26px; font-weight: 300; }
-  #stocks .up { color: #6fffb0; } #stocks .down { color: #ff7a7a; }
-  #stocks .sig { margin-top: 6px; font-weight: 600; letter-spacing: 1px; }
-  #stocks .note { font-size: 11px; opacity: .6; margin-top: 6px; }
+  #stocks { position: fixed; left: 28px; top: 80px; width: 300px; max-height: calc(100vh - 200px); overflow-y: auto;
+    font-size: 13px; line-height: 1.5; border: 1px solid var(--dim); border-radius: 8px; padding: 12px;
+    background: rgba(5,25,50,.55); }
+  #stocks h4 { font-weight: 400; letter-spacing: 3px; font-size: 12px; opacity: .7; margin: 8px 0 4px; }
+  #stocks .row { display: flex; justify-content: space-between; }
+  #stocks .sym { letter-spacing: 2px; }
+  #stocks .buy { color: #6fffb0; } #stocks .sell { color: #ff7a7a; }
+  #stocks .mode { font-weight: 600; letter-spacing: 2px; }
+  #stocks .mode.live { color: #ff7a7a; }
+  #stocks .note { font-size: 11px; opacity: .6; margin-top: 8px; }
+  #stocks .lb { font-size: 11px; opacity: .85; }
+  #stocks .lb .champ { color: #fff; }
+  .prop { border: 1px solid var(--c); border-radius: 6px; padding: 8px; margin: 6px 0; background: rgba(58,216,255,.08); }
+  .prop .act { display: flex; gap: 6px; margin-top: 6px; }
+  .prop button { flex: 1; padding: 6px; border-radius: 4px; cursor: pointer; font-weight: 600; letter-spacing: 1px;
+    background: transparent; }
+  .prop .ok { border: 1px solid #6fffb0; color: #6fffb0; } .prop .ok:hover { background: #6fffb0; color: #02060d; }
+  .prop .no { border: 1px solid #ff7a7a; color: #ff7a7a; } .prop .no:hover { background: #ff7a7a; color: #02060d; }
   #status { position: fixed; left: 50%; top: calc(46% + min(35vmin, 310px) + 16px); transform: translateX(-50%);
     font-size: 13px; letter-spacing: 4px; opacity: .85; white-space: nowrap; }
 </style>
@@ -74,12 +86,13 @@
 <div id="status">STANDBY</div>
 
 <div id="stocks">
-  <div class="sym">NVDA</div>
-  <div class="px" id="px">--</div>
-  <div id="chg">no key set</div>
-  <div class="sig" id="sig">Say: set key YOUR_FINNHUB_KEY</div>
-  <div class="why" id="why"></div>
-  <div class="note">Anthropic is private: no public ticker to track. Not financial advice.</div>
+  <div class="row"><span>TRADING</span><span class="mode" id="mode">SERVER OFFLINE</span></div>
+  <div id="market" class="note" style="margin-top:2px">Start it with: npm start</div>
+  <div id="quotes"></div>
+  <div id="props"></div>
+  <h4>PAPER STRATEGIES</h4>
+  <div id="board" class="lb">--</div>
+  <div class="note">Every buy and sell needs your click. Signals are experiments, not financial advice.</div>
 </div>
 <div id="log"></div>
 
@@ -162,14 +175,9 @@
     if (/\b(time)\b/.test(q)) reply = `It is ${new Date().toLocaleTimeString()}, sir.`;
     else if (/\b(date|day|today)\b/.test(q)) reply = `Today is ${new Date().toLocaleDateString(undefined, { weekday:'long', year:'numeric', month:'long', day:'numeric' })}.`;
     else if (/joke/.test(q)) reply = jokes[Math.floor(Math.random()*jokes.length)];
-    else if (/(hello|hi|hey|jarvis)\b/.test(q)) reply = 'Good to hear from you. How may I help?';
+    else if (/(investment|stock|market|invest|nvidia|nvda|anthropic|trade|portfolio|strateg)/.test(q)) reply = stockReply(q);
+    else if (/\b(hello|hi|hey|jarvis)\b/.test(q)) reply = 'Good to hear from you. How may I help?';
     else if (/(thank|thanks)/.test(q)) reply = 'Always a pleasure, sir.';
-    else if (/^set key\s+\S+/.test(q)) {
-      localStorage.setItem(KEY_STORE, raw.trim().split(/\s+/)[2]);
-      reply = 'Finnhub key saved on this device. Pulling NVIDIA now.';
-      startPolling();
-    }
-    else if (/(investment|stock|market|invest|nvidia|nvda|anthropic)/.test(q)) reply = await stockReply(q);
     else if (/(news)/.test(q))
       reply = 'No news feed is connected yet. Add a news API key and I will brief you each morning.';
     else reply = `I heard "${raw}". I am not sure how to handle that yet.`;
@@ -199,63 +207,91 @@
   // Fake audio level pulse while speaking
   setInterval(() => { level = speaking ? Math.random() : 0; }, 90);
 
-  // ---- Live NVIDIA quote (Finnhub) ----
-  const KEY_STORE = 'jarvis_finnhub_key';
-  const apiKey = () => localStorage.getItem(KEY_STORE) || '';
-  let pollTimer = null;
+  // ---- Trading: talks to the local server (server/server.js) ----
+  // Approving only happens by clicking a button, never by voice, so a misheard word cannot place an order.
+  let tstate = null;
+  const announced = new Set();
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const money = n => n == null ? '--' : '$' + Number(n).toFixed(2);
 
-  async function fetchQuote(sym) {
-    const r = await fetch(`https://finnhub.io/api/v1/quote?symbol=${sym}&token=${encodeURIComponent(apiKey())}`);
-    if (!r.ok) throw new Error('HTTP ' + r.status + (r.status === 401 || r.status === 403 ? ' (check key)' : ''));
-    return r.json(); // c=current, d=change, dp=percent, h/l=day high/low
-  }
-
-  // Simple rule of thumb on today's move. Not financial advice.
-  function signalFor(qt) {
-    if (!qt || !qt.c) return { label: 'NO DATA', why: 'No price received.' };
-    const dp = qt.dp || 0;
-    const pos = qt.h > qt.l ? (qt.c - qt.l) / (qt.h - qt.l) : 0.5; // 0 = day low, 1 = day high
-    if (dp <= -3 && pos < 0.3) return { label: 'POSSIBLE BUY (dip)', why: `Down ${dp.toFixed(2)}% and near the day low. Could rebound, or keep falling.` };
-    if (dp >= 4 && pos > 0.8) return { label: 'CONSIDER SELLING (take profit)', why: `Up ${dp.toFixed(2)}% and near the day high. Reversal risk is high.` };
-    if (dp <= -5) return { label: 'WAIT / DO NOT CHASE', why: `Down ${dp.toFixed(2)}% on the day. Wait for stability.` };
-    return { label: 'HOLD / NEUTRAL', why: `Move ${dp.toFixed(2)}% with no strong signal.` };
-  }
-
-  function renderQuote(qt) {
-    const up = qt.d >= 0;
-    $('px').textContent = '$' + qt.c.toFixed(2);
-    $('chg').className = up ? 'up' : 'down';
-    $('chg').textContent = `${up ? '+' : ''}${qt.d.toFixed(2)} (${up ? '+' : ''}${qt.dp.toFixed(2)}%) today`;
-    const s = signalFor(qt);
-    $('sig').textContent = s.label;
-    $('why').textContent = s.why;
-    return s;
-  }
-
-  async function refreshNvda() {
+  async function pollServer() {
     try {
-      const qt = await fetchQuote('NVDA');
-      const s = renderQuote(qt);
-      return `NVIDIA is at $${qt.c.toFixed(2)}, ${qt.dp >= 0 ? 'up' : 'down'} ${Math.abs(qt.dp).toFixed(2)}% today. My read: ${s.label.toLowerCase()}. ${s.why} Not financial advice.`;
-    } catch (e) {
-      return 'I could not get the NVIDIA quote: ' + e.message + '.';
+      const r = await fetch('/api/state', { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      tstate = await r.json();
+      renderTrading();
+    } catch {
+      tstate = null;
+      $('mode').textContent = 'SERVER OFFLINE'; $('mode').className = 'mode';
+      $('market').textContent = 'Start it with: npm start, then open http://127.0.0.1:8787';
     }
   }
 
-  function startPolling() {
-    clearInterval(pollTimer);
-    refreshNvda();
-    pollTimer = setInterval(refreshNvda, 20000); // free tier allows about 60 calls a minute
+  function renderTrading() {
+    const s = tstate;
+    $('mode').textContent = s.live ? 'LIVE MONEY' : 'PAPER ACCOUNT';
+    $('mode').className = 'mode' + (s.live ? ' live' : '');
+    $('market').textContent = s.marketOpen === false ? 'Market closed. Strategies resume at the open.' : s.marketOpen ? 'Market open' : 'Connecting...';
+
+    $('quotes').innerHTML = s.symbols.map(sym => {
+      const sig = s.signals[sym] || 'hold';
+      return `<div class="row"><span class="sym">${esc(sym)}</span><span>${money(s.prices[sym])}</span><span class="${sig}">${esc(sig.toUpperCase())}</span></div>`;
+    }).join('');
+
+    const pending = s.proposals.filter(p => p.status === 'pending');
+    $('props').innerHTML = pending.map(p => `
+      <div class="prop">
+        <div><b class="${p.side}">${esc(p.side.toUpperCase())} ${p.qty} ${esc(p.symbol)}</b> ~ ${money(p.price)}
+          (${money(p.qty * p.price)})</div>
+        <div class="note" style="margin-top:2px">${esc(p.reason)}</div>
+        <div class="note" style="margin-top:2px">Expires ${new Date(p.expiresAt).toLocaleTimeString()}</div>
+        <div class="act"><button class="ok" data-id="${esc(p.id)}" data-act="approve">APPROVE</button>
+          <button class="no" data-id="${esc(p.id)}" data-act="reject">REJECT</button></div>
+      </div>`).join('');
+
+    $('board').innerHTML = s.leaderboard.slice(0, 6).map(r =>
+      `<div class="${r.id === s.championId ? 'champ' : ''}">${r.id === s.championId ? '&#9733; ' : ''}${r.returnPct >= 0 ? '+' : ''}${r.returnPct.toFixed(2)}% · ${esc(r.desc)} · gen ${r.generation}${r.eligible ? '' : ' (warming up)'}</div>`
+    ).join('') || '--';
+
+    for (const p of pending) if (!announced.has(p.id)) {
+      announced.add(p.id);
+      say(`Sir, I would like to ${p.side} ${p.qty} shares of ${p.symbol} at about ${Math.round(p.price)} dollars. Approve it on screen if you agree.`);
+    }
   }
 
-  async function stockReply(q) {
-    if (!apiKey()) return 'To get live NVIDIA prices, type: set key YOUR_FINNHUB_KEY. A free key is at finnhub.io. Anthropic is private and has no public ticker, so I can only track NVIDIA. This is not financial advice.';
-    startPolling();
-    if (/anthropic/.test(q)) return 'Anthropic is private, so there is no live share price to track. Here is NVIDIA instead. ' + await refreshNvda();
-    return await refreshNvda();
+  $('props').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-id]');
+    if (!b) return;
+    const act = b.dataset.act;
+    if (act === 'approve' && tstate && tstate.live && !confirm('This places a REAL order with real money. Continue?')) return;
+    b.disabled = true;
+    try {
+      const r = await fetch(`/api/proposals/${encodeURIComponent(b.dataset.id)}/${act}`, { method: 'POST' });
+      const p = await r.json();
+      if (!r.ok) say('That did not go through: ' + p.error);
+      else if (p.status === 'approved') say(`Order sent: ${p.side} ${p.qty} ${p.symbol}.`);
+      else if (p.status === 'failed') say('The broker refused the order: ' + p.error);
+      else say('Understood. Proposal rejected.');
+    } catch (err) { say('I could not reach the trading server.'); }
+    pollServer();
+  });
+
+  function stockReply(q) {
+    if (!tstate) return 'The trading server is not running. Start it with npm start in the jarvis folder, then open this page from it.';
+    const s = tstate;
+    const parts = s.symbols.map(sym => `${sym} is at ${money(s.prices[sym])}, my champion strategy says ${(s.signals[sym] || 'hold')}.`);
+    if (/anthropic/.test(q) && !s.symbols.includes('ANT'))
+      parts.unshift('I am not tracking Anthropic yet. Add ANT to TICKERS in the .env file and restart me.');
+    const champ = s.leaderboard.find(r => r.id === s.championId);
+    if (champ) parts.push(`The best paper strategy is ${champ.desc}, at ${champ.returnPct.toFixed(2)} percent.`);
+    else parts.push('My paper strategies are still warming up, so I will not propose trades yet.');
+    const pending = s.proposals.filter(p => p.status === 'pending').length;
+    if (pending) parts.push(`${pending} trade${pending > 1 ? 's are' : ' is'} waiting for your approval.`);
+    return parts.join(' ') + ' Not financial advice.';
   }
 
-  if (apiKey()) startPolling();
+  pollServer();
+  setInterval(pollServer, 5000);
 
   setTimeout(() => say('Systems online. Good day, sir. How may I help?'), 800);
 })();

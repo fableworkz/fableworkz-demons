@@ -1,0 +1,50 @@
+// Thin Alpaca client: market clock, 1-minute bars, positions, and orders.
+// Docs: https://docs.alpaca.markets/reference
+
+export function alpaca({ keyId, secret, live }) {
+  const trading = live ? 'https://api.alpaca.markets' : 'https://paper-api.alpaca.markets';
+  const data = 'https://data.alpaca.markets';
+  const headers = { 'APCA-API-KEY-ID': keyId, 'APCA-API-SECRET-KEY': secret };
+
+  async function call(base, path, opts = {}) {
+    const r = await fetch(base + path, {
+      ...opts,
+      headers: { ...headers, ...(opts.body ? { 'Content-Type': 'application/json' } : {}) },
+    });
+    const text = await r.text();
+    if (!r.ok) throw new Error(`Alpaca ${r.status} on ${path}: ${text.slice(0, 200)}`);
+    return text ? JSON.parse(text) : null;
+  }
+
+  return {
+    live,
+    async isOpen() {
+      return (await call(trading, '/v2/clock')).is_open;
+    },
+    // Returns { SYMBOL: [close, close, ...] } for the last few hours, oldest first.
+    async closes(symbols, lookbackMin = 180) {
+      const start = new Date(Date.now() - lookbackMin * 60000).toISOString();
+      const q = new URLSearchParams({ symbols: symbols.join(','), timeframe: '1Min', start, limit: '10000', feed: 'iex' });
+      const out = Object.fromEntries(symbols.map(s => [s, []]));
+      let token;
+      do {
+        if (token) q.set('page_token', token);
+        const res = await call(data, `/v2/stocks/bars?${q}`);
+        for (const [sym, bars] of Object.entries(res.bars || {})) out[sym].push(...bars.map(b => b.c));
+        token = res.next_page_token;
+      } while (token);
+      return out;
+    },
+    // Returns { SYMBOL: qty } for shares held in the account.
+    async positions() {
+      const list = await call(trading, '/v2/positions');
+      return Object.fromEntries(list.map(p => [p.symbol, Number(p.qty)]));
+    },
+    async submit({ symbol, qty, side }) {
+      return call(trading, '/v2/orders', {
+        method: 'POST',
+        body: JSON.stringify({ symbol, qty: String(qty), side, type: 'market', time_in_force: 'day' }),
+      });
+    },
+  };
+}
