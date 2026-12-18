@@ -63,6 +63,15 @@ body.listening #mic{background:var(--c);color:var(--bg)}
 #mem li span{flex:1}
 #mem button{background:transparent;border:1px solid var(--dim);color:var(--ink);border-radius:16px;padding:6px 12px;font:inherit;font-size:13px;min-height:36px}
 #mem .row{display:flex;gap:8px;margin-top:12px}
+#watch{display:flex;gap:8px;overflow-x:auto;padding:8px 16px 0;position:relative;flex:none;align-items:stretch}
+.card{flex:none;min-width:92px;min-height:52px;padding:6px 10px;border-radius:10px;background:rgba(5,25,50,.8);border:1px solid var(--dim);
+  color:var(--ink);font:inherit;text-align:left;display:flex;flex-direction:column;justify-content:center;line-height:1.25}
+.card b{font-size:13px;color:var(--c);letter-spacing:.05em}
+.card span{font-size:15px}
+.card i{font-style:normal;font-size:12px;opacity:.85}
+.card i.up{color:#5dffa8}.card i.down{color:#ff7a8a}
+#wRefresh{flex:none;background:transparent;border:1px dashed var(--dim);color:var(--c);border-radius:10px;padding:0 12px;font:inherit;font-size:13px;min-height:52px}
+#wNote{font-size:12px;opacity:.6;padding:2px 16px 0;position:relative;flex:none}
 #note{font-size:13px;text-align:center;opacity:.6;padding:0 16px 2px;position:relative}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
@@ -74,8 +83,11 @@ body.listening #mic{background:var(--c);color:var(--bg)}
 <div id="hud"><div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><div class="ring r4"></div>
   <div id="core"></div><canvas id="wave"></canvas></div>
 <div id="status">STANDBY</div>
+<div id="watch" aria-label="Watchlist"><div id="cards" style="display:contents"></div><button id="wRefresh">Refresh</button></div>
+<div id="wNote"></div>
 <div id="log" aria-live="polite"></div>
 <div id="chips">
+  <button>Morning briefing</button>
   <button>How is Anthropic stock today?</button>
   <button>Should I buy or sell ANT right now?</button>
   <button>NVDA price and news</button>
@@ -124,6 +136,7 @@ async function memLoad() {
         const v = d.data() || {};
         if (d.id.startsWith('fact-') && typeof v.text === 'string') facts.push({ id: d.id, text: v.text, at: v.at || 0 });
         if (d.id === 'recent' && Array.isArray(v.messages)) recent.push(...v.messages);
+        if (d.id === 'watchlist') loadWatch(v);
       }
       mem.facts = facts.sort((a, b) => a.at - b.at);
       restoreHistory(recent);
@@ -132,6 +145,7 @@ async function memLoad() {
   } catch {}
   mem.facts = (local.get('jarvis_facts') || []).filter(f => f && typeof f.text === 'string');
   restoreHistory(local.get('jarvis_recent') || []);
+  loadWatch(local.get('jarvis_watch'));
 }
 function restoreHistory(msgs) {
   const ok = msgs.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string').slice(-12);
@@ -162,6 +176,94 @@ function memSaveRecent() {
   if (mem.db) memSave(() => mem.db.doc('data/users/' + mem.uid + '/recent').set({ messages, at: Date.now() }));
   else local.set('jarvis_recent', messages);
 }
+// ---- Watchlist: the stocks you follow, with the last prices Jarvis looked up ----
+const watch = { symbols: ['ANT', 'NVDA'], quotes: {}, headlines: [], at: 0, loading: false, note: '' };
+const MAX_WATCH = 10, AUTO_REFRESH_MS = 60 * 60 * 1000;
+const normSym = s => { const t = String(s || '').trim().toUpperCase().replace(/^\$/, ''); return /^[A-Z][A-Z.\-]{0,5}$/.test(t) ? t : null; };
+function loadWatch(v) {
+  if (!v || !Array.isArray(v.symbols)) return;
+  watch.symbols = v.symbols.map(normSym).filter(Boolean).slice(0, MAX_WATCH);
+  watch.quotes = v.quotes && typeof v.quotes === 'object' ? v.quotes : {};
+  watch.headlines = Array.isArray(v.headlines) ? v.headlines : [];
+  watch.at = Number(v.at) || 0;
+}
+function saveWatch() {
+  const v = { symbols: watch.symbols, quotes: watch.quotes, headlines: watch.headlines, at: watch.at };
+  if (mem.db) memSave(() => mem.db.doc('data/users/' + mem.uid + '/watchlist').set(v));
+  else local.set('jarvis_watch', v);
+}
+function watchAdd(sym) {
+  sym = normSym(sym);
+  if (!sym || watch.symbols.includes(sym) || watch.symbols.length >= MAX_WATCH) return false;
+  watch.symbols.push(sym); saveWatch(); renderWatch(); return true;
+}
+function watchRemove(sym) {
+  sym = normSym(sym);
+  if (!sym || !watch.symbols.includes(sym)) return false;
+  watch.symbols = watch.symbols.filter(x => x !== sym); delete watch.quotes[sym];
+  watch.headlines = watch.headlines.filter(h => h.symbol !== sym);
+  saveWatch(); renderWatch(); return true;
+}
+const money = n => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const chg = n => (n > 0 ? '+' : '') + Number(n).toFixed(2) + '%';
+function renderWatch() {
+  const cards = $('cards'); cards.textContent = '';
+  for (const sym of watch.symbols) {
+    const q = watch.quotes[sym];
+    const b = document.createElement('button'); b.className = 'card'; b.setAttribute('aria-label', sym + ' details');
+    const t = document.createElement('b'); t.textContent = sym;
+    const pr = document.createElement('span'); pr.textContent = q ? money(q.price) : '--';
+    const c = document.createElement('i');
+    if (q && Number.isFinite(q.change)) { c.textContent = chg(q.change); c.className = q.change > 0 ? 'up' : q.change < 0 ? 'down' : ''; }
+    b.append(t, pr, c);
+    b.addEventListener('click', () => ask(`How is ${sym} doing today?`));
+    cards.appendChild(b);
+  }
+  $('wRefresh').textContent = watch.loading ? 'Updating...' : 'Refresh';
+  $('wRefresh').disabled = watch.loading;
+  $('wNote').textContent = watch.note || (watch.at
+    ? 'Prices from a web search at ' + new Date(watch.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + (new Date(watch.at).toDateString() === new Date().toDateString() ? '' : ', ' + new Date(watch.at).toLocaleDateString([], { month: 'short', day: 'numeric' })) + '. Tap Refresh for newer ones.'
+    : 'Tap Refresh to look up prices.');
+}
+// Looks up prices and headlines with a web search. The search only ever sees the ticker symbols, never what Jarvis remembers about you.
+async function fetchQuotes({ refresh = false } = {}) {
+  if (!sample || watch.loading || !watch.symbols.length) return false;
+  if (!canSearch) { watch.note = 'Live prices need web search, which is not available in this view.'; renderWatch(); return false; }
+  watch.loading = true; watch.note = ''; renderWatch();
+  const syms = watch.symbols.join(', ');
+  try {
+    const data = await sample.json(
+      `Look up the latest stock price and today's percent change for each of these tickers: ${syms}. Anthropic trades on the Nasdaq as ANT. ` +
+      'Also find up to 3 headlines from the last day that matter most for these stocks. ' +
+      'Reply with only JSON like {"quotes":[{"symbol":"NVDA","price":123.45,"change_pct":-1.2}],"headlines":[{"symbol":"NVDA","title":"Short headline","url":"https://example.com/story"}]}. ' +
+      'Leave out any ticker whose price you cannot find. Never guess a price.',
+      { webSearch: true, cache: { gcTime: 600000, refresh } });
+    let n = 0;
+    for (const q of (data && Array.isArray(data.quotes) ? data.quotes : [])) {
+      const sym = normSym(q && q.symbol), price = Number(q && q.price), change = Number(q && q.change_pct);
+      if (!sym || !watch.symbols.includes(sym) || !Number.isFinite(price) || price <= 0) continue;
+      watch.quotes[sym] = { price, change: Number.isFinite(change) ? change : null }; n++;
+    }
+    watch.headlines = (data && Array.isArray(data.headlines) ? data.headlines : [])
+      .filter(h => h && typeof h.title === 'string').slice(0, 3)
+      .map(h => ({ symbol: normSym(h.symbol) || '', title: h.title.slice(0, 200), url: /^https:\/\//.test(h.url || '') ? String(h.url) : '' }));
+    if (n) { watch.at = Date.now(); saveWatch(); } else watch.note = 'I could not find prices just now. Try Refresh in a bit.';
+    return n > 0;
+  } catch (e) {
+    watch.note = e && e.code === 'rate_limited' ? 'Your Claude usage limit was reached, so these are the last prices I found.'
+      : e && e.code === 'not_granted' ? 'Prices need permission to use Claude.' : 'I could not update prices just now. Try Refresh in a bit.';
+    return false;
+  } finally { watch.loading = false; renderWatch(); }
+}
+function watchSummary() {
+  if (!watch.symbols.length) return 'The watchlist is empty.';
+  const when = watch.at ? ` (looked up ${new Date(watch.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })})` : '';
+  return `The user's watchlist${when}: ` + watch.symbols.map(sym => {
+    const q = watch.quotes[sym];
+    return q ? `${sym} ${money(q.price)}${Number.isFinite(q.change) ? ', ' + chg(q.change) + ' on the day' : ''}` : `${sym} no price yet`;
+  }).join('; ') + '.';
+}
+
 function renderMem() {
   const list = $('memList'); list.textContent = '';
   for (const f of mem.facts) {
@@ -179,7 +281,10 @@ function applyMemoryLines(reply) {
   const keep = [], before = mem.facts.slice(); // FORGET numbers refer to the list Jarvis was shown
   for (const line of reply.split('\n')) {
     const r = line.match(/^\s*REMEMBER:\s*(.+)$/i), f = line.match(/^\s*FORGET:\s*(.+)$/i);
-    if (r) memRemember(r[1]);
+    const w = line.match(/^\s*WATCH:\s*(.+)$/i), u = line.match(/^\s*UNWATCH:\s*(.+)$/i);
+    if (w) { for (const x of w[1].split(/[ ,]+/)) if (watchAdd(x)) watchChanged = true; }
+    else if (u) { for (const x of u[1].split(/[ ,]+/)) watchRemove(x); }
+    else if (r) memRemember(r[1]);
     else if (f) {
       const what = f[1].trim().toLowerCase();
       if (what === 'all' || what === 'everything') memForget(before.map(x => x.id));
@@ -188,7 +293,8 @@ function applyMemoryLines(reply) {
   }
   return keep.join('\n').trim();
 }
-const stripMemoryLines = t => t.split('\n').filter(l => !/^\s*(REMEMBER|FORGET):/i.test(l)).join('\n');
+let watchChanged = false; // set when Jarvis adds a stock, so its price gets looked up
+const stripMemoryLines = t => t.split('\n').filter(l => !/^\s*(REMEMBER|FORGET|WATCH|UNWATCH):/i.test(l)).join('\n');
 let sample = null, tts = null, dict = null, canSearch = false;
 let busy = false, heard = '';
 
@@ -264,6 +370,29 @@ async function speak(line) {
 
 const MARKET = /(stock|price|share|market|invest|buy|sell|trade|ticker|news|today|earnings|anthropic|\bant\b|nvidia|nvda|crypto|bitcoin|weather|latest|current)/i;
 
+function memoryBlock() {
+  return mem.facts.length ? 'What you remember about the user:\n' + mem.facts.map((f, i) => `${i + 1}. ${f.text}`).join('\n') : 'You do not remember anything about the user yet.';
+}
+// Morning briefing: fresh prices and headlines first (the web search sees only tickers), then a short spoken rundown on the lighter model.
+const BRIEF = /^(morning briefing|daily briefing|briefing|brief me|give me (my|the) briefing|good morning)\b/i;
+async function runBriefing(onText) {
+  await fetchQuotes({ refresh: true });
+  const now = new Date();
+  const today = now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  const part = now.getHours() < 12 ? 'morning' : now.getHours() < 18 ? 'afternoon' : 'evening';
+  const news = watch.headlines.map(h => `- ${h.symbol ? h.symbol + ': ' : ''}${h.title}`).join('\n') || 'No headlines found.';
+  const p = `You are JARVIS, a calm, witty British AI assistant. Give the user their briefing. It is read aloud, so use plain sentences only, no markdown, no lists, no symbols, about 6 to 9 sentences.
+It is ${part} on ${today}. Open with a fitting greeting.
+Then the watchlist. ${watchSummary()} Say how each stock is doing in a few words, and say plainly if a price could not be found or is not from today.
+Then the news that matters most:
+${news}
+Then anything from what you remember that is coming up today or soon, or is worth a gentle reminder. Skip this part if nothing fits, and never make anything up.
+If you mentioned stocks, end with "Not financial advice."
+${memoryBlock()}`;
+  const res = await sample(p, { modelTier: 'quick', cache: false, onText });
+  return { text: (res.text || '').trim(), sources: watch.headlines.filter(h => h.url).map(h => ({ url: h.url, title: h.title })) };
+}
+
 function prompt(question) {
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
   const convo = history.slice(-10).map(m => `${m.role === 'user' ? 'User' : 'Jarvis'}: ${m.content}`).join('\n');
@@ -273,7 +402,9 @@ Today is ${today}. Anthropic is listed on the Nasdaq as ANT; NVIDIA is NVDA.
 For stock questions, search for current data, give the price and move, then a clear view (lean buy, lean sell, or hold) with the main reason and the main risk, and end with "Not financial advice."
 Never claim to have placed a trade: trades only happen in the user's desktop Jarvis, after they approve them.
 Memory: you remember things between chats, on your own, without being asked. Whenever the user mentions anything about themselves that could help you later, even in passing (their name, age, school or work, interests, plans and events coming up, people in their life, stocks they own or watch, goals, likes and dislikes, how they want you to talk), add a final line on its own: REMEMBER: followed by the fact in a few words. Use one REMEMBER line per fact. Skip facts already in the list below, small talk, and anything about their health, money amounts, passwords or account numbers. If a new fact replaces one in the list, add FORGET: with the old fact's number and REMEMBER: with the new one. When they ask you to forget something, add a final line FORGET: followed by the numbers of those facts below, or FORGET: all. Never write these lines for anything else, and never mention them.
-${mem.facts.length ? 'What you remember about the user:\n' + mem.facts.map((f, i) => `${i + 1}. ${f.text}`).join('\n') : 'You do not remember anything about the user yet.'}
+Watchlist: the user follows the stocks listed below. When they ask to add a stock to it, add a final line WATCH: followed by its ticker symbol. To take one off, add UNWATCH: and the ticker. Use real ticker symbols. Never mention these lines.
+${watchSummary()}
+${memoryBlock()}
 
 ${convo ? 'Conversation so far:\n' + convo + '\n\n' : ''}User: ${question}`;
 }
@@ -288,30 +419,42 @@ async function ask(q) {
   add('user', q);
   let reply = '', sources = [];
   if (!sample) {
-    reply = /joke/i.test(q) ? jokes[Math.floor(Math.random() * jokes.length)]
+    const w = q.match(/\b(?:add|watch|track)\s+\$?([a-z.]{1,6})\b.*\bwatch ?list\b/i), u = q.match(/\b(?:remove|drop|delete)\s+\$?([a-z.]{1,6})\b.*\bwatch ?list\b/i);
+    reply = w ? (watchAdd(w[1]) ? `Added ${normSym(w[1])} to your watchlist, sir.` : 'I could not add that one.')
+      : u ? (watchRemove(u[1]) ? `Removed ${normSym(u[1])} from your watchlist.` : 'That one is not on your watchlist.')
+      : /joke/i.test(q) ? jokes[Math.floor(Math.random() * jokes.length)]
       : /time/i.test(q) ? `It is ${new Date().toLocaleTimeString()}, sir.`
       : 'My connection to Claude is not available in this view, so I can only tell the time and jokes here.';
     add('assistant', reply);
   } else {
     setMode('thinking');
     const bubble = add('assistant', 'Thinking...');
+    const onText = ({ text: t }) => { bubble.textContent = stripMemoryLines(t); log.scrollTop = log.scrollHeight; };
     try {
-      const opts = { cache: false, onText: ({ text: t }) => { bubble.textContent = stripMemoryLines(t); log.scrollTop = log.scrollHeight; } };
-      // Everyday questions use Claude's lighter model, so usage lasts longer. Market questions keep the full one.
-      if (MARKET.test(q)) { if (canSearch) opts.webSearch = true; } else opts.modelTier = 'quick';
-      const res = await sample(prompt(q), opts);
+      let res;
+      if (BRIEF.test(q)) {
+        bubble.textContent = 'Checking prices and news...';
+        res = await runBriefing(onText);
+      } else {
+        const opts = { cache: false, onText };
+        // Everyday questions use Claude's lighter model, so usage lasts longer. Market questions keep the full one.
+        if (MARKET.test(q)) { if (canSearch) opts.webSearch = true; } else opts.modelTier = 'quick';
+        res = await sample(prompt(q), opts);
+      }
       reply = applyMemoryLines((res.text || '').trim()) || 'Noted, sir.';
       sources = res.sources || [];
       bubble.remove();
       add('assistant', reply, sources);
     } catch (e) {
       bubble.remove();
-      reply = e && e.code === 'rate_limited' ? 'I am being rate limited, sir. Give me a moment.'
+      reply = e && e.code === 'rate_limited' && e.reason === 'usage_limit' ? 'You have reached your Claude usage limit for now, sir. I can still read out your saved watchlist prices, and your paper trading on the computer keeps running.'
+        : e && e.code === 'rate_limited' ? 'I am being rate limited, sir. Give me a moment.'
         : e && e.code === 'not_granted' ? 'I was not given permission to think. You can allow it next time you ask.'
         : 'Something went wrong on my end. Try again.';
       add('assistant', reply);
     }
     setMode('');
+    if (watchChanged) { watchChanged = false; fetchQuotes({ refresh: true }); }
   }
   history.push({ role: 'user', content: q }, { role: 'assistant', content: reply });
   if (history.length > 24) history.splice(0, history.length - 24);
@@ -401,7 +544,10 @@ mic.addEventListener('click', () => {
   keyboardMic(true);
 });
 
-window.claude?.use('sample').then(s => { sample = s; if (s && s.limits) s.limits().then(l => { canSearch = !!(l && l.webSearch); }).catch(() => {}); }).catch(() => {});
+const sampleReady = (window.claude ? window.claude.use('sample') : Promise.resolve(null)).then(async s => {
+  sample = s;
+  if (s && s.limits) { const l = await s.limits().catch(() => null); canSearch = !!(l && l.webSearch); }
+}).catch(() => {});
 window.claude?.use('tts').then(t => { tts = t; }).catch(() => {});
 window.claude?.use('dictation').then(d => {
   dict = d;
@@ -418,7 +564,15 @@ window.claude?.use('dictation').then(d => {
 $('memBtn').addEventListener('click', () => { renderMem(); $('mem').classList.add('open'); });
 $('memClose').addEventListener('click', () => $('mem').classList.remove('open'));
 $('memClear').addEventListener('click', () => { memForget(mem.facts.map(f => f.id)); history.length = 0; memSaveRecent(); });
-memLoad().then(() => { renderMem(); if (history.length) add('assistant', 'Welcome back, sir. I remember where we left off.'); });
+$('wRefresh').addEventListener('click', () => fetchQuotes({ refresh: true }));
+renderWatch();
+memLoad().then(async () => {
+  renderMem(); renderWatch();
+  if (history.length) add('assistant', 'Welcome back, sir. I remember where we left off.');
+  await sampleReady;
+  // Prices older than an hour are looked up again when you open Jarvis. Refresh looks them up any time.
+  if (sample && canSearch && Date.now() - watch.at > AUTO_REFRESH_MS) fetchQuotes();
+});
 
 add('assistant', 'Systems online. Tap the mic or type, and I will answer out loud.');
 }
