@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jarvis</title>
+<meta name="claude:search" content="A Jarvis-style voice assistant with a glowing blue holographic HUD. Tap the mic or type to talk to it, and it answers out loud. It can look up current stock prices and news, for example for Anthropic (ANT) and NVIDIA (NVDA), with sources. Like Iron Man's JARVIS on your phone.">
+<style>
+:root{color-scheme:dark;--bg:#02060d;--c:#3ad8ff;--dim:#1a6fa0;--ink:#d9f6ff}
+*{box-sizing:border-box;min-width:0;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Exo 2",system-ui,sans-serif;overflow:hidden;
+  display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse at 50% 30%,rgba(20,90,180,.45),transparent 65%)}
+.grid{position:fixed;left:-50%;right:-50%;bottom:-10%;height:55%;opacity:.14;pointer-events:none;
+  background-image:linear-gradient(var(--c) 1px,transparent 1px),linear-gradient(90deg,var(--c) 1px,transparent 1px);
+  background-size:48px 48px;transform:perspective(500px) rotateX(62deg);transform-origin:bottom}
+header{display:flex;justify-content:space-between;padding:12px 18px 0;font-size:13px;color:var(--c);opacity:.85;position:relative}
+#hud{position:relative;width:min(62vmin,52vh,420px);aspect-ratio:1;margin:8px auto 0;flex:none}
+.ring{position:absolute;inset:0;border-radius:50%;border:2px solid transparent}
+.r1{border-top-color:var(--c);border-bottom-color:var(--dim);animation:spin 9s linear infinite}
+.r2{inset:9%;border-left-color:var(--c);border-right-color:var(--dim);animation:spin 6s linear infinite reverse}
+.r3{inset:18%;border:1px dashed var(--dim);animation:spin 14s linear infinite}
+.r4{inset:27%;border:3px dotted var(--c);opacity:.6;animation:spin 4s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#core{position:absolute;left:50%;top:50%;width:38%;height:38%;transform:translate(-50%,-50%);border-radius:50%;
+  background:radial-gradient(circle,#c8f8ff 0%,var(--c) 30%,rgba(20,120,200,.25) 68%,transparent 71%);
+  box-shadow:0 0 50px var(--c),0 0 120px #1a7fd0;transition:transform .2s}
+body.speaking #core{animation:pulse .5s ease-in-out infinite alternate}
+body.listening #core{background:radial-gradient(circle,#fff 0%,#7cf 30%,rgba(60,160,255,.3) 68%,transparent 71%);animation:pulse 1.2s ease-in-out infinite alternate}
+body.thinking .r1,body.thinking .r4{animation-duration:1.2s}
+@keyframes pulse{to{transform:translate(-50%,-50%) scale(1.13)}}
+#wave{position:absolute;left:5%;width:90%;bottom:-4%;height:60px}
+#status{text-align:center;font-size:13px;color:var(--c);letter-spacing:.2em;margin-top:6px;position:relative}
+#log{flex:1;overflow-y:auto;padding:10px 16px;position:relative;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:88%;padding:10px 13px;border-radius:12px;background:rgba(10,45,90,.6);border:1px solid rgba(58,216,255,.25);
+  white-space:pre-wrap;overflow-wrap:anywhere}
+.me{align-self:flex-end;background:rgba(58,216,255,.16);border-color:rgba(58,216,255,.5)}
+.src{font-size:13px;margin-top:6px;opacity:.85}
+.src a{color:var(--c);margin-right:10px}
+#chips{display:flex;gap:8px;overflow-x:auto;padding:4px 16px 8px;position:relative;flex:none}
+#chips button{flex:none;background:rgba(5,25,50,.8);border:1px solid var(--dim);color:var(--ink);border-radius:20px;
+  padding:9px 14px;font:inherit;font-size:14px;min-height:40px}
+#bar{display:flex;gap:8px;padding:8px 12px calc(10px + env(safe-area-inset-bottom));position:relative;flex:none;align-items:center}
+#text{flex:1;height:48px;background:rgba(5,25,50,.85);border:1px solid var(--dim);color:var(--ink);padding:0 14px;
+  font:inherit;font-size:16px;border-radius:24px;outline:none}
+#text:focus{border-color:var(--c)}
+.round{flex:none;width:52px;height:52px;border-radius:50%;border:2px solid var(--c);background:rgba(5,25,50,.85);color:var(--c);
+  display:grid;place-items:center;cursor:pointer}
+.round:focus-visible,#chips button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+body.listening #mic{background:var(--c);color:var(--bg)}
+#mic[hidden]{display:none}
+.round svg{width:24px;height:24px}
+#voice{background:transparent;border:0;color:var(--c);font:inherit;font-size:13px}
+#note{font-size:13px;text-align:center;opacity:.6;padding:0 16px 2px;position:relative}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div class="grid"></div>
+<header><span>J.A.R.V.I.S.</span><span id="clock"></span>
+  <select id="voice" aria-label="Voice"><option value="glassy">Voice: glassy</option><option value="rounded">Voice: rounded</option><option value="buttery">Voice: buttery</option><option value="airy">Voice: airy</option></select></header>
+<div id="hud"><div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><div class="ring r4"></div>
+  <div id="core"></div><canvas id="wave"></canvas></div>
+<div id="status">STANDBY</div>
+<div id="log" aria-live="polite"></div>
+<div id="chips">
+  <button>How is Anthropic stock today?</button>
+  <button>Should I buy or sell ANT right now?</button>
+  <button>NVDA price and news</button>
+  <button>Tell me a joke</button>
+</div>
+<div id="note">Not financial advice. Trades only happen in the desktop version, with your approval.</div>
+<div id="bar">
+  <button class="round" id="mic" aria-label="Talk" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+  <input id="text" placeholder="Ask Jarvis anything" autocomplete="off" enterkeyhint="send">
+  <button class="round" id="send" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const log = $('log'), text = $('text'), mic = $('mic'), statusEl = $('status');
+const history = []; // {role, content}
+let sample = null, tts = null, dict = null, canSearch = false;
+let busy = false, heard = '';
+
+// Clock
+const tick = () => { $('clock').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
+tick(); setInterval(tick, 10000);
+
+// Remember the chosen voice on this device only.
+try { const v = localStorage.getItem('jarvis_voice'); if (v) $('voice').value = v; } catch {}
+$('voice').addEventListener('change', () => { try { localStorage.setItem('jarvis_voice', $('voice').value); } catch {} });
+
+function setMode(m) {
+  document.body.classList.remove('speaking', 'listening', 'thinking');
+  if (m) document.body.classList.add(m);
+  statusEl.textContent = { speaking: 'SPEAKING', listening: 'LISTENING', thinking: 'THINKING' }[m] || 'STANDBY';
+}
+
+// Waveform
+const wave = $('wave'), wc = wave.getContext('2d');
+function draw() {
+  const w = wave.width = wave.clientWidth * 2, h = wave.height = wave.clientHeight * 2;
+  const b = document.body.classList;
+  const amp = b.contains('speaking') ? 26 : b.contains('listening') ? 16 : 4;
+  const t = Date.now() / 200;
+  wc.strokeStyle = '#3ad8ff'; wc.lineWidth = 3; wc.shadowBlur = 14; wc.shadowColor = '#3ad8ff';
+  wc.beginPath();
+  for (let x = 0; x <= w; x += 6) {
+    const y = h / 2 + Math.sin(x * 0.02 + t) * amp * Math.sin(x * 0.004 + t * 0.5) * (0.7 + 0.3 * Math.random());
+    x ? wc.lineTo(x, y) : wc.moveTo(x, y);
+  }
+  wc.stroke();
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+function add(role, body, sources) {
+  const d = document.createElement('div');
+  d.className = 'msg' + (role === 'user' ? ' me' : '');
+  d.textContent = body;
+  if (sources && sources.length) {
+    const s = document.createElement('div'); s.className = 'src';
+    for (const src of sources.slice(0, 4)) {
+      if (!/^https?:\/\//.test(src.url || '')) continue;
+      const a = document.createElement('a'); a.href = src.url; a.target = '_blank'; a.rel = 'noopener';
+      a.textContent = src.title || new URL(src.url).hostname; s.appendChild(a);
+    }
+    d.appendChild(s);
+  }
+  log.appendChild(d); log.scrollTop = log.scrollHeight;
+  return d;
+}
+
+async function speak(line) {
+  if (tts) {
+    try { setMode('speaking'); await tts.speak(line.slice(0, 2000), { voice: $('voice').value }); }
+    catch {} finally { if (document.body.classList.contains('speaking')) setMode(''); }
+    return;
+  }
+  try { // fallback: the browser's own voice
+    const u = new SpeechSynthesisUtterance(line); u.pitch = .85;
+    u.onstart = () => setMode('speaking'); u.onend = u.onerror = () => setMode('');
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  } catch {}
+}
+
+const MARKET = /(stock|price|share|market|invest|buy|sell|trade|ticker|news|today|earnings|anthropic|\bant\b|nvidia|nvda|crypto|bitcoin|weather|latest|current)/i;
+
+function prompt(question) {
+  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+  const convo = history.slice(-10).map(m => `${m.role === 'user' ? 'User' : 'Jarvis'}: ${m.content}`).join('\n');
+  return `You are JARVIS, a calm, witty British AI assistant in the style of Tony Stark's JARVIS. Address the user as "sir" now and then.
+Your reply is read aloud, so: plain sentences only, no markdown, no lists, no symbols like * or #, usually 2 to 4 sentences.
+Today is ${today}. Anthropic is listed on the Nasdaq as ANT; NVIDIA is NVDA.
+For stock questions, search for current data, give the price and move, then a clear view (lean buy, lean sell, or hold) with the main reason and the main risk, and end with "Not financial advice."
+Never claim to have placed a trade: trades only happen in the user's desktop Jarvis, after they approve them.
+
+${convo ? 'Conversation so far:\n' + convo + '\n\n' : ''}User: ${question}`;
+}
+
+const jokes = ["I would tell you a joke about UDP, but you might not get it.", "Why do programmers prefer dark mode? Because light attracts bugs.", "I've run the numbers, sir. The coffee is not optional."];
+
+async function ask(q) {
+  q = q.trim();
+  if (!q || busy) return;
+  busy = true; text.value = '';
+  add('user', q);
+  let reply = '', sources = [];
+  if (!sample) {
+    reply = /joke/i.test(q) ? jokes[Math.floor(Math.random() * jokes.length)]
+      : /time/i.test(q) ? `It is ${new Date().toLocaleTimeString()}, sir.`
+      : 'My connection to Claude is not available in this view, so I can only tell the time and jokes here.';
+    add('assistant', reply);
+  } else {
+    setMode('thinking');
+    const bubble = add('assistant', 'Thinking...');
+    try {
+      const opts = { cache: false, onText: ({ text: t }) => { bubble.textContent = t; log.scrollTop = log.scrollHeight; } };
+      if (canSearch && MARKET.test(q)) opts.webSearch = true;
+      const res = await sample(prompt(q), opts);
+      reply = (res.text || '').trim();
+      sources = res.sources || [];
+      bubble.remove();
+      add('assistant', reply, sources);
+    } catch (e) {
+      bubble.remove();
+      reply = e && e.code === 'rate_limited' ? 'I am being rate limited, sir. Give me a moment.'
+        : e && e.code === 'not_granted' ? 'I was not given permission to think. You can allow it next time you ask.'
+        : 'Something went wrong on my end. Try again.';
+      add('assistant', reply);
+    }
+    setMode('');
+  }
+  history.push({ role: 'user', content: q }, { role: 'assistant', content: reply });
+  busy = false;
+  await speak(reply);
+}
+
+$('send').addEventListener('click', () => ask(text.value));
+text.addEventListener('keydown', e => { if (e.key === 'Enter') ask(text.value); });
+$('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) ask(b.textContent); });
+
+// Mic: Claude's dictation. Tap to start, tap again (or pause) to send.
+mic.addEventListener('click', () => {
+  if (!dict) return;
+  if (document.body.classList.contains('listening')) { dict.stop().catch(() => {}); return; }
+  if (tts) try { tts.stop(); } catch {}
+  heard = '';
+  dict.start().catch(e => {
+    setMode('');
+    if (e && e.code === 'not_granted') { mic.hidden = true; add('assistant', 'Microphone access was declined. You can still type to me.'); }
+  });
+});
+
+window.claude?.use('sample').then(s => { sample = s; if (s && s.limits) s.limits().then(l => { canSearch = !!(l && l.webSearch); }).catch(() => {}); }).catch(() => {});
+window.claude?.use('tts').then(t => { tts = t; }).catch(() => {});
+window.claude?.use('dictation').then(d => {
+  dict = d;
+  if (!d) return;
+  mic.hidden = false;
+  d.onPartial(({ text: t }) => { text.value = (heard + ' ' + t).trim(); });
+  d.onFinal(({ text: t }) => { heard = (heard + ' ' + t).trim(); text.value = heard; });
+  d.onState(({ state }) => {
+    if (state === 'listening') setMode('listening');
+    else { setMode(''); if (heard) { const q = heard; heard = ''; ask(q); } }
+  });
+}).catch(() => {});
+
+add('assistant', 'Systems online. Tap the mic or type, and I will answer out loud.');
+}
+</script>
+</body>
+</html>
