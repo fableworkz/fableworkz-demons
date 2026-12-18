@@ -31,7 +31,7 @@ function holdingWords(h = {}) {
 
 export const HELP = 'You can ask me things like: how is paper trading going, what is NVDA at, which bot is winning, what are the bots holding, ' +
   'how much money did they make, or read today\'s report. I can also do the lights, like "make my room blue", ' +
-  'set timers, like "remind me in 10 minutes to check the oven", and quick math. Say "status check" to hear what\'s working.';
+  'set timers, like "remind me in 10 minutes to check the oven", price alerts, like "tell me when NVDA goes above 200", and quick math. Say "status check" to hear what\'s working.';
 
 // Returns a reply, or null when the question is not about trading or stocks.
 export function answer(text, s) {

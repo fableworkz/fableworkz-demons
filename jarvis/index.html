@@ -169,11 +169,25 @@
     const v = voices.find(v => /en[-_]GB/i.test(v.lang) && /male|daniel|google uk english male/i.test(v.name))
            || voices.find(v => /en/i.test(v.lang));
     if (v) u.voice = v;
-    u.pitch = 0.8; u.rate = 1.02;
+    u.pitch = 0.8; u.rate = voicePrefs().rate; u.volume = voicePrefs().volume;
     u.onstart = () => { speaking = true; statusEl.textContent = 'SPEAKING'; };
     u.onend = u.onerror = () => { speaking = false; talkEnd = Date.now(); statusEl.textContent = 'STANDBY'; if (window.jarvisShow) window.jarvisShow(); };
     speechSynthesis.cancel();
     speechSynthesis.speak(u);
+  }
+
+  // "Talk faster", "talk slower", "talk louder", "quieter", "normal voice". Remembered in this browser.
+  function voicePrefs() { try { return { rate: 1.02, volume: 1, ...JSON.parse(localStorage.getItem('jarvis_voice') || '{}') }; } catch { return { rate: 1.02, volume: 1 }; } }
+  function voiceReply(q) {
+    const v = voicePrefs(), clamp = (x, lo, hi) => Math.round(Math.min(hi, Math.max(lo, x)) * 100) / 100;
+    let msg = null;
+    if (/\b(normal|regular|default) (voice|speed|volume)\b|\breset (your|the) voice\b/.test(q)) { v.rate = 1.02; v.volume = 1; msg = 'Back to my normal voice.'; }
+    else if (/\b(talk|speak|go) (a bit |a little )?(faster|quicker)\b|\bspeed up\b/.test(q)) { v.rate = clamp(v.rate + 0.2, 0.6, 1.8); msg = v.rate >= 1.8 ? 'This is as fast as I go.' : 'Okay, talking faster.'; }
+    else if (/\b(talk|speak|go) (a bit |a little )?(slower|more slowly)\b|\bslow down\b/.test(q)) { v.rate = clamp(v.rate - 0.2, 0.6, 1.8); msg = v.rate <= 0.6 ? 'This is as slow as I go.' : 'Okay, talking slower.'; }
+    else if (/\b(talk|speak) (a bit |a little )?louder\b|\b(be )?louder\b|\bturn (it|your voice) up\b/.test(q)) { v.volume = clamp(v.volume + 0.25, 0.25, 1); msg = v.volume >= 1 ? "I'm already as loud as I go. Turn up your computer's volume for more." : 'Okay, louder.'; }
+    else if (/\b(talk|speak) (a bit |a little )?(quieter|softer)\b|\b(be )?quieter\b|\bturn (it|your voice) down\b/.test(q)) { v.volume = clamp(v.volume - 0.25, 0.25, 1); msg = v.volume <= 0.25 ? 'This is as quiet as I go.' : 'Okay, quieter.'; }
+    if (msg) localStorage.setItem('jarvis_voice', JSON.stringify(v));
+    return msg;
   }
 
   function addLog(text, who) {
@@ -312,6 +326,9 @@
     // Quick things Jarvis can answer on its own come first.
     if (/\btime is it\b|\bwhat('?s| is) the time\b|^\W*time\W*$/.test(q)) return say(`It is ${new Date().toLocaleTimeString()}, sir.`);
     if (/\b(what('?s| is) (the |today'?s )?date|what day is (it|today)|today'?s date)\b|^\W*(date|day)\W*$/.test(q)) return say(`Today is ${new Date().toLocaleDateString(undefined, { weekday:'long', year:'numeric', month:'long', day:'numeric' })}.`);
+    if (/\b(say (that|it) again|repeat (that|it|yourself)|what did you (just )?say|come again|pardon)\b/.test(q)) return lastSaid ? say(lastSaid) : say("I haven't said anything yet.");
+    const voiceSet = voiceReply(q); if (voiceSet) return say(voiceSet);
+    const alertSet = alertReply(raw); if (alertSet) return say(alertSet);
     const timer = timerReply(raw); if (timer) return say(timer);
     const math = calc(raw); if (math) return say(math);
     if (/joke/.test(q)) return say(jokes[Math.floor(Math.random()*jokes.length)]);
@@ -437,6 +454,54 @@
     try { localStorage.setItem('jarvis_moves', JSON.stringify(said)); } catch {}
   }
 
+  // Price alerts: "tell me when NVDA goes above 200", "alert me if ANT drops below 380".
+  // Kept in this browser. Jarvis checks every time new prices come in, and says it once.
+  const AKEY = 'jarvis_alerts';
+  const loadAlerts = () => { try { return JSON.parse(localStorage.getItem(AKEY) || '[]'); } catch { return []; } };
+  const saveAlerts = l => localStorage.setItem(AKEY, JSON.stringify(l));
+  function symIn(q) {
+    const syms = tstate ? tstate.symbols : ['ANT', 'NVDA'];
+    return syms.find(x => new RegExp('\\b' + x.toLowerCase() + '\\b').test(q)) || (/\bnvidia\b/.test(q) && syms.includes('NVDA') && 'NVDA') || (/\banthropic\b/.test(q) && syms.includes('ANT') && 'ANT') || null;
+  }
+  function alertReply(raw) {
+    const q = raw.toLowerCase().replace(/,(?=\d{3})/g, '');
+    const list = loadAlerts();
+    if (/\b(cancel|stop|delete|clear|remove|turn off)\b.*\balerts?\b/.test(q)) {
+      const sym = symIn(q), keep = sym ? list.filter(a => a.sym !== sym) : [];
+      const n = list.length - keep.length; saveAlerts(keep);
+      return n ? `Okay, I removed ${n === 1 ? 'that alert' : `${n} alerts`}.` : "You don't have any price alerts to remove.";
+    }
+    if (/\b(what|which|any|my|list)\b.*\balerts?\b/.test(q) && !/\d/.test(q)) {
+      if (!list.length) return 'You don\'t have any price alerts. Try "tell me when NVDA goes above 200".';
+      return list.map(a => `${a.sym} ${a.dir} ${money(a.price)}`).join(', ') + '.';
+    }
+    const sym = symIn(q);
+    const m = q.match(/\$?\s*(\d+(?:\.\d+)?)\s*(dollars?|bucks)?/);
+    const asking = /\b(tell me|let me know|alert me|warn me|ping me|notify me|remind me|heads up|set an? alert|price alert)\b/.test(q);
+    if (!asking || !sym || !(/\b(when|if|once|whenever|alert)\b/.test(q))) return null;
+    if (!m) return `What price should I watch ${sym} for? Say something like "tell me when ${sym} goes above 200".`;
+    const price = parseFloat(m[1]), now = tstate && tstate.prices ? tstate.prices[sym] : null;
+    let dir = /\b(above|over|higher than|more than|past|climbs|rises|goes up|gets to|reaches)\b/.test(q) ? 'above'
+      : /\b(below|under|lower than|less than|drops|falls|goes down|dips)\b/.test(q) ? 'below' : null;
+    if (/\b(reaches|gets to|hits)\b/.test(q) && now != null) dir = price >= now ? 'above' : 'below';
+    if (!dir) dir = now != null && price < now ? 'below' : 'above';
+    if (now != null && ((dir === 'above' && now >= price) || (dir === 'below' && now <= price))) return `${sym} is already at ${money(now)}, so it's ${dir} ${money(price)} right now.`;
+    saveAlerts([...list.filter(a => !(a.sym === sym && a.dir === dir)), { sym, dir, price, made: Date.now() }]);
+    return `Got it. I'll tell you when ${sym} goes ${dir} ${money(price)}.` + (now != null ? ` It's at ${money(now)} now.` : '') + ' Keep this page open so I can watch.';
+  }
+  window.jarvisAlert = alertReply;
+  function checkAlerts(s) {
+    const list = loadAlerts(); if (!list.length || !s || !s.prices) return;
+    const left = [];
+    for (const a of list) {
+      const p = s.prices[a.sym];
+      if (p != null && ((a.dir === 'above' && p >= a.price) || (a.dir === 'below' && p <= a.price))) {
+        say(`Price alert, sir. ${a.sym} just went ${a.dir} ${money(a.price)}. It's at ${money(p)}.`);
+      } else left.push(a);
+    }
+    if (left.length !== list.length) saveAlerts(left);
+  }
+
   async function pollServer() {
     try {
       const r = await fetch('/api/state', { cache: 'no-store' });
@@ -445,6 +510,7 @@
       if (tstate.version && seenVersion && tstate.version !== seenVersion) return location.reload(); // Jarvis just updated itself
       seenVersion = tstate.version || seenVersion;
       renderTrading();
+      checkAlerts(tstate);
     } catch {
       tstate = null;
       $('mode').textContent = 'SERVER OFFLINE'; $('mode').className = 'mode';
