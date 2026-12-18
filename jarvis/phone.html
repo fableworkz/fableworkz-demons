@@ -297,7 +297,8 @@ async function ask(q) {
     const bubble = add('assistant', 'Thinking...');
     try {
       const opts = { cache: false, onText: ({ text: t }) => { bubble.textContent = stripMemoryLines(t); log.scrollTop = log.scrollHeight; } };
-      if (canSearch && MARKET.test(q)) opts.webSearch = true;
+      // Everyday questions use Claude's lighter model, so usage lasts longer. Market questions keep the full one.
+      if (MARKET.test(q)) { if (canSearch) opts.webSearch = true; } else opts.modelTier = 'quick';
       const res = await sample(prompt(q), opts);
       reply = applyMemoryLines((res.text || '').trim()) || 'Noted, sir.';
       sources = res.sources || [];
