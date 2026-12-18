@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J.A.R.V.I.S.</title>
+<style>
+  :root { --c: #3ad8ff; --dim: #1a6fa0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #02060d; color: var(--c);
+    font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif; overflow: hidden; }
+  body::before { content: ""; position: fixed; inset: 0;
+    background: radial-gradient(ellipse at center, rgba(20,80,160,.35), transparent 70%);
+    pointer-events: none; }
+  .grid { position: fixed; inset: 0; opacity: .12; pointer-events: none;
+    background-image: linear-gradient(var(--c) 1px, transparent 1px),
+      linear-gradient(90deg, var(--c) 1px, transparent 1px);
+    background-size: 60px 60px; transform: perspective(600px) rotateX(60deg) translateY(-20%); }
+  header { position: fixed; top: 20px; left: 28px; right: 28px; display: flex;
+    justify-content: space-between; font-size: 13px; letter-spacing: 3px; opacity: .8; }
+  #hud { position: fixed; left: 50%; top: 46%; width: min(70vmin, 620px); height: min(70vmin, 620px);
+    transform: translate(-50%, -50%); }
+  #hud .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid transparent; }
+  #hud .r1 { border-top-color: var(--c); border-bottom-color: var(--dim); animation: spin 9s linear infinite; }
+  #hud .r2 { inset: 8%; border-left-color: var(--c); border-right-color: var(--dim); animation: spin 6s linear infinite reverse; }
+  #hud .r3 { inset: 16%; border: 1px dashed var(--dim); animation: spin 14s linear infinite; }
+  #hud .r4 { inset: 24%; border: 3px dotted var(--c); opacity: .6; animation: spin 4s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #core { position: absolute; left: 50%; top: 50%; width: 36%; height: 36%; transform: translate(-50%, -50%);
+    border-radius: 50%; background: radial-gradient(circle, #bff6ff 0%, var(--c) 30%, rgba(20,120,200,.2) 70%, transparent 72%);
+    box-shadow: 0 0 60px var(--c), 0 0 140px #1a7fd0; transition: transform .15s; }
+  #core.talking { transform: translate(-50%, -50%) scale(1.12); }
+  #wave { position: absolute; left: 50%; bottom: 6%; transform: translateX(-50%); width: 80%; height: 90px; }
+  #log { position: fixed; right: 28px; top: 90px; width: min(340px, 30vw); bottom: 150px; overflow-y: auto;
+    font-size: 14px; line-height: 1.5; padding-right: 8px; }
+  #log p { margin-bottom: 10px; padding: 8px 12px; border-left: 2px solid var(--c); background: rgba(10,40,80,.35); }
+  #log p.you { border-color: #7cf; color: #bfeaff; text-align: right; border-left: none; border-right: 2px solid #7cf; }
+  #stats { position: fixed; left: 28px; top: 90px; width: 240px; font-size: 13px; line-height: 1.8; }
+  #stats b { display: block; font-size: 22px; font-weight: 300; letter-spacing: 2px; }
+  #bar { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); display: flex; gap: 10px;
+    width: min(680px, 90vw); }
+  #bar input { flex: 1; background: rgba(5,25,50,.7); border: 1px solid var(--dim); color: var(--c);
+    padding: 14px 16px; font-size: 16px; border-radius: 6px; outline: none; }
+  #bar input:focus { border-color: var(--c); box-shadow: 0 0 16px rgba(58,216,255,.4); }
+  #bar button { background: transparent; border: 1px solid var(--c); color: var(--c); padding: 0 20px;
+    border-radius: 6px; cursor: pointer; font-size: 14px; letter-spacing: 2px; }
+  #bar button:hover, #bar button.on { background: var(--c); color: #02060d; }
+  #status { position: fixed; left: 50%; top: calc(46% + min(35vmin, 310px) + 16px); transform: translateX(-50%);
+    font-size: 13px; letter-spacing: 4px; opacity: .85; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="grid"></div>
+<header><span>J.A.R.V.I.S. // ONLINE</span><span id="clock"></span></header>
+
+<div id="stats">
+  <span>SYSTEM</span><b id="uptime">00:00:00</b>
+  <span>CPU / MEM (simulated)</span><b id="cpu">--</b>
+  <span>NETWORK</span><b id="net">SECURE</b>
+</div>
+
+<div id="hud">
+  <div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><div class="ring r4"></div>
+  <div id="core"></div>
+  <canvas id="wave" width="800" height="90"></canvas>
+</div>
+<div id="status">STANDBY</div>
+
+<div id="log"></div>
+
+<div id="bar">
+  <button id="mic">MIC</button>
+  <input id="text" placeholder="Type a command, e.g. 'what time is it' or 'tell me a joke'" autocomplete="off">
+  <button id="send">SEND</button>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const core = $('core'), logEl = $('log'), statusEl = $('status'), micBtn = $('mic');
+  const wave = $('wave'), wctx = wave.getContext('2d');
+  const start = Date.now();
+  let speaking = false, level = 0;
+
+  // Clock + uptime + simulated stats
+  setInterval(() => {
+    const d = new Date();
+    $('clock').textContent = d.toLocaleTimeString();
+    const s = Math.floor((Date.now() - start) / 1000);
+    const p = n => String(n).padStart(2, '0');
+    $('uptime').textContent = `${p(Math.floor(s/3600))}:${p(Math.floor(s%3600/60))}:${p(s%60)}`;
+    $('cpu').textContent = `${Math.floor(20 + Math.random()*30)}% / ${Math.floor(40 + Math.random()*20)}%`;
+  }, 1000);
+
+  // Waveform animation
+  function drawWave() {
+    const w = wave.width, h = wave.height;
+    wctx.clearRect(0, 0, w, h);
+    wctx.strokeStyle = '#3ad8ff'; wctx.lineWidth = 2; wctx.shadowBlur = 12; wctx.shadowColor = '#3ad8ff';
+    wctx.beginPath();
+    const amp = (speaking ? 30 : 6) + level * 30;
+    for (let x = 0; x <= w; x += 4) {
+      const t = Date.now() / 200;
+      const y = h/2 + Math.sin(x*0.03 + t) * amp * Math.sin(x*0.005 + t*0.5) * (0.6 + 0.4*Math.random());
+      x === 0 ? wctx.moveTo(x, y) : wctx.lineTo(x, y);
+    }
+    wctx.stroke();
+    core.classList.toggle('talking', speaking);
+    requestAnimationFrame(drawWave);
+  }
+  drawWave();
+
+  function say(text) {
+    addLog(text, 'ai');
+    if (!('speechSynthesis' in window)) return;
+    const u = new SpeechSynthesisUtterance(text);
+    const voices = speechSynthesis.getVoices();
+    const v = voices.find(v => /en[-_]GB/i.test(v.lang) && /male|daniel|google uk english male/i.test(v.name))
+           || voices.find(v => /en/i.test(v.lang));
+    if (v) u.voice = v;
+    u.pitch = 0.8; u.rate = 1.02;
+    u.onstart = () => { speaking = true; statusEl.textContent = 'SPEAKING'; };
+    u.onend = u.onerror = () => { speaking = false; statusEl.textContent = 'STANDBY'; };
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  }
+
+  function addLog(text, who) {
+    const p = document.createElement('p');
+    if (who === 'you') p.className = 'you';
+    p.textContent = (who === 'you' ? 'YOU: ' : 'JARVIS: ') + text;
+    logEl.appendChild(p);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  const jokes = [
+    "I would tell you a joke about UDP, but you might not get it.",
+    "Why do programmers prefer dark mode? Because light attracts bugs.",
+    "I've run the numbers. The coffee is not optional."
+  ];
+
+  function respond(raw) {
+    const q = raw.toLowerCase().trim();
+    if (!q) return;
+    addLog(raw, 'you');
+    let reply;
+    if (/\b(time)\b/.test(q)) reply = `It is ${new Date().toLocaleTimeString()}, sir.`;
+    else if (/\b(date|day|today)\b/.test(q)) reply = `Today is ${new Date().toLocaleDateString(undefined, { weekday:'long', year:'numeric', month:'long', day:'numeric' })}.`;
+    else if (/joke/.test(q)) reply = jokes[Math.floor(Math.random()*jokes.length)];
+    else if (/(hello|hi|hey|jarvis)\b/.test(q)) reply = 'Good to hear from you. How may I help?';
+    else if (/(thank|thanks)/.test(q)) reply = 'Always a pleasure, sir.';
+    else if (/(investment|stock|market|invest)/.test(q))
+      reply = 'I do not have live market data connected yet. Connect a market data API and I can pull quotes and suggest ideas. This is not financial advice.';
+    else if (/(news)/.test(q))
+      reply = 'No news feed is connected yet. Add a news API key and I will brief you each morning.';
+    else reply = `I heard "${raw}". I am not sure how to handle that yet.`;
+    say(reply);
+  }
+
+  $('send').onclick = () => { const v = $('text').value; $('text').value = ''; respond(v); };
+  $('text').addEventListener('keydown', e => { if (e.key === 'Enter') $('send').click(); });
+
+  // Voice input
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SR) {
+    const rec = new SR();
+    rec.continuous = false; rec.interimResults = false; rec.lang = 'en-US';
+    rec.onresult = e => respond(e.results[0][0].transcript);
+    rec.onend = () => { micBtn.classList.remove('on'); statusEl.textContent = 'STANDBY'; };
+    rec.onerror = () => { micBtn.classList.remove('on'); statusEl.textContent = 'MIC ERROR'; };
+    micBtn.onclick = () => {
+      if (micBtn.classList.contains('on')) { rec.stop(); return; }
+      micBtn.classList.add('on'); statusEl.textContent = 'LISTENING';
+      rec.start();
+    };
+  } else {
+    micBtn.disabled = true; micBtn.title = 'Voice input needs Chrome or Edge';
+  }
+
+  // Fake audio level pulse while speaking
+  setInterval(() => { level = speaking ? Math.random() : 0; }, 90);
+
+  setTimeout(() => say('Systems online. Good day, sir. How may I help?'), 800);
+})();
+</script>
+</body>
+</html>
