@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { readVersion } from './update.js';
 import { answer, smallTalk } from './ask.js';
+import { parseMusic } from './spotify.js';
 
 const send = (res, code, body, type = 'application/json') => {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
@@ -12,7 +13,12 @@ const send = (res, code, body, type = 'application/json') => {
 
 const HEALTH = /\b(status check|system'?s? check|are you working|is everything working|what('?s| is) working|run a (check|diagnostic)|diagnostics?)\b/i;
 
-export function createApp({ engine, root, lights = null, brain = null, claude = null, notes = null }) {
+export function createApp({ engine, root, lights = null, brain = null, claude = null, notes = null, music = null, computer = null }) {
+  async function readJson(req) {
+    let body = '';
+    for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
+    return JSON.parse(body || '{}');
+  }
   let lastSay = '';
   async function health(st) {
     const bots = (st.leaderboard || []).length, open = st.market && st.market.open;
@@ -37,6 +43,35 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
       }
       if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...engine.summary(), version });
       if (req.method === 'GET' && url.pathname === '/api/report') return send(res, 200, engine.report());
+      // Music: what's playing, and the player's buttons.
+      if (req.method === 'GET' && url.pathname === '/api/music') return send(res, 200, music ? await music.nowPlaying() : { connected: false, setup: false });
+      if (req.method === 'POST' && url.pathname === '/api/music') {
+        const { act } = await readJson(req);
+        if (!music || !['pause', 'resume', 'next', 'previous'].includes(act)) return send(res, 400, { error: 'Unknown music action.' });
+        return send(res, 200, { say: await music.act({ act }) });
+      }
+      // Spotify's one-time sign-in: off to Spotify, then back here with a code.
+      if (req.method === 'GET' && url.pathname === '/spotify/login') {
+        if (!music || !music.configured()) return send(res, 200, 'Put SPOTIFY_CLIENT_ID in the .env file first. The README has the steps.', 'text/plain; charset=utf-8');
+        res.writeHead(302, { Location: music.loginUrl(), 'Cache-Control': 'no-store' }); return res.end();
+      }
+      if (req.method === 'GET' && url.pathname === '/spotify/callback') {
+        try {
+          if (!music || !url.searchParams.get('code')) throw new Error(url.searchParams.get('error') === 'access_denied' ? 'You said no on the Spotify page, so nothing was connected.' : 'Spotify did not send a sign-in code.');
+          await music.finish(url.searchParams.get('code'), url.searchParams.get('state'));
+          res.writeHead(302, { Location: '/?spotify=connected', 'Cache-Control': 'no-store' }); return res.end();
+        } catch (e) { return send(res, 200, `${e.message} Go back to Jarvis at http://127.0.0.1:${url.port || 8787}/`, 'text/plain; charset=utf-8'); }
+      }
+      if (req.method === 'POST' && url.pathname === '/api/spotify/disconnect') { if (music) music.disconnect(); return send(res, 200, { ok: true }); }
+      // Computer control and music by voice or typing. Things that could close unsaved work come back with a question first.
+      if (req.method === 'POST' && url.pathname === '/api/computer') {
+        const { text, token, yes } = await readJson(req);
+        if (token) return send(res, 200, computer ? await computer.confirm(String(token), !!yes) : { say: 'That expired.' });
+        const q = String(text || ''), m = parseMusic(q);
+        if (m && music) return send(res, 200, { say: await music.act(m) });
+        const r = computer ? await computer.handle(q) : null;
+        return send(res, 200, r || { notComputer: true });
+      }
       if (req.method === 'POST' && url.pathname === '/api/lights') {
         let body = '';
         for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }

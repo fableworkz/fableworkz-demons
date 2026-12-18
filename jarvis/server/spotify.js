@@ -1,0 +1,189 @@
+// Spotify: play any song, artist or playlist you name, and show what's playing in the music player.
+// Uses Spotify's own sign-in (PKCE), so there is no secret to store: only the Client ID from your free
+// Spotify developer app goes in .env as SPOTIFY_CLIENT_ID. The sign-in tokens are kept in data/spotify.json
+// on this computer and are never printed. Controlling playback needs Spotify Premium.
+import fs from 'node:fs';
+import crypto from 'node:crypto';
+
+const SCOPES = 'user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private';
+const API = 'https://api.spotify.com/v1';
+const b64url = buf => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+export const MUSIC = /\b(spotify|music|song|songs|track|playlist|album|playing|paused?|resume|skip|next (song|track)|previous (song|track)|last (song|track)|go back a song|play|shuffle)\b/i;
+
+// Turns what you said into a music action, or null.
+export function parseMusic(text) {
+  let t = String(text).toLowerCase().replace(/[^\w\s'&-]/g, ' ').replace(/^\s*(hey |ok |okay )?jarvis\b/, ' ').replace(/\s+/g, ' ').trim();
+  t = t.replace(/^(can you|could you|please|would you|will you)\s+/, '').replace(/\s+(please|for me|now)$/, '');
+  if (!t) return null;
+  if (/^(what('?s| is) (this )?(song|playing|this)|what song is (this|playing)|who (sings|is singing) this|what am i listening to|what('?s| is) on)\b/.test(t)) return { act: 'now' };
+  if (/^(pause|stop)( the| my)? (music|song|spotify|it)?$|^pause$|^(stop|pause) playing$/.test(t)) return { act: 'pause' };
+  if (/^(resume|unpause|continue|keep playing)( the)?( music| song| spotify)?$|^play( the)? (music|spotify|it)$|^play$/.test(t)) return { act: 'resume' };
+  if (/^(skip|next)( this)?( song| track| one)?$|^skip it$|^play the next (song|track)$/.test(t)) return { act: 'next' };
+  if (/^(previous|last|go back( a| to the last)?)( song| track)?$|^play the (previous|last) (song|track)$/.test(t)) return { act: 'previous' };
+  if (/^(shuffle( on)?|turn on shuffle)$/.test(t)) return { act: 'shuffle', on: true };
+  if (/^(shuffle off|turn off shuffle|stop shuffling)$/.test(t)) return { act: 'shuffle', on: false };
+  const vol = t.match(/^(set |turn )?(the )?(music|spotify) (volume )?(to )?(\d{1,3})( percent|%)?$/);
+  if (vol) return { act: 'volume', to: Math.min(100, +vol[6]) };
+  if (/^(turn (the )?music (up|louder)|music louder|louder music)$/.test(t)) return { act: 'volume', by: 15 };
+  if (/^(turn (the )?music (down|quieter)|music quieter|quieter music)$/.test(t)) return { act: 'volume', by: -15 };
+  const m = t.match(/^(play|put on|start)\s+(.+?)(\s+on spotify)?$/);
+  if (m) {
+    let q = m[2].replace(/^(some|the song|the track|a song called|song)\s+/, '').trim();
+    if (!q || /^(music|something|anything|some music)$/.test(q)) return { act: 'resume' };
+    let type = 'track';
+    if (/^my\s+(.+?)\s*playlist$|^(my )?playlist\s+(.+)$|^(.+?)\s+playlist$/.test(q)) { type = 'playlist'; q = q.replace(/^my\s+|\s*playlist$|^(my )?playlist\s+/g, '').trim(); }
+    else if (/^(songs|music) by\s+/.test(q)) { type = 'artist'; q = q.replace(/^(songs|music) by\s+/, ''); }
+    else if (/^(the )?album\s+/.test(q)) { type = 'album'; q = q.replace(/^(the )?album\s+/, ''); }
+    else if (/\s+by\s+/.test(q)) { const [song, by] = q.split(/\s+by\s+/); q = `track:${song} artist:${by}`; }
+    return { act: 'play', type, q };
+  }
+  return null;
+}
+
+export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = () => Date.now() }) {
+  const clientId = env.SPOTIFY_CLIENT_ID || '';
+  const redirect = `http://127.0.0.1:${env.PORT || port}/spotify/callback`;
+  let tokens = null, pending = null;
+  try { if (file && fs.existsSync(file)) tokens = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { tokens = null; }
+  const save = () => { if (file) fs.writeFileSync(file, JSON.stringify(tokens)); };
+
+  async function tokenCall(params) {
+    const r = await fetchFn('https://accounts.spotify.com/api/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: clientId, ...params }).toString(),
+    });
+    if (!r.ok) throw new Error('Spotify sign-in did not work. Try connecting again.');
+    const j = await r.json();
+    tokens = { access: j.access_token, refresh: j.refresh_token || (tokens && tokens.refresh), expires: now() + (j.expires_in - 60) * 1000 };
+    save();
+  }
+
+  async function access() {
+    if (!tokens) return null;
+    if (now() >= tokens.expires) {
+      try { await tokenCall({ grant_type: 'refresh_token', refresh_token: tokens.refresh }); }
+      catch { tokens = null; save(); return null; }
+    }
+    return tokens.access;
+  }
+
+  async function call(method, path, body) {
+    const tok = await access();
+    if (!tok) return { status: 401 };
+    const r = await fetchFn(API + path, { method, headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    let json = null;
+    if (r.status !== 204) { try { json = await r.json(); } catch {} }
+    return { status: r.status, json };
+  }
+
+  // A device to play on: the active one, else this computer's Spotify app, else any.
+  async function device() {
+    const r = await call('GET', '/me/player/devices');
+    const list = (r.json && r.json.devices) || [];
+    return list.find(d => d.is_active) || list.find(d => d.type === 'Computer') || list[0] || null;
+  }
+
+  async function withDevice(method, path, body) {
+    let r = await call(method, path, body);
+    if (r.status === 404) { // no active device: pick one and try again
+      const d = await device();
+      if (!d) return { status: 404, noDevice: true };
+      const sep = path.includes('?') ? '&' : '?';
+      r = await call(method, `${path}${sep}device_id=${encodeURIComponent(d.id)}`, body);
+    }
+    return r;
+  }
+
+  const ready = () => !!clientId && !!tokens;
+  const setupSay = () => clientId
+    ? "Spotify isn't connected yet. Click Connect Spotify on the music player, then sign in once."
+    : "Spotify isn't set up yet. The README has the two-minute steps: make a free Spotify developer app and put its Client ID in the .env file.";
+
+  async function nowPlaying() {
+    if (!ready()) return { connected: false, setup: !!clientId };
+    const r = await call('GET', '/me/player?additional_types=track,episode');
+    if (r.status === 401) return { connected: false, setup: !!clientId };
+    if (r.status === 204 || !r.json || !r.json.item) return { connected: true, playing: false, item: null };
+    const it = r.json.item, imgs = (it.album && it.album.images) || it.images || [];
+    return {
+      connected: true, playing: !!r.json.is_playing, shuffle: !!r.json.shuffle_state,
+      volume: r.json.device ? r.json.device.volume_percent : null, device: r.json.device ? r.json.device.name : null,
+      progressMs: r.json.progress_ms || 0, durationMs: it.duration_ms || 0, at: now(),
+      item: { name: it.name, artists: (it.artists || []).map(a => a.name).join(', ') || (it.show && it.show.name) || '', album: it.album ? it.album.name : '',
+        art: (imgs.find(i => i.width && i.width <= 320) || imgs[0] || {}).url || null },
+    };
+  }
+
+  const NO_DEVICE = "I can't find Spotify open anywhere. Open the Spotify app, then ask me again.";
+
+  async function act(a) {
+    if (!ready()) return setupSay();
+    if (a.act === 'now') {
+      const n = await nowPlaying();
+      if (!n.item) return 'Nothing is playing right now.';
+      return `${n.playing ? "This is" : "Paused on"} ${n.item.name}${n.item.artists ? ` by ${n.item.artists}` : ''}.`;
+    }
+    if (a.act === 'pause') { const r = await withDevice('PUT', '/me/player/pause'); return r.noDevice ? NO_DEVICE : r.status < 300 || r.status === 403 ? 'Paused.' : failed(r); }
+    if (a.act === 'resume') { const r = await withDevice('PUT', '/me/player/play'); return r.noDevice ? NO_DEVICE : r.status < 300 ? 'Playing.' : failed(r); }
+    if (a.act === 'next') { const r = await withDevice('POST', '/me/player/next'); return r.noDevice ? NO_DEVICE : r.status < 300 ? 'Skipped.' : failed(r); }
+    if (a.act === 'previous') { const r = await withDevice('POST', '/me/player/previous'); return r.noDevice ? NO_DEVICE : r.status < 300 ? 'Going back.' : failed(r); }
+    if (a.act === 'shuffle') { const r = await withDevice('PUT', `/me/player/shuffle?state=${a.on}`); return r.noDevice ? NO_DEVICE : r.status < 300 ? `Shuffle ${a.on ? 'on' : 'off'}.` : failed(r); }
+    if (a.act === 'volume') {
+      let to = a.to;
+      if (to == null) { const n = await nowPlaying(); to = Math.max(0, Math.min(100, (n.volume ?? 50) + a.by)); }
+      const r = await withDevice('PUT', `/me/player/volume?volume_percent=${to}`);
+      return r.noDevice ? NO_DEVICE : r.status < 300 ? `Music volume ${to} percent.` : failed(r);
+    }
+    if (a.act === 'play') {
+      let type = a.type, q = a.q;
+      if (type === 'playlist') { // your own playlists first
+        const mine = await call('GET', '/me/playlists?limit=50');
+        const hit = ((mine.json && mine.json.items) || []).find(p => p && p.name && p.name.toLowerCase().includes(q.toLowerCase()));
+        if (hit) return start({ context_uri: hit.uri }, `your ${hit.name} playlist`);
+      }
+      const s = await call('GET', `/search?type=${type}&limit=1&q=${encodeURIComponent(q)}`);
+      const list = s.json && (s.json[type + 's'] || {}).items;
+      const hit = list && list.find(Boolean);
+      if (!hit) return `I couldn't find ${q.replace(/^track:|artist:/g, '')} on Spotify.`;
+      if (type === 'track') return start({ uris: [hit.uri] }, `${hit.name} by ${hit.artists.map(x => x.name).join(', ')}`);
+      return start({ context_uri: hit.uri }, type === 'artist' ? `songs by ${hit.name}` : type === 'album' ? `the album ${hit.name}` : `the ${hit.name} playlist`);
+    }
+    return null;
+  }
+
+  async function start(body, what) {
+    const r = await withDevice('PUT', '/me/player/play', body);
+    if (r.noDevice) return NO_DEVICE;
+    return r.status < 300 ? `Playing ${what}.` : failed(r);
+  }
+
+  function failed(r) {
+    if (r.status === 401) return setupSay();
+    if (r.status === 403) return 'Spotify said no to that. Playing songs from Jarvis needs Spotify Premium.';
+    if (r.status === 429) return 'Spotify asked me to slow down. Try again in a moment.';
+    return "Spotify didn't do that. Make sure the Spotify app is open.";
+  }
+
+  return {
+    ready, setupSay, nowPlaying, act,
+    configured: () => !!clientId,
+    // Step 1 of sign-in: send the browser to Spotify.
+    loginUrl() {
+      const verifier = b64url(crypto.randomBytes(48)), state = b64url(crypto.randomBytes(16));
+      pending = { verifier, state, at: now() };
+      const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
+      return 'https://accounts.spotify.com/authorize?' + new URLSearchParams({
+        client_id: clientId, response_type: 'code', redirect_uri: redirect, scope: SCOPES,
+        code_challenge_method: 'S256', code_challenge: challenge, state,
+      });
+    },
+    // Step 2: Spotify sends the browser back here with a code.
+    async finish(code, state) {
+      if (!pending || state !== pending.state || now() - pending.at > 10 * 60000) throw new Error('That Spotify sign-in expired. Click Connect Spotify again.');
+      const { verifier } = pending; pending = null;
+      await tokenCall({ grant_type: 'authorization_code', code, redirect_uri: redirect, code_verifier: verifier });
+    },
+    disconnect() { tokens = null; try { if (file && fs.existsSync(file)) fs.unlinkSync(file); } catch {} },
+  };
+}

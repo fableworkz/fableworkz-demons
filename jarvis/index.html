@@ -107,6 +107,21 @@
   #status { margin-top: 14px; font: 700 15px var(--hud); letter-spacing: .3em; color: var(--accent);
     text-shadow: 0 0 10px var(--accent); transition: color .4s; text-align: center; max-width: 100%; }
 
+  /* Music player */
+  #player { margin-top: 16px; width: min(100%, 520px); display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; padding: 10px 14px; }
+  #pArt { width: 56px; height: 56px; object-fit: cover; border: 1px solid var(--edge); box-shadow: 0 0 16px rgba(82,228,255,.25); }
+  #pInfo { min-width: 0; }
+  #pTitle { font: 700 17px/1.2 var(--hud); letter-spacing: .04em; color: var(--ice); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #pArtist { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #pBar { height: 3px; background: rgba(82,228,255,.15); margin-top: 8px; }
+  #pFill { display: block; height: 100%; width: 0; background: var(--accent); box-shadow: 0 0 8px var(--accent); transition: width .5s linear; }
+  #pBtns { display: flex; gap: 6px; }
+  #pBtns button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--edge); background: rgba(82,228,255,.06); color: var(--c); cursor: pointer; font-size: 13px; }
+  #pBtns button:hover { border-color: var(--c); background: rgba(82,228,255,.18); }
+  #pBtns #pPlay { width: 46px; height: 46px; border-color: var(--c); font-size: 16px; }
+  #player.off #pBtns { display: none; }
+  #pConnect { grid-column: 3; text-decoration: none; text-align: center; padding: 8px 12px; }
+
   /* Conversation */
   #talk { grid-column: 3; grid-row: 2; display: flex; flex-direction: column; min-height: 0; }
   #log { flex: 1; overflow-y: auto; padding-right: 6px; scroll-behavior: smooth; }
@@ -184,6 +199,20 @@
     <canvas id="wave" width="800" height="90"></canvas>
   </div>
   <div id="status">STANDBY</div>
+  <section id="player" class="panel" aria-label="Music player">
+    <img id="pArt" alt="" hidden>
+    <div id="pInfo">
+      <div id="pTitle">Music</div>
+      <div id="pArtist">Checking Spotify...</div>
+      <div id="pBar"><i id="pFill"></i></div>
+    </div>
+    <div id="pBtns">
+      <button id="pPrev" data-music="previous" aria-label="Previous song" title="Previous">&#9664;&#9664;</button>
+      <button id="pPlay" data-music="resume" aria-label="Play" title="Play">&#9654;</button>
+      <button id="pNext" data-music="next" aria-label="Next song" title="Next">&#9654;&#9654;</button>
+    </div>
+    <a id="pConnect" class="repbtn" href="/spotify/login" hidden>Connect Spotify</a>
+  </section>
   <div id="chartPanel" class="panel" role="dialog" aria-label="Live chart">
     <div id="chartBar"><span>Live chart</span><span id="chartTabs"></span><span class="sp"></span><button id="chartClose">Close</button></div>
     <div id="tvBox"></div>
@@ -441,6 +470,14 @@
     if (!q) return;
     addLog(raw, 'you');
     let reply;
+    // A yes or no to something that could close unsaved work.
+    if (pendingYes && Date.now() - pendingYes.at < 30000 && /^\W*(yes|yeah|yep|yup|sure|do it|go ahead|confirm|no|nope|nah|cancel|don'?t|never ?mind)\b/.test(q)) {
+      const yes = !/^\W*(no|nope|nah|cancel|don'?t|never ?mind)\b/.test(q), token = pendingYes.token;
+      pendingYes = null;
+      const r = await computerCall({ token, yes });
+      return say(r && r.say ? r.say : "I couldn't reach the black window.");
+    }
+    pendingYes = null;
     const memoryAsk = /^\W*(hey\s+)?(jarvis\W+)?(please\s+)?(remember|don'?t forget|keep in mind|forget|what do you (remember|know))\b/.test(q) && !/\bremind\b/.test(q);
     if (memoryAsk) { const said = await ask(raw); return say(said || "I couldn't do that just now. If the black window is closed, type npm start in the jarvis folder."); }
     if (/\b(report|summary|recap)\b|how did (the|my) strateg/.test(q)) return readReport();
@@ -462,6 +499,8 @@
     if (/^\W*(ok(ay)?\W+)?(thank|thanks|thx|ty)\b/.test(q)) return say('Always a pleasure, sir.');
     if (/^\W*(((hey|hi|hello|ok(ay)?|yo)\s*)?(jarvis)?)?\W*((what'?s up|you there|sup|good (afternoon|evening))\W*)?$/.test(q)) return say('Good to hear from you. How may I help?');
     if (/\bnews\b/.test(q)) return say('I can\'t read the news on the computer yet. The phone version can do a morning briefing with headlines.');
+    const pc = await computerCall({ text: raw });
+    if (pc && pc.say) { if (pc.confirm) pendingYes = { token: pc.confirm, at: Date.now() }; refreshMusic(800); return say(pc.say); }
     // Everything else goes to the computer: trading answers, then chat, then (last) Claude.
     const before = statusEl.textContent;
     if (!speaking) statusEl.textContent = 'THINKING';
@@ -477,6 +516,69 @@
     if (/(investment|stock|market|invest|nvidia|nvda|anthropic|trad|portfolio|strateg|paper|bots?)/.test(q)) reply = "The trading part of me isn't running. Open the black window in the jarvis folder and type npm start.";
     else reply = 'Sorry, I didn\'t get that. You can ask me things like how is paper trading going, what is NVDA at, which bot is winning, or make my room blue.';
     say(reply);
+  }
+
+  // Music and computer control go through the black window. Returns null when it isn't for them.
+  let pendingYes = null;
+  async function computerCall(body) {
+    try {
+      const r = await fetch('/api/computer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (!r.ok) return null;
+      const j = await r.json();
+      return j && !j.notComputer ? j : null;
+    } catch { return null; }
+  }
+
+  // The music player: shows what Spotify is playing, with play, pause and skip.
+  let music = null, musicTimer = null;
+  function renderMusic() {
+    const m = music, player = $('player');
+    if (!m || !m.connected) {
+      player.classList.add('off'); $('pArt').hidden = true; $('pFill').style.width = '0';
+      $('pTitle').textContent = 'Music';
+      $('pArtist').textContent = m && m.setup ? 'Connect Spotify once to use the player.' : m ? 'Spotify is not set up yet. See the README.' : 'Start the black window to use the player.';
+      $('pConnect').hidden = !(m && m.setup);
+      return;
+    }
+    player.classList.remove('off'); $('pConnect').hidden = true;
+    if (!m.item) { $('pTitle').textContent = 'Nothing playing'; $('pArtist').textContent = 'Say "play" and a song, artist or playlist.'; $('pArt').hidden = true; $('pFill').style.width = '0'; }
+    else {
+      $('pTitle').textContent = m.item.name; $('pArtist').textContent = m.item.artists + (m.device ? ` on ${m.device}` : '');
+      if (m.item.art) { if ($('pArt').getAttribute('src') !== m.item.art) $('pArt').src = m.item.art; $('pArt').hidden = false; } else $('pArt').hidden = true;
+    }
+    $('pPlay').innerHTML = m.playing ? '&#10073;&#10073;' : '&#9654;';
+    $('pPlay').dataset.music = m.playing ? 'pause' : 'resume';
+    $('pPlay').setAttribute('aria-label', m.playing ? 'Pause' : 'Play');
+    tickMusic();
+  }
+  function tickMusic() {
+    const m = music;
+    if (!m || !m.item || !m.durationMs) return;
+    const pos = Math.min(m.durationMs, m.progressMs + (m.playing ? Date.now() - m.seenAt : 0));
+    $('pFill').style.width = (pos / m.durationMs * 100).toFixed(2) + '%';
+  }
+  async function pollMusic() {
+    try { const r = await fetch('/api/music'); music = await r.json(); music.seenAt = Date.now(); }
+    catch { music = null; }
+    renderMusic();
+  }
+  function refreshMusic(ms = 0) { clearTimeout(musicTimer); musicTimer = setTimeout(pollMusic, ms); }
+  setInterval(() => { if (!document.hidden) pollMusic(); }, 4000);
+  setInterval(tickMusic, 500);
+  pollMusic();
+  $('pBtns').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-music]');
+    if (!b) return;
+    try {
+      const r = await fetch('/api/music', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ act: b.dataset.music }) });
+      const j = await r.json();
+      if (j.say && !/^(Paused|Playing|Skipped|Going back)\.$/.test(j.say)) say(j.say);
+    } catch { say("I couldn't reach the black window."); }
+    refreshMusic(600);
+  });
+  if (new URLSearchParams(location.search).get('spotify') === 'connected') {
+    history.replaceState(null, '', '/');
+    setTimeout(() => say('Spotify is connected, sir. Ask me to play anything.'), 800);
   }
 
   $('send').onclick = () => { const v = $('text').value; $('text').value = ''; respond(v); };

@@ -1,0 +1,99 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseMusic, spotify } from '../spotify.js';
+import { parseComputer, computerControl } from '../computer.js';
+
+test('music words become music actions', () => {
+  assert.deepEqual(parseMusic('play Blinding Lights by The Weeknd'), { act: 'play', type: 'track', q: 'track:blinding lights artist:the weeknd' });
+  assert.deepEqual(parseMusic('hey jarvis play my chill playlist'), { act: 'play', type: 'playlist', q: 'chill' });
+  assert.deepEqual(parseMusic('play songs by Drake'), { act: 'play', type: 'artist', q: 'drake' });
+  assert.deepEqual(parseMusic('play some music'), { act: 'resume' });
+  assert.deepEqual(parseMusic('pause the music'), { act: 'pause' });
+  assert.deepEqual(parseMusic('skip this song'), { act: 'next' });
+  assert.deepEqual(parseMusic('previous song'), { act: 'previous' });
+  assert.deepEqual(parseMusic("what's this song"), { act: 'now' });
+  assert.deepEqual(parseMusic('set the music volume to 40'), { act: 'volume', to: 40 });
+  assert.equal(parseMusic('how is paper trading going'), null);
+  assert.equal(parseMusic('stop'), null);
+});
+
+test('computer words become fixed actions, and closing things needs a yes', () => {
+  assert.deepEqual(parseComputer('open youtube').run, ['explorer.exe', ['https://www.youtube.com']]);
+  assert.deepEqual(parseComputer('open spotify').run, ['explorer.exe', ['spotify:']]);
+  assert.deepEqual(parseComputer('search youtube for minecraft speedruns').run, ['explorer.exe', ['https://www.youtube.com/results?search_query=minecraft%20speedruns']]);
+  assert.equal(parseComputer('google how tall is everest').run[1][0], 'https://www.google.com/search?q=how%20tall%20is%20everest');
+  assert.equal(parseComputer('lock my computer').run[0], 'rundll32.exe');
+  assert.ok(parseComputer('close chrome').confirm);
+  assert.ok(parseComputer('shut down my computer').confirm);
+  assert.ok(!parseComputer('open discord').confirm);
+  assert.equal(parseComputer('open the pod bay doors'), null, 'unknown things are not run');
+  assert.equal(parseComputer('open youtube & del stuff'), null);
+  assert.equal(parseComputer('what time is it'), null);
+});
+
+test('a yes runs the waiting action, a no or an expired one does not', async () => {
+  const ran = [];
+  let t = 1000;
+  const fake = (cmd, args) => { ran.push([cmd, ...args]); return { on: (ev, f) => ev === 'close' && setTimeout(f, 1) }; };
+  const pc = computerControl({ platform: 'win32', spawnFn: fake, now: () => t });
+  const q = await pc.handle('close spotify');
+  assert.match(q.say, /Say yes/); assert.equal(ran.length, 0);
+  assert.match((await pc.confirm(q.confirm, true)).say, /Closed Spotify/);
+  assert.deepEqual(ran[0], ['taskkill.exe', '/IM', 'Spotify.exe']);
+  const q2 = await pc.handle('restart my computer');
+  assert.match((await pc.confirm(q2.confirm, false)).say, /won't/);
+  const q3 = await pc.handle('close discord'); t += 60000;
+  assert.match((await pc.confirm(q3.confirm, true)).say, /expired/);
+  assert.equal(ran.length, 1);
+  assert.match((await pc.handle('open youtube')).say, /Opening youtube/);
+  assert.match((await computerControl({ platform: 'linux', spawnFn: fake }).handle('open youtube')).say, /only works on Windows/);
+});
+
+test('Spotify plays what you name and finds a device when none is active', async () => {
+  const calls = [];
+  const fetchFn = async (url, o = {}) => {
+    calls.push(`${o.method || 'GET'} ${url.replace('https://api.spotify.com/v1', '')}`);
+    const j = b => ({ ok: true, status: 200, json: async () => b });
+    if (url.includes('/search')) return j({ tracks: { items: [{ uri: 'spotify:track:1', name: 'Blinding Lights', artists: [{ name: 'The Weeknd' }] }] } });
+    if (url.endsWith('/me/player/devices')) return j({ devices: [{ id: 'pc1', type: 'Computer', is_active: false }] });
+    if (url.includes('/me/player/play') && !url.includes('device_id')) return { ok: false, status: 404, json: async () => ({}) };
+    if (url.includes('/me/player/play')) return { ok: true, status: 204 };
+    return j({});
+  };
+  const sp = spotify({ env: { SPOTIFY_CLIENT_ID: 'abc' }, fetchFn, now: () => 0 });
+  assert.match(await sp.act({ act: 'pause' }), /Connect Spotify/);
+  // pretend the sign-in finished
+  const url = new URL(sp.loginUrl());
+  assert.equal(url.searchParams.get('redirect_uri'), 'http://127.0.0.1:8787/spotify/callback');
+  assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
+  const fetch2 = async (u, o) => u.includes('/api/token') ? { ok: true, json: async () => ({ access_token: 'T', refresh_token: 'R', expires_in: 3600 }) } : fetchFn(u, o);
+  const sp2 = spotify({ env: { SPOTIFY_CLIENT_ID: 'abc' }, fetchFn: fetch2, now: () => 0 });
+  const st = new URL(sp2.loginUrl()).searchParams.get('state');
+  await assert.rejects(sp2.finish('code', 'wrong-state'), /expired/);
+  sp2.loginUrl();
+  const st2 = new URL(sp2.loginUrl()).searchParams.get('state');
+  await sp2.finish('code', st2);
+  assert.ok(st);
+  assert.equal(await sp2.act({ act: 'play', type: 'track', q: 'blinding lights' }), 'Playing Blinding Lights by The Weeknd.');
+  assert.ok(calls.some(c => c.includes('device_id=pc1')));
+});
+
+test('the page reaches music and computer control, and other pages are refused', async () => {
+  const { createApp } = await import('../app.js');
+  const did = [];
+  const music = { act: async a => (did.push(a.act), `music ${a.act}`), nowPlaying: async () => ({ connected: true, item: null }), configured: () => true, loginUrl: () => 'https://accounts.spotify.com/authorize?x=1' };
+  const computer = { handle: async t => /youtube/.test(t) ? { say: 'Opening youtube.' } : null, confirm: async () => ({ say: 'ok' }) };
+  const server = createApp({ engine: { summary: () => ({}) }, root: '.', music, computer }).listen(0, '127.0.0.1');
+  await new Promise(r => server.once('listening', r));
+  const port = server.address().port, base = `http://127.0.0.1:${port}`;
+  const post = (path, body, origin = base) => fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify(body) }).then(r => r.status === 403 ? 403 : r.json());
+  assert.deepEqual(await post('/api/computer', { text: 'skip this song' }), { say: 'music next' });
+  assert.deepEqual(await post('/api/computer', { text: 'open youtube' }), { say: 'Opening youtube.' });
+  assert.deepEqual(await post('/api/computer', { text: 'tell me a story' }), { notComputer: true });
+  assert.equal(await post('/api/computer', { text: 'open youtube' }, 'https://evil.example'), 403);
+  assert.deepEqual(await post('/api/music', { act: 'pause' }), { say: 'music pause' });
+  const login = await fetch(base + '/spotify/login', { redirect: 'manual' });
+  assert.equal(login.status, 302);
+  assert.match(login.headers.get('location'), /^https:\/\/accounts\.spotify\.com\//);
+  server.close();
+});

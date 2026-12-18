@@ -28,6 +28,24 @@ This only works on the computer version, because the phone page can't reach Blue
 
 Turn Bluetooth on. There is no pairing step in Windows settings: Jarvis finds the lights by itself. Close the Keepsmile app on your phone first, because the lights only talk to one thing at a time. To see what Bluetooth things are near the computer, say or type "scan for Bluetooth" or "find my mirror". Jarvis lists them, closest first. It only looks and never connects to anything it finds. If you have more than one set, run `py lights/keepsmile.py scan` to see their names and put one in `.env` as `LIGHTS_NAME=`.
 
+## Music (Spotify)
+
+The music player in the middle of the screen shows what's playing on Spotify, with the cover, the song, a progress line, and play, pause and skip. You can also say or type things like "play Blinding Lights by The Weeknd", "play songs by Drake", "play my chill playlist", "pause the music", "skip", "previous song", "what's this song", "shuffle on" or "set the music volume to 40". Playing songs from Jarvis needs Spotify Premium.
+
+One-time setup, about two minutes:
+
+1. Go to https://developer.spotify.com/dashboard and sign in with your Spotify account.
+2. Click **Create app**. Any name and description work, like "Jarvis". Under **Redirect URIs**, type `http://127.0.0.1:8787/spotify/callback` and click **Add**. Tick **Web API**, then save.
+3. Open the app's **Settings** and copy the **Client ID**.
+4. In the jarvis folder, open `.env` and add a line: `SPOTIFY_CLIENT_ID=` followed by what you copied.
+5. Restart the black window (`npm start`), then click **Connect Spotify** on the music player and say yes on Spotify's page.
+
+There is no secret to paste: Jarvis uses Spotify's sign-in made for apps on your own computer. The sign-in is saved in `data/spotify.json` on this computer only. Keep the Spotify app open on your PC (or phone) so there is somewhere to play.
+
+## Computer control
+
+Say or type things like "open YouTube", "open Discord", "open Spotify", "search for how tall is Everest", "search YouTube for Minecraft speedruns", "turn the volume up", "mute", "lock my computer", "take a screenshot" (saved in Pictures, in a Jarvis folder) or "show the desktop". Only these fixed actions exist, and nothing you say is ever run as a command. Anything that could close unsaved work waits for your yes first: "close Chrome", "shut down my computer", "restart my computer" and "put the computer to sleep" each get a question, and Jarvis only does it if you say yes within 30 seconds. Shut down and restart wait one more minute, and "cancel shutdown" stops them. This works on Windows.
+
 ## Talking to Jarvis
 
 Say **"Hey Jarvis"** and then what you want, or say "Hey Jarvis", wait for the beep, then talk. No click needed. Chrome asks once to use the mic. Say "stop listening" to turn it off and click MIC to turn it back on.
