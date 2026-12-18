@@ -9,19 +9,54 @@ import { createApp } from '../app.js';
 
 const json = v => ({ json: async () => v });
 
-test('chat uses the free local model when it is installed, and remembers the chat', async () => {
+const nd = parts => ({ body: (async function* () { for (const p of parts) yield new TextEncoder().encode(JSON.stringify({ message: { content: p } }) + '\n'); })() });
+
+test('chat uses the free local model when it is installed, keeps it loaded, and remembers the chat', async () => {
   const sent = [];
   const fetchFn = async (url, opts) => {
     if (url.endsWith('/api/tags')) return json({ models: [{ name: 'llama3.2:latest' }] });
     sent.push(JSON.parse(opts.body));
-    return json({ message: { content: 'Hey sir, **all good**.' } });
+    return nd(['Hey sir, ', '**all good**.']);
   };
   const b = chatBrain({ fetchFn });
   assert.equal(await b.reply('how was your day', 'facts here'), 'Hey sir, all good.');
   await b.reply('and yours?', '');
   assert.equal(sent[1].model, 'llama3.2:latest');
+  assert.equal(sent[1].keep_alive, '2h');
+  assert.equal(sent[1].stream, true);
   assert.deepEqual(sent[1].messages.slice(1, 3).map(m => m.content), ['how was your day', 'Hey sir, all good.']);
-  assert.match(sent[0].messages[0].content, /facts here/);
+  assert.match(sent[0].messages.at(-1).content, /facts here/);
+  assert.equal(sent[0].messages[0].content, sent[1].messages[0].content, 'the instructions stay the same, so the model answers faster');
+});
+
+test('chat hands over each sentence as soon as it is ready', async () => {
+  const fetchFn = async url => url.endsWith('/api/tags') ? json({ models: [{ name: 'llama3.2:latest' }] })
+    : nd(['Sure thing', ', sir. The', ' sky is blue because', ' of sunlight. Neat', ', right?']);
+  const parts = [];
+  const out = await chatBrain({ fetchFn }).reply('why is the sky blue', '', '', p => parts.push(p));
+  assert.deepEqual(parts, ['Sure thing, sir.', 'The sky is blue because of sunlight.', 'Neat, right?']);
+  assert.equal(out, 'Sure thing, sir. The sky is blue because of sunlight. Neat, right?');
+});
+
+test('chat gives up fast when the model is stuck, so Claude can answer', async () => {
+  const fetchFn = async (url, opts) => {
+    if (url.endsWith('/api/tags')) return json({ models: [{ name: 'llama3.2:latest' }] });
+    return new Promise((_, reject) => opts.signal.addEventListener('abort', () => reject(new Error('aborted'))));
+  };
+  const t = Date.now();
+  assert.equal(await chatBrain({ fetchFn, firstWordMs: 50 }).reply('hi', ''), null);
+  assert.ok(Date.now() - t < 1000);
+});
+
+test('picks the faster 1b model if you downloaded it, and warms the model up', async () => {
+  const sent = [];
+  const fetchFn = async (url, opts) => url.endsWith('/api/tags') ? json({ models: [{ name: 'llama3.2:latest' }, { name: 'llama3.2:1b' }] })
+    : (sent.push(JSON.parse(opts.body)), json({ message: { content: 'x' } }));
+  const b = chatBrain({ fetchFn });
+  assert.equal(await b.warm(), true);
+  assert.equal(b.model(), 'llama3.2:1b');
+  assert.equal(sent[0].keep_alive, '2h');
+  assert.equal(chatBrain({ env: { OLLAMA_MODEL: 'llama3.2' }, fetchFn }).model(), null);
 });
 
 test('chat says nothing when no local model is there, or when it is turned off', async () => {
@@ -122,4 +157,28 @@ test('the Claude Code check runs "claude --version" once', async () => {
   const gone = claudeFallback({ spawnFn: () => { const x = new EventEmitter(); setImmediate(() => x.emit('error', Object.assign(new Error(), { code: 'ENOENT' }))); return x; } });
   assert.equal(await gone.check(), false);
   assert.equal(await gone.ask('hi'), null);
+});
+
+test('on Windows, Claude Code runs as one fixed command line, with your words only on stdin', async () => {
+  const calls = [];
+  const fn = (cmd, args, opts) => { calls.push({ cmd, args, opts }); const c = new EventEmitter(); c.stdin = new PassThrough(); c.stdout = new PassThrough(); c.kill = () => {};
+    c.stdin.on('finish', () => setImmediate(() => { c.stdout.end('hi'); setImmediate(() => c.emit('close', 0)); })); return c; };
+  assert.equal(await claudeFallback({ spawnFn: fn, platform: 'win32' }).ask('hello & goodbye'), 'hi');
+  assert.equal(typeof calls[0].cmd, 'string');
+  assert.ok(calls[0].cmd.startsWith('claude -p --model haiku'));
+  assert.ok(!calls[0].cmd.includes('hello'));
+  assert.equal(calls[0].args.shell, true, 'options come second when there are no separate arguments');
+});
+
+test('the page gets the AI answer sentence by sentence', async () => {
+  const engine = { summary: () => ({ leaderboard: [], prices: {}, market: { open: false } }) };
+  const brain = { reply: async (q, f, n, onPart) => { onPart('First one.'); onPart('Second one.'); return 'First one. Second one.'; }, note() {}, history: () => [] };
+  const app = createApp({ engine, root: '.', brain, claude: null });
+  const server = app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
+  const { port } = server.address();
+  const r = await fetch(`http://127.0.0.1:${port}/api/ask`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ text: 'tell me about space', stream: true }) });
+  const lines = (await r.text()).trim().split('\n').map(l => JSON.parse(l));
+  server.close();
+  assert.match(r.headers.get('content-type'), /ndjson/);
+  assert.deepEqual(lines, [{ part: 'First one.' }, { part: 'Second one.' }, { done: true, say: 'First one. Second one.', from: 'local' }]);
 });

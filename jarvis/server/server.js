@@ -47,6 +47,9 @@ const port = Number(env.PORT || 8787);
 const brain = chatBrain({ env }), claude = claudeFallback({ env });
 createApp({ engine, root, lights: lightController({ root, env }), brain, claude, notes: notesStore({ file: path.join(root, 'data', 'notes.json') }) }).listen(port, '127.0.0.1', async () => {
   console.log(`Jarvis on http://127.0.0.1:${port}  (${live ? 'LIVE MONEY' : 'paper account'}, tracking ${cfg.symbols.join(', ')})`);
-  console.log(await brain.available() ? `Free AI model: on (${brain.model()})` : 'Free AI model: not installed (optional, see README)');
+  if (await brain.available()) {
+    console.log(`Free AI model: on (${brain.model()}), getting it ready...`);
+    brain.warm().then(ok => console.log(ok ? 'Free AI model: ready' : 'Free AI model: slow to start, it will load on the first question'));
+  } else console.log('Free AI model: not installed (optional, see README)');
   console.log(claude.off() ? 'Claude backup: turned off' : await claude.check() ? 'Claude backup: ready (uses your Claude plan, last resort only)' : 'Claude backup: Claude Code not found (optional)');
 });

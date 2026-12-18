@@ -11,7 +11,12 @@ import path from 'node:path';
 const ARGS = ['-p', '--model', 'haiku', '--output-format', 'text', '--max-turns', '1',
   '--disallowedTools', '*', '--no-session-persistence', '--strict-mcp-config'];
 
-export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000 } = {}) {
+export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, platform = process.platform } = {}) {
+  // On Windows, Claude Code is often claude.cmd, which needs the shell. There the command goes as one fixed line
+  // (every part of it is written here, nothing you say), which also keeps Node from warning about it.
+  const run = (args, opts) => platform === 'win32'
+    ? spawnFn(['claude', ...args].join(' '), { ...opts, shell: true, windowsHide: true })
+    : spawnFn('claude', args, { ...opts, windowsHide: true });
   let missing = false;
   const off = /^off$/i.test(env.CLAUDE_FALLBACK || '');
 
@@ -33,8 +38,7 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000 } 
       let out = '', done = false, child;
       const finish = v => { if (done) return; done = true; clearTimeout(timer); resolve(v); };
       try {
-        // On Windows, Claude Code is often claude.cmd, which needs the shell. Every argument above is fixed text.
-        child = spawnFn('claude', ARGS, { cwd: dir, shell: process.platform === 'win32', windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+        child = run(ARGS, { cwd: dir, stdio: ['pipe', 'pipe', 'ignore'] });
       } catch { missing = true; return finish(null); }
       const timer = setTimeout(() => { try { child.kill(); } catch {} finish(null); }, timeoutMs);
       child.on('error', e => { if (e.code === 'ENOENT') missing = true; finish(null); });
@@ -56,7 +60,7 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000 } 
     return new Promise(resolve => {
       let child, done = false;
       const finish = v => { if (done) return; done = true; clearTimeout(timer); found = v; if (!v) missing = true; resolve(v); };
-      try { child = spawnFn('claude', ['--version'], { shell: process.platform === 'win32', windowsHide: true, stdio: ['ignore', 'ignore', 'ignore'] }); }
+      try { child = run(['--version'], { stdio: ['ignore', 'ignore', 'ignore'] }); }
       catch { return finish(false); }
       const timer = setTimeout(() => { try { child.kill(); } catch {} finish(false); }, 15000);
       child.on('error', () => finish(false));

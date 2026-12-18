@@ -47,7 +47,7 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
       if (req.method === 'POST' && url.pathname === '/api/ask') { // everyday questions, answered from what Jarvis knows
         let body = '';
         for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
-        const { text } = JSON.parse(body || '{}');
+        const { text, stream } = JSON.parse(body || '{}');
         const q = String(text || ''), st = engine.summary();
         // Trading facts come from Jarvis itself, so the numbers are always right; anything else goes to the AI model if there is one.
         const noted = notes ? notes.handle(q) : null;
@@ -59,10 +59,17 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
         const facts = [answer('how is paper trading going', st), answer('prices', st)].filter(Boolean).join(' ');
         let say = smallTalk(q, lastSay), from = 'jarvis';
         const known = notes ? notes.forTheAI() : '';
-        if (!say && brain) { say = await brain.reply(q, facts, known); from = 'local'; }
+        // With stream, each sentence from the AI is sent as soon as it's ready, so the page can start talking right away.
+        let streaming = false;
+        const onPart = stream ? part => {
+          if (!streaming) { streaming = true; res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' }); }
+          res.write(JSON.stringify({ part }) + '\n');
+        } : null;
+        if (!say && brain) { say = await brain.reply(q, facts, known, onPart); from = 'local'; }
         if (!say && claude) { say = await claude.ask(q, { facts, notes: known, history: brain ? brain.history() : [] }); from = 'claude'; }
         if (say && brain && from !== 'local') brain.note(q, say);
         lastSay = say || lastSay;
+        if (streaming) { res.end(JSON.stringify({ done: true, say, from }) + '\n'); return; }
         return send(res, 200, { say, from: say ? from : null });
       }
       const m = url.pathname.match(/^\/api\/proposals\/([\w-]+)\/(approve|reject)$/);

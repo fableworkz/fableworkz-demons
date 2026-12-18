@@ -2,30 +2,51 @@
 // Jarvis uses it to talk about anything. Without it, Jarvis still answers with its built-in replies.
 // Nothing here costs money and nothing leaves the computer: Ollama runs on 127.0.0.1.
 
-export function systemPrompt(facts, now = new Date(), notes = '') {
-  return [
-    'You are Jarvis, a friendly, witty voice assistant that lives on the user\'s computer. Call the user "sir" now and then.',
-    'Talk simply: everyday words a teenager uses, short sentences, no jargon. If you must use a money or stock term, explain it in a few words.',
-    'Your answers are read out loud, so keep them to 1 to 3 short sentences. No lists, no emoji, no markdown.',
-    'Keep the conversation going naturally and remember what was said earlier in this chat.',
-    'You cannot browse the web, check the news or weather, place trades or change settings. If asked, say so in a few words.',
-    'You run practice trading bots with pretend money. Real trades only happen when the user clicks APPROVE on the screen. Never say you placed or approved a trade.',
-    'Lights and charts are handled by other parts of you, so if the user asks for those, tell them to just say it, like "make my room blue".',
-    'Never give financial advice. Only use the numbers below, never make up numbers.',
-    `Right now it is ${now.toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' })}.`,
-    `What you know about the practice trading right now: ${facts || 'nothing yet, the trading part is not running.'}`,
-    notes ? `Things the user asked you to remember: ${notes}.` : '',
-  ].filter(Boolean).join('\n');
+// The instructions stay exactly the same from one message to the next, so the model can reuse its earlier work
+// and answer faster. What changes (the time, trading numbers, your notes) goes with your newest message instead.
+export const SYSTEM = [
+  'You are Jarvis, a friendly, witty voice assistant that lives on the user\'s computer. Call the user "sir" now and then.',
+  'Talk simply: everyday words a teenager uses, short sentences, no jargon. If you must use a money or stock term, explain it in a few words.',
+  'Your answers are read out loud, so answer in 1 or 2 short sentences, unless the user asks for more. No lists, no emoji, no markdown.',
+  'Keep the conversation going naturally and remember what was said earlier in this chat.',
+  'You cannot browse the web, check the news or weather, place trades or change settings. If asked, say so in a few words.',
+  'You run practice trading bots with pretend money. Real trades only happen when the user clicks APPROVE on the screen. Never say you placed or approved a trade.',
+  'Lights, timers and charts are handled by other parts of you, so if the user asks for those, tell them to just say it, like "make my room blue".',
+  'Never give financial advice. Only use numbers given to you in [Now: ...], never make up numbers.',
+].join('\n');
+
+export function context(facts, now = new Date(), notes = '') {
+  return `[Now: ${now.toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' })}. ` +
+    `Practice trading: ${facts || 'not running right now.'}` + (notes ? ` Things the user asked you to remember: ${notes}.` : '') + ']';
 }
 
-export function chatBrain({ env = {}, fetchFn = globalThis.fetch } = {}) {
+// Kept for older callers and tests: the whole picture in one block.
+export function systemPrompt(facts, now = new Date(), notes = '') {
+  return SYSTEM + '\n' + context(facts, now, notes);
+}
+
+// Splits streamed words into sentences, so Jarvis can start talking on the first one.
+export function sentences(onPart) {
+  let buf = '';
+  return {
+    push(t) {
+      buf += t;
+      let m;
+      while ((m = buf.match(/^([\s\S]{12,}?[.!?])(\s+)/))) { onPart(m[1].trim()); buf = buf.slice(m[0].length); }
+    },
+    end() { const rest = buf.trim(); buf = ''; if (rest) onPart(rest); },
+  };
+}
+
+export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 12000, maxMs = 45000 } = {}) {
   const base = (env.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/+$/, '');
   const history = [];
   let model = null, ok = false, checkedAt = 0;
+  const KEEP = '2h'; // keep the model loaded, so it doesn't have to start up again for each message
 
   function note(user, assistant) {
     history.push({ role: 'user', content: user }, { role: 'assistant', content: assistant });
-    if (history.length > 16) history.splice(0, history.length - 16); // the last 8 back-and-forths
+    if (history.length > 8) history.splice(0, history.length - 8); // the last 4 back-and-forths keeps it quick
   }
 
   async function available() {
@@ -36,27 +57,65 @@ export function chatBrain({ env = {}, fetchFn = globalThis.fetch } = {}) {
       const r = await fetchFn(`${base}/api/tags`, { signal: AbortSignal.timeout(1500) });
       const names = ((await r.json()).models || []).map(m => m.name);
       const want = env.OLLAMA_MODEL;
-      model = (want && names.find(n => n === want || n.startsWith(want + ':'))) || names.find(n => /^llama3\.2/.test(n)) || names[0] || null;
+      // The small 1b model answers fastest, so it wins if you downloaded it. OLLAMA_MODEL in .env picks one yourself.
+      model = (want && names.find(n => n === want || n.startsWith(want + ':'))) || names.find(n => /^llama3\.2:1b/.test(n))
+        || names.find(n => /^llama3\.2/.test(n)) || names[0] || null;
       ok = !!model;
     } catch { ok = false; }
     return ok;
   }
 
-  async function reply(text, facts, notes = '') {
-    if (!await available()) return null;
+  // Loads the model into memory when Jarvis starts, so the first question isn't slow.
+  async function warm() {
+    if (!await available()) return false;
     try {
       const r = await fetchFn(`${base}/api/chat`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, stream: false, options: { num_predict: 200 },
-          messages: [{ role: 'system', content: systemPrompt(facts, new Date(), notes) }, ...history, { role: 'user', content: text }] }),
-        signal: AbortSignal.timeout(60000),
+        body: JSON.stringify({ model, stream: false, keep_alive: KEEP, options: { num_predict: 1 },
+          messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: 'hi' }] }),
+        signal: AbortSignal.timeout(120000),
       });
-      const out = String(((await r.json()).message || {}).content || '').replace(/[*_#`]/g, '').trim();
-      if (!out) return null;
-      note(text, out);
-      return out;
-    } catch { checkedAt = 0; return null; }
+      await r.json();
+      return true;
+    } catch { return false; }
   }
 
-  return { available, reply, note, history: () => history.slice(), model: () => model };
+  // onPart gets each sentence as soon as it's ready. Returns the whole answer, or null so Jarvis can try Claude.
+  async function reply(text, facts, notes = '', onPart = null) {
+    if (!await available()) return null;
+    const ac = new AbortController();
+    let out = '', gotWord = false;
+    const firstTimer = setTimeout(() => { if (!gotWord) ac.abort(); }, firstWordMs);
+    const allTimer = setTimeout(() => ac.abort(), maxMs);
+    const split = sentences(p => { if (onPart) onPart(p.replace(/[*_#`]/g, '')); });
+    try {
+      const r = await fetchFn(`${base}/api/chat`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model, stream: true, keep_alive: KEEP, options: { num_predict: 120 },
+          messages: [{ role: 'system', content: SYSTEM }, ...history, { role: 'user', content: `${context(facts, new Date(), notes)}\n${text}` }] }),
+        signal: ac.signal,
+      });
+      const dec = new TextDecoder();
+      let line = '';
+      for await (const chunk of r.body) {
+        line += typeof chunk === 'string' ? chunk : dec.decode(chunk, { stream: true });
+        let i;
+        while ((i = line.indexOf('\n')) >= 0) {
+          const one = line.slice(0, i); line = line.slice(i + 1);
+          if (!one.trim()) continue;
+          let j; try { j = JSON.parse(one); } catch { continue; }
+          const t = (j.message && j.message.content) || '';
+          if (t) { gotWord = true; out += t; split.push(t); }
+        }
+      }
+    } catch { if (!out) checkedAt = 0; }
+    clearTimeout(firstTimer); clearTimeout(allTimer);
+    split.end();
+    out = out.replace(/[*_#`]/g, '').trim();
+    if (!out) return null;
+    note(text, out);
+    return out;
+  }
+
+  return { available, warm, reply, note, history: () => history.slice(), model: () => model };
 }

@@ -205,13 +205,49 @@
   ];
 
   // Everyday questions go to the server, which answers in plain words. Null means it is not about trading.
-  async function ask(raw) {
+  // When the AI answers, the computer sends it sentence by sentence, and Jarvis starts talking on the first one.
+  // onPart gets each sentence; the return value is the whole answer (or null).
+  async function ask(raw, onPart) {
     try {
-      const r = await fetch('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw }) });
+      const r = await fetch('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw, stream: !!onPart }) });
       if (!r.ok) return null;
-      return (await r.json()).say || null;
+      const type = (r.headers && r.headers.get && r.headers.get('content-type')) || '';
+      if (!/ndjson/.test(type) || !r.body || !r.body.getReader) return (await r.json()).say || null;
+      const reader = r.body.getReader(), dec = new TextDecoder();
+      let buf = '', final = null;
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (value) buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, i); buf = buf.slice(i + 1);
+          if (!line.trim()) continue;
+          const j = JSON.parse(line);
+          if (j.part && onPart) onPart(j.part);
+          if (j.done) final = j.say || null;
+        }
+        if (done) break;
+      }
+      return final;
     } catch { return null; }
   }
+
+  // Adds a sentence to what Jarvis is already saying, without cutting it off.
+  function sayMore(text) {
+    const lastP = logEl.lastElementChild;
+    if (lastP && lastP.className !== 'you') lastP.textContent += ' ' + text; else addLog(text, 'ai');
+    lastSaid = (lastSaid + ' ' + text).trim();
+    if (!('speechSynthesis' in window)) return;
+    const u = new SpeechSynthesisUtterance(text);
+    const voices = speechSynthesis.getVoices();
+    const v = voices.find(v => /en[-_]GB/i.test(v.lang) && /male|daniel|google uk english male/i.test(v.name)) || voices.find(v => /en/i.test(v.lang));
+    if (v) u.voice = v;
+    u.pitch = 0.8; u.rate = voicePrefs().rate; u.volume = voicePrefs().volume;
+    u.onstart = () => { speaking = true; statusEl.textContent = 'SPEAKING'; };
+    u.onend = u.onerror = () => { speaking = speechSynthesis.speaking || false; talkEnd = Date.now(); if (!speaking) { statusEl.textContent = 'STANDBY'; if (window.jarvisShow) window.jarvisShow(); } };
+    speechSynthesis.speak(u);
+  }
+  let answerId = 0; // goes up when you say "Jarvis, stop", so the rest of that answer stays quiet
 
   // Quick math, worked out here on the computer: "what's 15 times 23", "20 percent of 85", "square root of 81".
   const NUMS = { zero:0, one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9, ten:10, eleven:11, twelve:12, thirteen:13, fourteen:14, fifteen:15, sixteen:16, seventeen:17, eighteen:18, nineteen:19, twenty:20, thirty:30, forty:40, fifty:50, sixty:60, ninety:90, hundred:100, a:1, an:1 };
@@ -340,8 +376,14 @@
     // Everything else goes to the computer: trading answers, then chat, then (last) Claude.
     const before = statusEl.textContent;
     if (!speaking) statusEl.textContent = 'THINKING';
-    const said = await ask(raw);
+    const id = ++answerId;
+    let spoke = false;
+    const said = await ask(raw, part => {
+      if (id !== answerId) return;
+      if (!spoke) { spoke = true; say(part); } else sayMore(part);
+    });
     if (!speaking && statusEl.textContent === 'THINKING') statusEl.textContent = before;
+    if (spoke || id !== answerId) return;
     if (said) return say(said);
     if (/(investment|stock|market|invest|nvidia|nvda|anthropic|trad|portfolio|strateg|paper|bots?)/.test(q)) reply = "The trading part of me isn't running. Open the black window in the jarvis folder and type npm start.";
     else reply = 'Sorry, I didn\'t get that. You can ask me things like how is paper trading going, what is NVDA at, which bot is winning, or make my room blue.';
@@ -396,7 +438,7 @@
         if (!heard) continue;
         // "Jarvis, stop" cuts it off mid-sentence. It needs the name, so Jarvis saying "stop" won't stop itself.
         if (speaking && /\b(jarvis|jervis|javis|garvis)\b/i.test(heard) && /\b(stop|quiet|shut up|enough|pause|cancel|nevermind|never mind)\b/i.test(heard) && !/\bjarvis\b/i.test(lastSaid)) {
-          speechSynthesis.cancel(); speaking = false; talkEnd = Date.now() - 1500; statusEl.textContent = 'STANDBY'; show(); continue;
+          answerId++; speechSynthesis.cancel(); speaking = false; talkEnd = Date.now() - 1500; statusEl.textContent = 'STANDBY'; show(); continue;
         }
         if (isEcho(heard)) continue;
         const m = heard.match(WAKE);
