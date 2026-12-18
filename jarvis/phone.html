@@ -89,7 +89,7 @@ body.listening #mic{background:var(--c);color:var(--bg)}
 </div>
 <div id="note">Not financial advice. Trades only happen in the desktop version, with your approval.</div>
 <div id="bar">
-  <button class="round off" id="mic" aria-label="Talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+  <button class="round" id="mic" aria-label="Talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
   <input id="text" placeholder="Ask Jarvis anything" autocomplete="off" enterkeyhint="send">
   <button class="round" id="send" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
 </div>
@@ -369,7 +369,7 @@ function nativeListen() {
   };
   rec.onerror = e => {
     failed = true; setMode('');
-    if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(e.error)) { nativeOk = false; mic.classList.add('off'); keyboardMic(false); }
+    if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(e.error)) { nativeOk = false; keyboardMic(false); }
   };
   rec.onend = () => {
     nativeRec = null; setMode('');
