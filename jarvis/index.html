@@ -130,7 +130,7 @@
   const core = $('core'), logEl = $('log'), statusEl = $('status'), micBtn = $('mic');
   const wave = $('wave'), wctx = wave.getContext('2d');
   const start = Date.now();
-  let speaking = false, level = 0;
+  let speaking = false, level = 0, talkEnd = 0, lastSaid = '';
 
   // Clock + uptime + simulated stats
   setInterval(() => {
@@ -163,6 +163,7 @@
   function say(text) {
     addLog(text, 'ai');
     if (!('speechSynthesis' in window)) return;
+    lastSaid = text;
     const u = new SpeechSynthesisUtterance(text);
     const voices = speechSynthesis.getVoices();
     const v = voices.find(v => /en[-_]GB/i.test(v.lang) && /male|daniel|google uk english male/i.test(v.name))
@@ -170,7 +171,7 @@
     if (v) u.voice = v;
     u.pitch = 0.8; u.rate = 1.02;
     u.onstart = () => { speaking = true; statusEl.textContent = 'SPEAKING'; };
-    u.onend = u.onerror = () => { speaking = false; statusEl.textContent = 'STANDBY'; };
+    u.onend = u.onerror = () => { speaking = false; talkEnd = Date.now(); statusEl.textContent = 'STANDBY'; if (window.jarvisShow) window.jarvisShow(); };
     speechSynthesis.cancel();
     speechSynthesis.speak(u);
   }
@@ -210,15 +211,20 @@
       const sym = syms.find(x => new RegExp('\\b' + x.toLowerCase() + '\\b').test(q)) || (/nvidia/.test(q) && 'NVDA') || (/anthropic/.test(q) && 'ANT') || syms[0];
       openChart(sym); return say(`Here is the live ${sym} chart, sir.`);
     }
+    // Quick things Jarvis can answer on its own come first.
+    if (/\btime is it\b|\bwhat('?s| is) the time\b|^\W*time\W*$/.test(q)) return say(`It is ${new Date().toLocaleTimeString()}, sir.`);
+    if (/\b(what('?s| is) (the |today'?s )?date|what day is (it|today)|today'?s date)\b|^\W*(date|day)\W*$/.test(q)) return say(`Today is ${new Date().toLocaleDateString(undefined, { weekday:'long', year:'numeric', month:'long', day:'numeric' })}.`);
+    if (/joke/.test(q)) return say(jokes[Math.floor(Math.random()*jokes.length)]);
+    if (/^\W*(ok(ay)?\W+)?(thank|thanks|thx|ty)\b/.test(q)) return say('Always a pleasure, sir.');
+    if (/^\W*(((hey|hi|hello|ok(ay)?|yo)\s*)?(jarvis)?)?\W*((what'?s up|you there|sup|good (afternoon|evening))\W*)?$/.test(q)) return say('Good to hear from you. How may I help?');
+    if (/\bnews\b/.test(q)) return say('I can\'t read the news on the computer yet. The phone version can do a morning briefing with headlines.');
+    // Everything else goes to the computer: trading answers, then chat, then (last) Claude.
+    const before = statusEl.textContent;
+    if (!speaking) statusEl.textContent = 'THINKING';
     const said = await ask(raw);
+    if (!speaking && statusEl.textContent === 'THINKING') statusEl.textContent = before;
     if (said) return say(said);
-    if (/\b(time)\b/.test(q)) reply = `It is ${new Date().toLocaleTimeString()}, sir.`;
-    else if (/\b(date|day|today)\b/.test(q)) reply = `Today is ${new Date().toLocaleDateString(undefined, { weekday:'long', year:'numeric', month:'long', day:'numeric' })}.`;
-    else if (/joke/.test(q)) reply = jokes[Math.floor(Math.random()*jokes.length)];
-    else if (/(thank|thanks)/.test(q)) reply = 'Always a pleasure, sir.';
-    else if (/^\W*(((hey|hi|hello|ok(ay)?|yo)\s*)?(jarvis)?)?\W*((what'?s up|how are you|you there|sup|good (morning|afternoon|evening))\W*)?$/.test(q)) reply = 'Good to hear from you. How may I help?';
-    else if (/(news)/.test(q)) reply = 'I can\'t read the news on the computer yet. The phone version can do a morning briefing with headlines.';
-    else if (/(investment|stock|market|invest|nvidia|nvda|anthropic|trad|portfolio|strateg|paper|bots?)/.test(q)) reply = "The trading part of me isn't running. Open the black window in the jarvis folder and type npm start.";
+    if (/(investment|stock|market|invest|nvidia|nvda|anthropic|trad|portfolio|strateg|paper|bots?)/.test(q)) reply = "The trading part of me isn't running. Open the black window in the jarvis folder and type npm start.";
     else reply = 'Sorry, I didn\'t get that. You can ask me things like how is paper trading going, what is NVDA at, which bot is winning, or make my room blue.';
     say(reply);
   }
@@ -226,20 +232,70 @@
   $('send').onclick = () => { const v = $('text').value; $('text').value = ''; respond(v); };
   $('text').addEventListener('keydown', e => { if (e.key === 'Enter') $('send').click(); });
 
-  // Voice input
+  // Voice input. Saying "Hey Jarvis" wakes it up with no click. The MIC button still works too.
+  // Say "stop listening" to turn the wake word off; click MIC to turn it back on.
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const WAKE = /\b(?:(?:hey|hi|hay|hate|a|ok(?:ay)?|yo)\s+)?(?:jarvis|jervis|jarvas|jarvus|jarviss|jarvie|javis|garvis|charvis|jervais|service jarvis)\b[\s,.!?:-]*/i;
+  const words = t => String(t).toLowerCase().match(/[a-z0-9']+/g) || [];
+  function isEcho(heard) { // the mic picked up Jarvis's own voice
+    if (speaking || Date.now() - talkEnd < 1500) return true;
+    const h = words(heard), said = new Set(words(lastSaid));
+    return h.length >= 3 && h.filter(w => said.has(w)).length / h.length >= 0.7;
+  }
   if (SR) {
     const rec = new SR();
-    rec.continuous = false; rec.interimResults = false; rec.lang = 'en-US';
-    rec.onresult = e => { if (!speaking) respond(e.results[0][0].transcript); }; // never answer its own voice
-    rec.onend = () => { micBtn.classList.remove('on'); statusEl.textContent = 'STANDBY'; };
-    rec.onerror = () => { micBtn.classList.remove('on'); statusEl.textContent = 'MIC ERROR'; };
-    micBtn.onclick = () => {
-      if (micBtn.classList.contains('on')) { rec.stop(); return; }
-      speechSynthesis.cancel(); speaking = false; // stop talking before listening, so the mic only hears you
-      micBtn.classList.add('on'); statusEl.textContent = 'LISTENING';
-      rec.start();
+    rec.continuous = true; rec.interimResults = false; rec.lang = 'en-US';
+    let wakeOn = localStorage.getItem('jarvis_wake') !== 'off', running = false, blocked = false, commandUntil = 0, retry = 250;
+    const listening = () => Date.now() < commandUntil;
+    function show() {
+      micBtn.classList.toggle('on', listening());
+      if (speaking) return;
+      statusEl.textContent = listening() ? 'LISTENING' : blocked ? 'CLICK MIC ONCE TO TURN ON "HEY JARVIS"' : wakeOn && running ? 'SAY "HEY JARVIS"' : 'STANDBY';
+    }
+    window.jarvisShow = show;
+    function startRec() { if (running || blocked) return; try { rec.start(); running = true; } catch { /* already running */ } show(); }
+    function beep() {
+      try {
+        const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
+        o.frequency.value = 880; g.gain.value = 0.08; o.connect(g); g.connect(a.destination);
+        o.start(); o.stop(a.currentTime + 0.12); o.onended = () => a.close();
+      } catch { /* no sound, still listening */ }
+    }
+    function wake() { commandUntil = Date.now() + 8000; beep(); show(); setTimeout(show, 8100); }
+    function heardCommand(text) {
+      commandUntil = 0; show();
+      if (/\b(stop listening|go to sleep|sleep mode|stop the wake word)\b/i.test(text)) {
+        wakeOn = false; localStorage.setItem('jarvis_wake', 'off'); rec.stop();
+        return say("Okay, I'll stop listening. Click the mic when you need me.");
+      }
+      respond(text);
+    }
+    rec.onresult = e => {
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (!e.results[i].isFinal) continue;
+        const heard = e.results[i][0].transcript.trim();
+        if (!heard || isEcho(heard)) continue;
+        const m = heard.match(WAKE);
+        if (m) {
+          const rest = heard.slice(m.index + m[0].length).replace(/^\W+/, '').trim();
+          if (rest) heardCommand(rest); else wake();
+        } else if (listening()) heardCommand(heard);
+        retry = 250;
+      }
     };
+    rec.onend = () => { running = false; show(); if ((wakeOn || listening()) && !blocked) setTimeout(startRec, retry); };
+    rec.onerror = e => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') blocked = true;
+      else if (e.error === 'network' || e.error === 'audio-capture') retry = 3000;
+      show();
+    };
+    micBtn.onclick = () => {
+      if (listening()) { commandUntil = 0; show(); return; }
+      speechSynthesis.cancel(); speaking = false; talkEnd = 0; // stop talking before listening, so the mic only hears you
+      blocked = false; wakeOn = true; localStorage.setItem('jarvis_wake', 'on');
+      startRec(); wake();
+    };
+    if (wakeOn) startRec();
   } else {
     micBtn.disabled = true; micBtn.title = 'Voice input needs Chrome or Edge';
   }

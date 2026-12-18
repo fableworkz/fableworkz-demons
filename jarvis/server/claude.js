@@ -1,0 +1,51 @@
+// Last resort: when nothing else in Jarvis understood a message, ask Claude through Claude Code
+// on this computer (claude -p). It uses the Claude sign-in you already have in Claude Code,
+// so it counts toward your Claude usage. Turn it off with CLAUDE_FALLBACK=off in .env.
+// Claude gets no tools here: it can only answer in words. Your message goes in through stdin,
+// never on a command line, and it runs in an empty folder so it can't see your files.
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const ARGS = ['-p', '--model', 'haiku', '--output-format', 'text', '--max-turns', '1',
+  '--disallowedTools', '*', '--no-session-persistence', '--strict-mcp-config'];
+
+export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000 } = {}) {
+  let missing = false;
+  const off = /^off$/i.test(env.CLAUDE_FALLBACK || '');
+
+  function ask(text, { facts = '', history = [] } = {}) {
+    if (off || missing) return Promise.resolve(null);
+    const dir = path.join(os.tmpdir(), 'jarvis-claude');
+    try { fs.mkdirSync(dir, { recursive: true }); } catch { /* use it anyway */ }
+    const past = history.slice(-8).map(m => `${m.role === 'user' ? 'User' : 'Jarvis'}: ${m.content}`).join('\n');
+    const prompt = [
+      'You are Jarvis, a friendly voice assistant on the user\'s computer. Reply as Jarvis, out loud, in 1 to 3 short sentences.',
+      'Use everyday words a teenager uses, no jargon, no lists, no markdown, no emoji. Never give financial advice.',
+      'You cannot place trades, browse the web or change anything; real trades only happen when the user clicks APPROVE.',
+      facts ? `Practice trading right now: ${facts}` : '',
+      past ? `Conversation so far:\n${past}` : '',
+      `User: ${text}`, 'Jarvis:',
+    ].filter(Boolean).join('\n\n');
+    return new Promise(resolve => {
+      let out = '', done = false, child;
+      const finish = v => { if (done) return; done = true; clearTimeout(timer); resolve(v); };
+      try {
+        // On Windows, Claude Code is often claude.cmd, which needs the shell. Every argument above is fixed text.
+        child = spawnFn('claude', ARGS, { cwd: dir, shell: process.platform === 'win32', windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+      } catch { missing = true; return finish(null); }
+      const timer = setTimeout(() => { try { child.kill(); } catch {} finish(null); }, timeoutMs);
+      child.on('error', e => { if (e.code === 'ENOENT') missing = true; finish(null); });
+      child.stdout.on('data', d => { out += d; });
+      child.on('close', code => {
+        if (code === 9009 || code === 127) missing = true; // "not recognized" / "not found" from the shell
+        const said = out.replace(/[*_#`]/g, '').trim();
+        finish(code === 0 && said ? said : null);
+      });
+      child.stdin.on('error', () => {});
+      child.stdin.end(prompt);
+    });
+  }
+  return { ask, missing: () => missing };
+}

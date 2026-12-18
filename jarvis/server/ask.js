@@ -100,3 +100,24 @@ export function answer(text, s) {
   if (pending) r += `${pending} trade ${pending > 1 ? 'ideas are' : 'idea is'} waiting for you to say yes or no. `;
   return (r + 'It is all practice money.' + closedNote).trim();
 }
+
+// Small talk and follow-ups, for when no AI model is running on the computer.
+const pick = a => a[Math.floor(Math.random() * a.length)];
+export function smallTalk(text, last = '') {
+  const t = tidy(text);
+  if (!t) return null;
+  if (/\b(how are you|how you doing|how's it going|how is it going|you good|what is up|sup)\b/.test(t)) return pick(['Doing great, sir. All systems running. How about you?', 'Pretty good. My bots are busy and I\'m here for you. What\'s up?']);
+  if (/\b(who are you|what are you|your name)\b/.test(t)) return 'I\'m Jarvis, your assistant. I watch your stocks, run practice trading bots and control your lights.';
+  if (/\b(who made you|who built you|who created you)\b/.test(t)) return 'You did, sir, with a little help from Claude.';
+  if (/\b(are you (smart|dumb|stupid|real|alive|human)|you('re| are) (dumb|stupid))\b/.test(t)) return 'I\'m still learning. Right now I know your trading, prices and lights best. If you install the free AI model, I can talk about anything.';
+  if (/\b(i'?m|i am) (bored)\b/.test(t)) return pick(['Want to hear how the bots are doing? Or I can tell you a joke.', 'Let\'s change the vibe. Say "party mode" and I\'ll make your lights rainbow.']);
+  if (/\b(i'?m|i am) (sad|tired|stressed|down)\b/.test(t)) return 'Sorry you\'re feeling like that, sir. Want me to set the lights warm and low for a bit?';
+  if (/\b(i'?m|i am) (good|great|fine|ok|okay|happy)\b/.test(t)) return 'Love to hear it. What can I do for you?';
+  if (/\b(good night|goodnight|going to bed|gn)\b/.test(t)) return 'Good night, sir. Say "lights off" if you want them off.';
+  if (/\b(good morning)\b/.test(t)) return 'Good morning, sir. Ask me how paper trading is going to catch up.';
+  if (/\b(love you|you'?re (cool|awesome|the best|great))\b/.test(t)) return 'Appreciate you, sir.';
+  if (/^(yes|yeah|yep|sure|ok|okay)$/.test(t) && /joke|bots/.test(last)) return 'Ask me "how is paper trading going" or "tell me a joke".';
+  if (/^(why|how come)\b/.test(t) && /paper trading|bots?|percent/.test(last)) return 'The bots follow simple rules. Some buy when a price keeps rising, others buy after it drops. On any day some rules fit the market better than others, so small ups and downs are normal.';
+  if (/^(tell me more|more|go on|and)$/.test(t) && /paper trading|bots?/.test(last)) return 'Each bot uses pretend money. Once a day the worst half gets replaced by tweaked copies of the best half, so they slowly get better. Ask "which bot is winning" or "what are the bots holding".';
+  return null;
+}

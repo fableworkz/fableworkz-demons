@@ -1,0 +1,105 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
+import http from 'node:http';
+import { chatBrain } from '../chat.js';
+import { claudeFallback } from '../claude.js';
+import { createApp } from '../app.js';
+
+const json = v => ({ json: async () => v });
+
+test('chat uses the free local model when it is installed, and remembers the chat', async () => {
+  const sent = [];
+  const fetchFn = async (url, opts) => {
+    if (url.endsWith('/api/tags')) return json({ models: [{ name: 'llama3.2:latest' }] });
+    sent.push(JSON.parse(opts.body));
+    return json({ message: { content: 'Hey sir, **all good**.' } });
+  };
+  const b = chatBrain({ fetchFn });
+  assert.equal(await b.reply('how was your day', 'facts here'), 'Hey sir, all good.');
+  await b.reply('and yours?', '');
+  assert.equal(sent[1].model, 'llama3.2:latest');
+  assert.deepEqual(sent[1].messages.slice(1, 3).map(m => m.content), ['how was your day', 'Hey sir, all good.']);
+  assert.match(sent[0].messages[0].content, /facts here/);
+});
+
+test('chat says nothing when no local model is there, or when it is turned off', async () => {
+  assert.equal(await chatBrain({ fetchFn: async () => { throw new Error('ECONNREFUSED'); } }).reply('hi', ''), null);
+  let called = false;
+  assert.equal(await chatBrain({ env: { AI: 'off' }, fetchFn: async () => { called = true; } }).reply('hi', ''), null);
+  assert.equal(called, false);
+});
+
+function fakeSpawn({ out = '', code = 0, error = null } = {}) {
+  const calls = [];
+  const fn = (cmd, args, opts) => {
+    const child = new EventEmitter();
+    child.stdin = new PassThrough(); child.stdout = new PassThrough(); child.kill = () => {};
+    let input = '';
+    child.stdin.on('data', d => { input += d; });
+    child.stdin.on('finish', () => {
+      calls.push({ cmd, args, opts, input });
+      setImmediate(() => {
+        if (error) return child.emit('error', error);
+        child.stdout.end(out);
+        setImmediate(() => child.emit('close', code));
+      });
+    });
+    return child;
+  };
+  fn.calls = calls;
+  return fn;
+}
+
+test('Claude fallback sends the message through stdin with fixed settings and no tools', async () => {
+  const spawnFn = fakeSpawn({ out: 'Black holes are super heavy stars that collapsed.\n' });
+  const c = claudeFallback({ spawnFn });
+  const said = await c.ask('what is a black hole; rm -rf /', { facts: 'bots up', history: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'hello' }] });
+  assert.equal(said, 'Black holes are super heavy stars that collapsed.');
+  const [call] = spawnFn.calls;
+  assert.equal(call.cmd, 'claude');
+  assert.ok(call.args.includes('-p') && call.args.includes('haiku'));
+  assert.ok(call.args.includes('--disallowedTools'));
+  assert.ok(!call.args.join(' ').includes('black hole'), 'the message never goes on the command line');
+  assert.match(call.input, /User: what is a black hole/);
+  assert.match(call.input, /Jarvis: hello/);
+  assert.match(call.input, /bots up/);
+});
+
+test('Claude fallback gives up quietly when Claude Code is missing, fails or is turned off', async () => {
+  const missing = fakeSpawn({ error: Object.assign(new Error('nope'), { code: 'ENOENT' }) });
+  const c = claudeFallback({ spawnFn: missing });
+  assert.equal(await c.ask('hi'), null);
+  assert.equal(await c.ask('hi again'), null);
+  assert.equal(missing.calls.length, 1, 'stops trying once it knows Claude Code is not installed');
+  assert.equal(await claudeFallback({ spawnFn: fakeSpawn({ out: 'x', code: 1 }) }).ask('hi'), null);
+  const off = fakeSpawn({ out: 'x' });
+  assert.equal(await claudeFallback({ env: { CLAUDE_FALLBACK: 'off' }, spawnFn: off }).ask('hi'), null);
+  assert.equal(off.calls.length, 0);
+});
+
+async function askApp(app, text) {
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(r => server.once('listening', r));
+  const { port } = server.address();
+  const r = await fetch(`http://127.0.0.1:${port}/api/ask`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ text }) });
+  server.close();
+  return r.json();
+}
+
+test('Claude is only the last resort', async () => {
+  const engine = { summary: () => ({ leaderboard: [], prices: {}, market: { open: false } }) };
+  let localAsked = 0, claudeAsked = 0;
+  const brain = { reply: async () => { localAsked++; return null; }, note() {}, history: () => [] };
+  const claude = { ask: async () => { claudeAsked++; return 'From Claude.'; } };
+  const app = createApp({ engine, root: '.', brain, claude });
+  assert.equal((await askApp(app, 'how are you')).from, 'jarvis');
+  assert.equal(claudeAsked, 0);
+  const r = await askApp(app, 'explain black holes');
+  assert.equal(localAsked, 1);
+  assert.deepEqual([r.say, r.from, claudeAsked], ['From Claude.', 'claude', 1]);
+  brain.reply = async () => 'From the local model.';
+  assert.equal((await askApp(app, 'explain stars')).from, 'local');
+  assert.equal(claudeAsked, 1);
+});

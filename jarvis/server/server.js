@@ -6,6 +6,8 @@ import { alpaca } from './broker.js';
 import { Engine, initialState } from './engine.js';
 import { root, loadEnv, makeCfg, loadState, saveState as save } from './config.js';
 import { lightController } from './lights.js';
+import { chatBrain } from './chat.js';
+import { claudeFallback } from './claude.js';
 
 const env = loadEnv();
 const cfg = makeCfg(env);
@@ -40,6 +42,6 @@ loop();
 setInterval(loop, cfg.tickMs);
 
 const port = Number(env.PORT || 8787);
-createApp({ engine, root, lights: lightController({ root, env }) }).listen(port, '127.0.0.1', () => {
+createApp({ engine, root, lights: lightController({ root, env }), brain: chatBrain({ env }), claude: claudeFallback({ env }) }).listen(port, '127.0.0.1', () => {
   console.log(`Jarvis on http://127.0.0.1:${port}  (${live ? 'LIVE MONEY' : 'paper account'}, tracking ${cfg.symbols.join(', ')})`);
 });

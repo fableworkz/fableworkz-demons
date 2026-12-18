@@ -28,6 +28,16 @@ This only works on the computer version, because the phone page can't reach Blue
 
 Turn Bluetooth on. There is no pairing step in Windows settings: Jarvis finds the lights by itself. Close the Keepsmile app on your phone first, because the lights only talk to one thing at a time. To see what Bluetooth things are near the computer, say or type "scan for Bluetooth" or "find my mirror". Jarvis lists them, closest first. It only looks and never connects to anything it finds. If you have more than one set, run `py lights/keepsmile.py scan` to see their names and put one in `.env` as `LIGHTS_NAME=`.
 
+## Talking to Jarvis
+
+Say **"Hey Jarvis"** and then what you want, or say "Hey Jarvis", wait for the beep, then talk. No click needed. Chrome asks once to use the mic. Say "stop listening" to turn it off and click MIC to turn it back on.
+
+Jarvis answers in this order:
+
+1. Its own replies: trading, prices, lights, charts, time, jokes and small talk. Free and instant.
+2. A free AI model on your computer, if you installed [Ollama](https://ollama.com). Run `ollama run llama3.2` once (about a 2 GB download). Nothing leaves your computer.
+3. Last resort: Claude, through Claude Code on this computer, when nothing above understood you. It uses the Claude sign-in you already have in Claude Code, so it counts toward your Claude plan's usage. Claude gets no tools here: it can only answer in words. Set `CLAUDE_FALLBACK=off` in `.env` to stop it.
+
 ## How it works
 
 - **Practice first.** On its very first start, the server downloads the last 10 trading days of minute prices and replays them through the same paper trading and evolution. So day one starts with strategies that have already been tested. This takes about a minute. Change the number of days with `WARMUP_DAYS` in `.env`, or set it to `0` to skip. For more practice any time, stop the server and run `npm run practice -- 30` (any number of trading days up to 250). It starts the strategies over, replays those days with simulated money, prints how each strategy did, and saves the result for `npm start` to carry on from.

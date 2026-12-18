@@ -3,14 +3,15 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { readVersion } from './update.js';
-import { answer } from './ask.js';
+import { answer, smallTalk } from './ask.js';
 
 const send = (res, code, body, type = 'application/json') => {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
   res.end(type === 'application/json' ? JSON.stringify(body) : body);
 };
 
-export function createApp({ engine, root, lights = null }) {
+export function createApp({ engine, root, lights = null, brain = null, claude = null }) {
+  let lastSay = '';
   const version = readVersion(root); // the page reloads itself when this changes after an update
   return http.createServer(async (req, res) => {
     try {
@@ -36,7 +37,18 @@ export function createApp({ engine, root, lights = null }) {
         let body = '';
         for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
         const { text } = JSON.parse(body || '{}');
-        return send(res, 200, { say: answer(String(text || ''), engine.summary()) });
+        const q = String(text || ''), st = engine.summary();
+        // Trading facts come from Jarvis itself, so the numbers are always right; anything else goes to the AI model if there is one.
+        const exact = answer(q, st);
+        if (exact) { lastSay = exact; if (brain) brain.note(q, exact); return send(res, 200, { say: exact }); }
+        // Order: Jarvis's own replies first, then a free AI model on this computer, and Claude only as the last resort.
+        const facts = [answer('how is paper trading going', st), answer('prices', st)].filter(Boolean).join(' ');
+        let say = smallTalk(q, lastSay), from = 'jarvis';
+        if (!say && brain) { say = await brain.reply(q, facts); from = 'local'; }
+        if (!say && claude) { say = await claude.ask(q, { facts, history: brain ? brain.history() : [] }); from = 'claude'; }
+        if (say && brain && from !== 'local') brain.note(q, say);
+        lastSay = say || lastSay;
+        return send(res, 200, { say, from: say ? from : null });
       }
       const m = url.pathname.match(/^\/api\/proposals\/([\w-]+)\/(approve|reject)$/);
       if (req.method === 'POST' && m) {
