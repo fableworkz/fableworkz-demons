@@ -195,7 +195,7 @@
     addLog(raw, 'you');
     let reply;
     if (/\b(report|summary|recap)\b|how did (the|my) strateg/.test(q)) return readReport();
-    if (/\b(lights?|lamp|leds?|room)\b/.test(q)) return lights(raw);
+    if (/\b(lights?|lamp|leds?|room|bluetooth|mirror)\b/.test(q) || /\bscan\b/.test(q)) return lights(raw);
     if (/\b(chart|graph)\b/.test(q)) {
       const syms = tstate ? tstate.symbols : ['ANT', 'NVDA'];
       const sym = syms.find(x => new RegExp('\\b' + x.toLowerCase() + '\\b').test(q)) || (/nvidia/.test(q) && 'NVDA') || (/anthropic/.test(q) && 'ANT') || syms[0];

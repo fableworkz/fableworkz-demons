@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { parseLights, lightController } from '../lights.js';
+import { parseLights, lightController, describeScan, SCAN_WORDS } from '../lights.js';
 
 test('plain words become light commands', () => {
   assert.equal(parseLights('what is nvidia at'), null);
@@ -54,4 +54,20 @@ test('missing Python or helper gives a plain answer, never a hang', async () => 
   assert.match((await lightController({ root: '/j', env: {}, spawnFn: nb }).handle('lights blue')).say, /pip install bleak/);
   const nf = fakeSpawn((cmd, c, p) => p.stdout.emit('data', '{"ok": false, "error": "not_found"}\n'));
   assert.match((await lightController({ root: '/j', env: {}, spawnFn: nf }).handle('lights blue')).say, /Keepsmile app/);
+});
+
+test('a Bluetooth scan only looks, and lists the closest first in plain words', async () => {
+  for (const t of ['scan for bluetooth', 'find my mirror', 'what bluetooth devices are around', 'scan for devices']) assert.ok(SCAN_WORDS.test(t), t);
+  assert.ok(!SCAN_WORDS.test('make my room blue'));
+  const sent = [];
+  const devices = [{ name: 'KS03~AB', address: 'AA:BB:CC:DD:EE:01', rssi: -55, keepsmile: true }, { name: '', address: 'AA:BB:CC:DD:3F:A1', rssi: -70, keepsmile: false }];
+  const spawnFn = fakeSpawn((cmd, c, p) => { sent.push(c); p.stdout.emit('data', JSON.stringify({ ok: true, devices }) + '\n'); });
+  const l = lightController({ root: '/j', env: {}, spawnFn });
+  const r = await l.handle('scan for bluetooth');
+  assert.deepEqual(sent, [{ scan: true }]);
+  assert.match(r.say, /^I found 2 Bluetooth devices nearby\. Closest first: 1\. KS03~AB, very close, that is your Keepsmile lights\. 2\. a device with no name, address ending in 3F:A1, close\./);
+  assert.match(r.say, /I didn't connect to anything\.$/);
+  assert.match(describeScan([]), /didn't find any/);
+  assert.match((await l.handle('make my mirror pink')).say, /can't change your mirror yet/);
+  assert.equal(sent.length, 1);
 });

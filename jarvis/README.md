@@ -26,7 +26,7 @@ This only works on the computer version, because the phone page can't reach Blue
 1. **Python 3.12 or newer** from https://www.python.org/downloads/. On Windows, tick **Add python.exe to PATH** in the installer.
 2. **bleak**, the free Bluetooth helper for Python. In a terminal: `py -m pip install bleak` (on Mac or Linux: `python3 -m pip install bleak`).
 
-Turn Bluetooth on. There is no pairing step in Windows settings: Jarvis finds the lights by itself. Close the Keepsmile app on your phone first, because the lights only talk to one thing at a time. If you have more than one set, run `py lights/keepsmile.py scan` to see their names and put one in `.env` as `LIGHTS_NAME=`.
+Turn Bluetooth on. There is no pairing step in Windows settings: Jarvis finds the lights by itself. Close the Keepsmile app on your phone first, because the lights only talk to one thing at a time. To see what Bluetooth things are near the computer, say or type "scan for Bluetooth" or "find my mirror". Jarvis lists them, closest first. It only looks and never connects to anything it finds. If you have more than one set, run `py lights/keepsmile.py scan` to see their names and put one in `.env` as `LIGHTS_NAME=`.
 
 ## How it works
 

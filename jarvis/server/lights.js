@@ -39,6 +39,28 @@ export function parseLights(text, now = { on: true, rgb: [255, 255, 255], bright
     say: name || fx ? `Done. Your lights are ${what.filter(w => w !== 'on').join(', ')}.` : `Done. Lights ${what.join(', ')}.` };
 }
 
+// "scan for Bluetooth", "find my mirror": look for nearby Bluetooth devices. Only looks, connects to nothing.
+export const SCAN_WORDS = /\b(scan|search|look)\b.*\b(bluetooth|devices?|mirror)\b|\b(find|where'?s|wheres)\b.*\b(my )?mirror\b|\bbluetooth\b.*\b(scan|devices?|nearby|around|see)\b|\bwhat bluetooth\b/i;
+
+function closeness(rssi) {
+  if (rssi == null) return 'signal unknown';
+  if (rssi >= -60) return 'very close';
+  if (rssi >= -75) return 'close';
+  if (rssi >= -85) return 'a bit far';
+  return 'far away';
+}
+
+// Turns the helper's list into plain words, strongest signal first.
+export function describeScan(devices = []) {
+  if (!devices.length) return "I didn't find any Bluetooth devices nearby. Make sure Bluetooth is on, then ask me to scan again.";
+  const top = devices.slice(0, 8).map((d, i) => {
+    const who = d.name ? `${d.name}` : `a device with no name, address ending in ${String(d.address).slice(-5)}`;
+    return `${i + 1}. ${who}, ${closeness(d.rssi)}${d.keepsmile ? ', that is your Keepsmile lights' : ''}.`;
+  });
+  const more = devices.length > 8 ? ` Plus ${devices.length - 8} more that are farther away.` : '';
+  return `I found ${devices.length} Bluetooth ${devices.length === 1 ? 'device' : 'devices'} nearby. Closest first: ${top.join(' ')}${more} I only looked. I didn't connect to anything.`;
+}
+
 const PLAIN_ERRORS = {
   no_python: "I can't control your lights yet, because Python isn't set up on this computer.",
   bleak_missing: "I can't control your lights yet. The Bluetooth helper isn't installed. In the black window, type: py -m pip install bleak",
@@ -93,6 +115,12 @@ export function lightController({ root, env = process.env, spawnFn = spawn }) {
 
   return {
     async handle(text) {
+      if (SCAN_WORDS.test(String(text))) {
+        const r = await send({ scan: true });
+        if (r.ok) return { ok: true, say: describeScan(r.devices), devices: r.devices };
+        return { ok: false, error: r.error, say: r.error === 'failed' ? "I couldn't scan for Bluetooth. Make sure Bluetooth is turned on, then try again." : (PLAIN_ERRORS[r.error] || PLAIN_ERRORS.failed).replace('control your lights', 'scan for Bluetooth') };
+      }
+      if (/\bmirror\b/i.test(String(text))) return { ok: false, say: "I can't change your mirror yet. Turn its lights on and ask me to scan for Bluetooth, so we can see if your computer can talk to it." };
       const p = parseLights(text, state);
       if (!p) return null;
       if (!p.change) return { ok: true, say: p.say };

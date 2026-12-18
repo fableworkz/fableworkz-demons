@@ -113,6 +113,15 @@ class Light:
                     return {"ok": False, "error": "failed", "detail": str(e)[:200]}
 
 
+async def nearby():
+    """Look only: lists Bluetooth devices around, connects to nothing."""
+    found = await BleakScanner.discover(timeout=8.0, return_adv=True)
+    out = [{"name": (adv.local_name or d.name or "").strip(), "address": d.address, "rssi": adv.rssi,
+            "keepsmile": bool(matches(adv.local_name or d.name))} for d, adv in found.values()]
+    out.sort(key=lambda x: x["rssi"] if x["rssi"] is not None else -999, reverse=True)
+    return {"ok": True, "devices": out}
+
+
 async def serve():
     light, loop = Light(), asyncio.get_running_loop()
     while True:
@@ -120,16 +129,18 @@ async def serve():
         if not line:
             break
         try:
-            reply = await light.send(json.loads(line))
+            c = json.loads(line)
+            reply = await nearby() if c.get("scan") else await light.send(c)
         except ValueError:
             reply = {"ok": False, "error": "bad_command"}
+        except Exception as e:  # Bluetooth off or busy: answer plainly
+            reply = {"ok": False, "error": "failed", "detail": str(e)[:200]}
         print(json.dumps(reply), flush=True)
 
 
 async def scan():
-    for d in await BleakScanner.discover(timeout=8.0):
-        if d.name:
-            print(d.name + ("   <- a Keepsmile light Jarvis can use" if matches(d.name) else ""))
+    for d in (await nearby())["devices"]:
+        print(f'{d["rssi"]:>5}  {d["address"]}  {d["name"] or "(no name)"}' + ("   <- a Keepsmile light Jarvis can use" if d["keepsmile"] else ""))
 
 
 if __name__ == "__main__":
