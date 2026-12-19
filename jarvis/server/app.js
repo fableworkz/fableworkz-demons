@@ -64,7 +64,7 @@ export function createApp({ engine, root, fetchFn = globalThis.fetch, lights = n
     let say = smallTalk(q, lastSay), from = 'jarvis';
     const known = notes ? notes.forTheAI() : '';
     if (!say && brain) { say = await brain.reply(q, facts, known, onPart); from = 'local'; }
-    if (!say && claude) { say = await claude.ask(q, { facts, notes: known, history: brain ? brain.history() : [] }); from = 'claude'; }
+    if (!say && claude) { say = await claude.ask(q, { facts, notes: known, history: brain ? brain.history() : [], onPart }); from = 'claude'; }
     if (say && brain && from !== 'local') brain.note(q, say);
     lastSay = say || lastSay;
     return { say, from };

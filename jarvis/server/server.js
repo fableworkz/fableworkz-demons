@@ -102,4 +102,5 @@ createApp({ engine, root, lights, routines, money, analysts, chess: null /* Ches
   } else console.log('Free AI model: not installed (optional, see README)');
   console.log(music.ready() ? 'Spotify: connected' : music.configured() ? `Spotify: click Connect Spotify on the page to sign in` : 'Spotify: not set up (optional, see README)');
   console.log(claude.off() ? 'Claude backup: turned off' : await claude.check() ? 'Claude backup: ready (uses your Claude plan, last resort only)' : 'Claude backup: Claude Code not found (optional)');
+  if (!claude.off() && await claude.check()) claude.warm(); // open the quick session now, so the first question doesn't wait for Claude Code to start
 });

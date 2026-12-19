@@ -194,6 +194,8 @@ Jarvis answers in this order:
 2. A free AI model on your computer, if you installed [Ollama](https://ollama.com). Run `ollama run llama3.2` once (about a 2 GB download). Nothing leaves your computer.
 3. Last resort: Claude, through Claude Code on this computer, when nothing above understood you. It uses the Claude sign-in you already have in Claude Code, so it counts toward your Claude plan's usage. Claude gets no tools here: it can only answer in words. Set `CLAUDE_FALLBACK=off` in `.env` to stop it.
 
+**Speed:** Jarvis keeps one Claude Code session open in the background, so a question doesn't wait for Claude Code to start each time, and it starts talking on the first sentence while the rest is still coming. It also goes ahead as soon as your words stop changing instead of waiting for Chrome to be sure, says THINKING (with a soft tick) while an answer is on its way, and uses a British voice that lives on your computer so it starts talking right away ("use the Google voice" switches back). Set `CLAUDE_WARM=off` in `.env` to go back to starting Claude Code once per question.
+
 ## How it works
 
 - **Practice first.** On its very first start, the server downloads the last 10 trading days of minute prices and replays them through the same paper trading and evolution. So day one starts with strategies that have already been tested. This takes about a minute. Change the number of days with `WARMUP_DAYS` in `.env`, or set it to `0` to skip. For more practice any time, stop the server and run `npm run practice -- 30` (any number of trading days up to 250). It starts the strategies over, replays those days with simulated money, prints how each strategy did, and saves the result for `npm start` to carry on from.

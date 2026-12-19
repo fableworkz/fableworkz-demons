@@ -884,14 +884,22 @@ body.inactive *{animation-play-state:paused!important}
   }
   drawWave();
 
+  // A British voice that lives on this computer starts talking right away. Google's online voice sounds similar
+  // but waits on the internet first. "Use the Google voice" switches back, "use the fast voice" undoes that.
+  function pickVoice(voices) {
+    const gb = v => /en[-_]GB/i.test(v.lang), male = v => /male|daniel|george|ryan|thomas|oliver|arthur/i.test(v.name) && !/female/i.test(v.name);
+    const google = localStorage.getItem('jarvis_tts') === 'google';
+    return (!google && voices.find(v => v.localService && gb(v) && male(v)))
+      || voices.find(v => gb(v) && /google uk english male/i.test(v.name))
+      || voices.find(v => gb(v) && male(v)) || voices.find(v => /en/i.test(v.lang));
+  }
   function say(text, who = 'ai', spoken = null) {
     addLog(text, who === 'claude' ? 'claude' : 'ai');
     if (!('speechSynthesis' in window)) return;
     lastSaid = text;
     const u = new SpeechSynthesisUtterance(spoken || text);
     const voices = speechSynthesis.getVoices();
-    const v = voices.find(v => /en[-_]GB/i.test(v.lang) && /male|daniel|google uk english male/i.test(v.name))
-           || voices.find(v => /en/i.test(v.lang));
+    const v = pickVoice(voices);
     if (v) u.voice = v;
     u.pitch = 0.8; u.rate = voicePrefs().rate; u.volume = voicePrefs().volume;
     u.onstart = () => { speaking = true; statusEl.textContent = 'SPEAKING'; };
@@ -933,7 +941,20 @@ body.inactive *{animation-play-state:paused!important}
   // Everyday questions go to the server, which answers in plain words. Null means it is not about trading.
   // When the AI answers, the computer sends it sentence by sentence, and Jarvis starts talking on the first one.
   // onPart gets each sentence; the return value is the whole answer (or null).
+  // While the answer is on its way: the status says THINKING, and a soft tick after a moment, so you know it heard you.
+  let thinkTimers = [];
+  function thinking(on) {
+    thinkTimers.forEach(clearTimeout); thinkTimers = [];
+    if (!on) { if (statusEl.textContent === 'THINKING') statusEl.textContent = 'STANDBY'; return; }
+    thinkTimers.push(setTimeout(() => { if (!speaking) statusEl.textContent = 'THINKING'; }, 250));
+    thinkTimers.push(setTimeout(() => { if (speaking) return; try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 520; g.gain.setValueAtTime(0.04, a.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + 0.25); o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + 0.25); o.onended = () => a.close(); } catch {} }, 1400));
+  }
   async function ask(raw, onPart) {
+    thinking(true);
+    const part = onPart; onPart = part ? p => { thinking(false); part(p); } : null;
+    try { return await askNow(raw, onPart); } finally { thinking(false); }
+  }
+  async function askNow(raw, onPart) {
     try {
       const r = await fetch('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw, stream: !!onPart }) });
       if (!r.ok) return null;
@@ -966,7 +987,7 @@ body.inactive *{animation-play-state:paused!important}
     if (!('speechSynthesis' in window)) return;
     const u = new SpeechSynthesisUtterance(text);
     const voices = speechSynthesis.getVoices();
-    const v = voices.find(v => /en[-_]GB/i.test(v.lang) && /male|daniel|google uk english male/i.test(v.name)) || voices.find(v => /en/i.test(v.lang));
+    const v = pickVoice(voices);
     if (v) u.voice = v;
     u.pitch = 0.8; u.rate = voicePrefs().rate; u.volume = voicePrefs().volume;
     u.onstart = () => { speaking = true; statusEl.textContent = 'SPEAKING'; };
@@ -1090,6 +1111,8 @@ body.inactive *{animation-play-state:paused!important}
       return say(r && r.say ? r.say : "I couldn't reach the black window.");
     }
     pendingYes = null;
+    if (/\buse (the )?google voice\b/.test(q)) { localStorage.setItem('jarvis_tts', 'google'); return say("Okay, I'm using Google's voice. It can take a moment longer to start talking."); }
+    if (/\buse (the )?(fast|faster|quick|local|computer'?s?) voice\b/.test(q)) { localStorage.removeItem('jarvis_tts'); return say('Okay, I am using the fast voice on your computer.'); }
     if (/\b(mic|microphone) (check|test)\b|\b(check|test) (my |the )?(mic|microphone)\b|\bwhy (can'?t|don'?t|won'?t) you hear me\b|\bwake word (check|status)\b/.test(q)) return say(window.jarvisMicCheck ? window.jarvisMicCheck() : "Voice needs Chrome or Edge.");
     if (/\b(train|learn|teach|tune)\b.{0,25}\b(my voice|the wake word|my hey jarvis|hey jarvis|the detector|to hear me|to my voice)\b|\b(train|learn) (the )?ai on my voice\b/.test(q)) { if (window.jarvisTrainVoice) window.jarvisTrainVoice(); else say('Voice needs Chrome or Edge.'); return; }
     if (/\bforget my voice\b/.test(q)) { if (window.jarvisForgetVoice) window.jarvisForgetVoice(); return say("Okay, I've forgotten your voice. Say train my voice any time to try again."); }
@@ -1809,6 +1832,7 @@ body.inactive *{animation-play-state:paused!important}
     rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 5; rec.lang = 'en-US';
     let wakeOn = localStorage.getItem('jarvis_wake') !== 'off', running = false, blocked = false, commandUntil = 0, wokeAt = 0, retry = 250, interimWoke = -1, lastHeardAt = Date.now();
     const listening = () => Date.now() < commandUntil;
+    const early = { i: -1, text: '', timer: null, done: -1 };
     // Conversation: after Jarvis answers something you said out loud, it keeps listening for a follow-up,
     // so you don't need "Hey Jarvis" again. It ends after about 8 quiet seconds, or when you say "that's all" or "thanks".
     // "No follow-ups" turns this off, "keep the conversation going" turns it back on.
@@ -1862,8 +1886,21 @@ body.inactive *{animation-play-state:paused!important}
           if (!part || speaking || isEcho(part)) continue;
           if (interimWoke !== i && wakeIn(e.results[i])) { interimWoke = i; if (!listening()) wake(); }
           else if (listening() && Date.now() - wokeAt < 25000) commandUntil = Math.max(commandUntil, Date.now() + 4000);
+          // Speed: Chrome waits a second or more after you stop talking before it says it's sure. When the words
+          // haven't changed for 0.8 seconds, Jarvis goes ahead with them, and ignores Chrome's late copy.
+          if (listening() && (early.i !== i || early.text !== part)) {
+            clearTimeout(early.timer); early.i = i; early.text = part;
+            early.timer = setTimeout(() => {
+              if (early.done === i || !listening() || speaking) return;
+              const f = findWake(part), cmd = f ? f.rest : part;
+              if (words(cmd).length < 2) return; // one word could still be the start of something
+              early.done = i; heardCommand(cmd);
+            }, 800);
+          }
           continue;
         }
+        clearTimeout(early.timer);
+        if (early.done === i) { early.done = -1; continue; } // already acted on it
         if (interimWoke === i) interimWoke = -1;
         const found = wakeIn(e.results[i]);
         const heard = found ? found.text : (e.results[i][0].transcript || '').trim();
@@ -1879,7 +1916,7 @@ body.inactive *{animation-play-state:paused!important}
         retry = 250;
       }
     };
-    rec.onend = () => { running = false; show(); if ((wakeOn || listening()) && !blocked) setTimeout(startRec, retry); };
+    rec.onend = () => { running = false; early.done = -1; early.i = -1; show(); if ((wakeOn || listening()) && !blocked) setTimeout(startRec, retry); };
     rec.onerror = e => {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') blocked = true;
       else if (e.error === 'network' || e.error === 'audio-capture') retry = 3000;

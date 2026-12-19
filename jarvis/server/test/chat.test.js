@@ -89,7 +89,7 @@ function fakeSpawn({ out = '', code = 0, error = null } = {}) {
 
 test('Claude fallback sends the message through stdin with fixed settings and no tools', async () => {
   const spawnFn = fakeSpawn({ out: 'Black holes are super heavy stars that collapsed.\n' });
-  const c = claudeFallback({ spawnFn });
+  const c = claudeFallback({ env: { CLAUDE_WARM: 'off' }, spawnFn });
   const said = await c.ask('what is a black hole; rm -rf /', { facts: 'bots up', history: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'hello' }] });
   assert.equal(said, 'Black holes are super heavy stars that collapsed.');
   const [call] = spawnFn.calls;
@@ -104,13 +104,13 @@ test('Claude fallback sends the message through stdin with fixed settings and no
 
 test('Claude fallback gives up quietly when Claude Code is missing, fails or is turned off', async () => {
   const missing = fakeSpawn({ error: Object.assign(new Error('nope'), { code: 'ENOENT' }) });
-  const c = claudeFallback({ spawnFn: missing });
+  const c = claudeFallback({ env: { CLAUDE_WARM: 'off' }, spawnFn: missing });
   assert.equal(await c.ask('hi'), null);
   assert.equal(await c.ask('hi again'), null);
   assert.equal(missing.calls.length, 1, 'stops trying once it knows Claude Code is not installed');
-  assert.equal(await claudeFallback({ spawnFn: fakeSpawn({ out: 'x', code: 1 }) }).ask('hi'), null);
+  assert.equal(await claudeFallback({ env: { CLAUDE_WARM: 'off' }, spawnFn: fakeSpawn({ out: 'x', code: 1 }) }).ask('hi'), null);
   const off = fakeSpawn({ out: 'x' });
-  assert.equal(await claudeFallback({ env: { CLAUDE_FALLBACK: 'off' }, spawnFn: off }).ask('hi'), null);
+  assert.equal(await claudeFallback({ env: { CLAUDE_FALLBACK: 'off', CLAUDE_WARM: 'off' }, spawnFn: off }).ask('hi'), null);
   assert.equal(off.calls.length, 0);
 });
 
@@ -151,10 +151,10 @@ test('the Claude Code check runs "claude --version" once', async () => {
   const spawnFn = fakeSpawn();
   const calls = [];
   const fn = (cmd, args, opts) => { calls.push(args); const c = new EventEmitter(); setImmediate(() => c.emit('close', 0)); c.kill = () => {}; return c; };
-  const c = claudeFallback({ spawnFn: fn });
+  const c = claudeFallback({ env: { CLAUDE_WARM: 'off' }, spawnFn: fn });
   assert.equal(await c.check(), true); assert.equal(await c.check(), true);
   assert.deepEqual(calls, [['--version']]);
-  const gone = claudeFallback({ spawnFn: () => { const x = new EventEmitter(); setImmediate(() => x.emit('error', Object.assign(new Error(), { code: 'ENOENT' }))); return x; } });
+  const gone = claudeFallback({ env: { CLAUDE_WARM: 'off' }, spawnFn: () => { const x = new EventEmitter(); setImmediate(() => x.emit('error', Object.assign(new Error(), { code: 'ENOENT' }))); return x; } });
   assert.equal(await gone.check(), false);
   assert.equal(await gone.ask('hi'), null);
 });
@@ -163,7 +163,7 @@ test('on Windows, Claude Code runs as one fixed command line, with your words on
   const calls = [];
   const fn = (cmd, args, opts) => { calls.push({ cmd, args, opts }); const c = new EventEmitter(); c.stdin = new PassThrough(); c.stdout = new PassThrough(); c.kill = () => {};
     c.stdin.on('finish', () => setImmediate(() => { c.stdout.end('hi'); setImmediate(() => c.emit('close', 0)); })); return c; };
-  assert.equal(await claudeFallback({ spawnFn: fn, platform: 'win32' }).ask('hello & goodbye'), 'hi');
+  assert.equal(await claudeFallback({ env: { CLAUDE_WARM: 'off' }, spawnFn: fn, platform: 'win32' }).ask('hello & goodbye'), 'hi');
   assert.equal(typeof calls[0].cmd, 'string');
   assert.ok(calls[0].cmd.startsWith('claude -p --model haiku'));
   assert.ok(!calls[0].cmd.includes('hello'));
@@ -185,7 +185,7 @@ test('the page gets the AI answer sentence by sentence', async () => {
 
 test('Talking to Claude directly: picked model, remembered conversation, no tools, new chat', async () => {
   const spawnFn = fakeSpawn({ out: '**Sure.** Here is the plan.\n- step one\n' });
-  const c = claudeFallback({ spawnFn });
+  const c = claudeFallback({ env: { CLAUDE_WARM: 'off' }, spawnFn });
   const r = await c.chat('help me plan my week', { model: 'opus' });
   assert.deepEqual(r, { say: 'Sure. Here is the plan.\n- step one', model: 'opus' });
   const [call] = spawnFn.calls;
@@ -199,8 +199,8 @@ test('Talking to Claude directly: picked model, remembered conversation, no tool
   c.newChat();
   await c.chat('hi', {});
   assert.ok(!/plan my week/.test(spawnFn.calls[2].input), 'a new chat starts empty');
-  assert.deepEqual(await claudeFallback({ env: { CLAUDE_FALLBACK: 'off' }, spawnFn }).chat('hi'), { error: 'off' });
-  assert.deepEqual(await claudeFallback({ spawnFn: fakeSpawn({ out: '', code: 1 }) }).chat('hi'), { error: 'failed' });
+  assert.deepEqual(await claudeFallback({ env: { CLAUDE_FALLBACK: 'off', CLAUDE_WARM: 'off' }, spawnFn }).chat('hi'), { error: 'off' });
+  assert.deepEqual(await claudeFallback({ env: { CLAUDE_WARM: 'off' }, spawnFn: fakeSpawn({ out: '', code: 1 }) }).chat('hi'), { error: 'failed' });
 });
 
 test('/api/claude answers with the picked model, and explains plainly when Claude Code is missing', async () => {
@@ -247,11 +247,61 @@ test('Claude inside Jarvis: knows about Jarvis, runs only room commands, remembe
   assert.match(seen, /About Jarvis: it plays music\./); assert.match(seen, /I like purple\./);
   // the conversation survives a restart
   const file = path.join(root, 'data', 'claude-chat.json');
-  const c1 = claudeFallback({ spawnFn: fakeSpawn({ out: 'Noted.' }), chatFile: file });
+  const c1 = claudeFallback({ env: { CLAUDE_WARM: 'off' }, spawnFn: fakeSpawn({ out: 'Noted.' }), chatFile: file });
   await c1.chat('my favourite song is Colder');
   const spawn2 = fakeSpawn({ out: 'Colder.' });
-  const c2 = claudeFallback({ spawnFn: spawn2, chatFile: file });
+  const c2 = claudeFallback({ env: { CLAUDE_WARM: 'off' }, spawnFn: spawn2, chatFile: file });
   await c2.chat('what is my favourite song?');
   assert.match(spawn2.calls[0].input, /User: my favourite song is Colder/);
   c2.newChat(); assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), []);
+});
+
+// A stand-in for Claude Code's streaming mode: reads one JSON line per question, answers in small pieces.
+function warmSpawn({ answers = ['Sure. It is sunny today.'], silent = false } = {}) {
+  const calls = [], got = [];
+  const fn = (cmd, args) => {
+    calls.push(args);
+    const child = new EventEmitter();
+    child.stdin = new PassThrough(); child.stdout = new PassThrough(); child.kill = () => child.emit('close', null);
+    let buf = '', n = 0;
+    child.stdin.on('data', d => {
+      buf += d;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1);
+        const msg = JSON.parse(line); got.push(msg.message.content[0].text);
+        if (silent) continue;
+        const ans = answers[n++ % answers.length];
+        const ev = t => JSON.stringify({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: t } } }) + '\n';
+        setImmediate(() => { for (const w of ans.match(/\S+\s*/g)) child.stdout.write(ev(w)); child.stdout.write(JSON.stringify({ type: 'result', result: ans }) + '\n'); });
+      }
+    });
+    return child;
+  };
+  fn.calls = calls; fn.got = got;
+  return fn;
+}
+
+test('Claude stays open between questions and speaks each sentence as it arrives', async () => {
+  const fn = warmSpawn({ answers: ['Sure, here you go. It is sunny today.', 'Two plus two is four.'] });
+  const c = claudeFallback({ spawnFn: fn });
+  assert.equal(c.warm(), true);
+  const parts = [];
+  assert.equal(await c.ask('weather?', { facts: 'bots up', onPart: p => parts.push(p) }), 'Sure, here you go. It is sunny today.');
+  assert.deepEqual(parts.map(p => p.trim()), ['Sure, here you go.', 'It is sunny today.']);
+  assert.equal(await c.ask('two plus two'), 'Two plus two is four.');
+  assert.equal(fn.calls.length, 1, 'one Claude Code start for both questions');
+  assert.ok(fn.calls[0].includes('stream-json') && fn.calls[0].includes('--disallowedTools'));
+  assert.match(fn.got[0], /You are Jarvis/); assert.doesNotMatch(fn.got[1], /You are Jarvis/, 'the rules go in once');
+  assert.match(fn.got[1], /User: two plus two/);
+  c.stop();
+});
+
+test('a stuck Claude session is dropped and the old way answers instead', async () => {
+  const warm = warmSpawn({ silent: true }), once = fakeSpawn({ out: 'From the old way.' });
+  const fn = (cmd, args, opts) => args.includes('stream-json') ? warm(cmd, args, opts) : once(cmd, args, opts);
+  const c = claudeFallback({ spawnFn: fn, warmFirstWordMs: 50 });
+  assert.equal(await c.ask('hi'), 'From the old way.');
+  assert.equal(await c.ask('hi again'), 'From the old way.');
+  assert.equal(warm.calls.length, 1, 'not tried again after it got stuck');
 });

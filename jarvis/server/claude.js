@@ -7,11 +7,23 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { sentences } from './chat.js';
 
 const ARGS = ['-p', '--model', 'haiku', '--output-format', 'text', '--max-turns', '1',
   '--disallowedTools', '*', '--no-session-persistence', '--strict-mcp-config'];
 
-export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, platform = process.platform, chatFile = null } = {}) {
+// Speed: starting Claude Code takes a few seconds each time, so Jarvis keeps one quick session open in the
+// background (streaming mode) and sends each question to it, speaking each sentence as it arrives.
+// If that session can't start or gets stuck, Jarvis goes back to starting Claude Code once per question.
+const WARM_ARGS = ['-p', '--model', 'haiku', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
+  '--include-partial-messages', '--disallowedTools', '*', '--no-session-persistence', '--strict-mcp-config'];
+const PERSONA = [
+  'You are Jarvis, a friendly voice assistant on the user\'s computer. Reply as Jarvis, out loud, in 1 to 3 short sentences.',
+  'Use everyday words a teenager uses, no jargon, no lists, no markdown, no emoji. Never give financial advice.',
+  'You cannot place trades, browse the web or change anything; real trades only happen when the user clicks APPROVE.',
+].join('\n');
+
+export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, platform = process.platform, chatFile = null, warmFirstWordMs = 15000 } = {}) {
   // On Windows, Claude Code is often claude.cmd, which needs the shell. There the command goes as one fixed line
   // (every part of it is written here, nothing you say), which also keeps Node from warning about it.
   const run = (args, opts) => platform === 'win32'
@@ -20,7 +32,81 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
   let missing = false;
   const off = /^off$/i.test(env.CLAUDE_FALLBACK || '');
 
-  function ask(text, { facts = '', notes = '', history = [] } = {}) {
+  // ---- The kept-open session ----
+  let warmProc = null, warmBroken = /^off$/i.test(env.CLAUDE_WARM || ''), warmTurns = 0, warmIdle = null, warmBuf = '', warmJob = null, warmPrimed = false;
+  const queue = [];
+  function stopWarm() { if (warmProc) { try { warmProc.kill(); } catch {} } warmProc = null; warmPrimed = false; warmTurns = 0; }
+  function startWarm() {
+    if (warmProc || warmBroken || off || missing) return !!warmProc;
+    const dir = path.join(os.tmpdir(), 'jarvis-claude');
+    try { fs.mkdirSync(dir, { recursive: true }); } catch {}
+    try { warmProc = run(WARM_ARGS, { cwd: dir, stdio: ['pipe', 'pipe', 'ignore'] }); } catch { warmBroken = true; return false; }
+    const me = warmProc; warmBuf = '';
+    me.on('error', e => { if (e.code === 'ENOENT') missing = true; if (warmProc === me) { warmProc = null; warmBroken = true; } if (warmJob) warmJob.fail(); });
+    let saw = false;
+    me.on('close', () => { if (!saw) warmBroken = true; /* it never said anything: this Claude Code can't do it */ if (warmProc === me) warmProc = null; if (warmJob) warmJob.fail(); });
+    me.stdin.on('error', () => {});
+    me.stdout.on('data', d => {
+      saw = true; warmBuf += d;
+      let i;
+      while ((i = warmBuf.indexOf('\n')) >= 0) {
+        const line = warmBuf.slice(0, i); warmBuf = warmBuf.slice(i + 1);
+        if (!line.trim() || !warmJob) continue;
+        let j; try { j = JSON.parse(line); } catch { continue; }
+        const ev = j.type === 'stream_event' ? j.event : null;
+        if (ev && ev.type === 'content_block_delta' && ev.delta && ev.delta.type === 'text_delta') warmJob.part(ev.delta.text);
+        else if (j.type === 'assistant' && j.message && Array.isArray(j.message.content)) warmJob.whole(j.message.content.filter(c => c.type === 'text').map(c => c.text).join(''));
+        else if (j.type === 'result') warmJob.done(j.is_error ? null : (j.result || ''));
+      }
+    });
+    return true;
+  }
+  function warmAsk(prompt, onPart) {
+    return new Promise(resolve => {
+      if (!startWarm()) return resolve(undefined); // undefined: use the old way
+      let text = '', got = false, settled = false;
+      const split = sentences(p => { if (onPart) onPart(p.replace(/[*_#`]/g, '')); });
+      const end = v => {
+        if (settled) return; settled = true; clearTimeout(first); clearTimeout(all); warmJob = null;
+        split.end();
+        if (v === undefined) stopWarm();
+        resolve(v);
+        clearTimeout(warmIdle); warmIdle = setTimeout(stopWarm, 20 * 60 * 1000); if (warmIdle.unref) warmIdle.unref(); // let it go after 20 quiet minutes
+        if (warmTurns >= 25) stopWarm(); // and start fresh now and then, so it stays quick
+        if (queue.length) queue.shift()();
+      };
+      // If no word comes for a while, this session is stuck: never use it again this run, and answer the old way.
+      const first = setTimeout(() => { if (!got) { warmBroken = true; end(undefined); } }, warmFirstWordMs);
+      const all = setTimeout(() => end(text.trim() || undefined), Math.max(timeoutMs, 60000));
+      warmJob = {
+        part(t) { got = true; text += t; split.push(t); },
+        whole(t) { if (!text && t) { got = true; text = t; split.push(t); } },
+        done(r) { const said = (r || text).replace(/[*_#`]/g, '').trim(); end(said || null); },
+        fail() { end(got && text.trim() ? text.replace(/[*_#`]/g, '').trim() : undefined); },
+      };
+      warmTurns++;
+      const content = warmPrimed ? prompt : `${PERSONA}\n\n${prompt}`;
+      warmPrimed = true;
+      try { warmProc.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: content }] } }) + '\n'); }
+      catch { warmJob.fail(); }
+    });
+  }
+  process.on('exit', () => stopWarm());
+  function warmQueued(prompt, onPart) {
+    if (!warmJob) return warmAsk(prompt, onPart);
+    return new Promise(r => queue.push(() => warmAsk(prompt, onPart).then(r)));
+  }
+
+  async function ask(text, { facts = '', notes = '', history = [], onPart = null } = {}) {
+    if (off || missing) return null;
+    if (!warmBroken) {
+      // The kept-open session remembers the chat itself, so only what's new goes in.
+      const r = await warmQueued([facts ? `Practice trading right now: ${facts}` : '', notes ? `Things the user asked you to remember: ${notes}.` : '', `User: ${text}`].filter(Boolean).join('\n'), onPart);
+      if (r !== undefined) return r;
+    }
+    return askOnce(text, { facts, notes, history });
+  }
+  function askOnce(text, { facts = '', notes = '', history = [] } = {}) {
     if (off || missing) return Promise.resolve(null);
     const dir = path.join(os.tmpdir(), 'jarvis-claude');
     try { fs.mkdirSync(dir, { recursive: true }); } catch { /* use it anyway */ }
@@ -129,5 +215,5 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
       child.on('close', code => finish(code === 0));
     });
   }
-  return { ask, chat, think, newChat() { chatLog = []; saveChat(); }, check, off: () => off, missing: () => missing };
+  return { ask, chat, think, warm: () => startWarm(), stop: stopWarm, newChat() { chatLog = []; saveChat(); }, check, off: () => off, missing: () => missing };
 }

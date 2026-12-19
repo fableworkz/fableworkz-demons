@@ -38,7 +38,7 @@ export function sentences(onPart) {
   };
 }
 
-export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 12000, maxMs = 45000 } = {}) {
+export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 7000, maxMs = 45000 } = {}) {
   const base = (env.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/+$/, '');
   const history = [];
   let model = null, ok = false, checkedAt = 0;
