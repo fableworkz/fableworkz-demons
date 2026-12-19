@@ -615,9 +615,16 @@ body.video-on #stView{display:none}
 /* Performance mode keeps the Liquid Glass (blur over still things is cheap) and stops what moves behind it */
 body.lite *,body.lite *::before,body.lite *::after{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}
 body.lite [class*="ring"],body.lite #core{filter:none!important}
+/* Inactive mode: everything fades down while you're away; a double clap brings it back. */
+#idleCover{position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.95);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;opacity:0;pointer-events:none;transition:opacity 1.6s ease;color:rgba(255,255,255,.55);font:300 15px/1.4 inherit;letter-spacing:.04em}
+#idleCover b{font-weight:200;font-size:clamp(48px,9vw,120px);color:rgba(255,255,255,.7);letter-spacing:.02em}
+body.inactive #idleCover{opacity:1;pointer-events:auto}
+body.inactive *{animation-play-state:paused!important}
+#idleNote{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:9001;max-width:min(560px,92vw);padding:12px 16px;border-radius:14px;background:rgba(20,22,30,.92);color:#eef;font-size:14px;box-shadow:0 8px 30px rgba(0,0,0,.4)}
 </style>
 </head>
 <body data-state="idle">
+<div id="idleCover" aria-hidden="true"><b id="idleTime"></b><span>Clap twice to wake me</span></div>
 <div class="grid"></div>
 <div id="ambient" aria-hidden="true"><img class="b1" alt=""><img class="b2" alt=""><img class="b3" alt=""></div>
 <header><span class="mark">JARVIS</span><span>Online <span id="uptime">00:00:00</span></span><span class="line"></span><button id="miniBtn" title="A small Jarvis that stays on top in the corner of your screen">Mini Jarvis</button><span id="clock"></span></header>
@@ -840,7 +847,7 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
   let lastWave = 0;
   function drawWave(ts = 0) {
     if (standby) return;
-    if (document.hidden || ts - lastWave < (document.body.classList.contains('lite') ? 100 : 33)) { requestAnimationFrame(drawWave); return; } // about 30 frames a second is plenty
+    if (document.hidden || document.body.classList.contains('inactive') || ts - lastWave < (document.body.classList.contains('lite') ? 100 : 33)) { requestAnimationFrame(drawWave); return; } // about 30 frames a second is plenty
     lastWave = ts;
     const w = wave.width, h = wave.height;
     wctx.clearRect(0, 0, w, h);
@@ -1053,7 +1060,11 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
     const q = raw.toLowerCase().trim();
     if (!q) return;
     addLog(raw, 'you');
+    if (window.jarvisActive) window.jarvisActive();
     let reply;
+    if (/\b(turn off|disable|stop|no more) (the )?(inactive|idle|away) mode\b/.test(q)) { localStorage.setItem('jarvis_idle', 'off'); return say("Okay, inactive mode is off. I won't dim things when you step away."); }
+    if (/\b(turn on|enable|start) (the )?(inactive|idle|away) mode\b|\binactive mode on\b/.test(q)) { localStorage.setItem('jarvis_idle', 'on'); return say('Inactive mode is on. After 10 quiet minutes I dim the screen and your lights. Clap twice to bring them back.'); }
+    if (/^\W*(go (inactive|idle|to standby)|inactive mode|idle mode|dim everything)\W*$/.test(q)) { if (window.jarvisGoIdle) window.jarvisGoIdle(true); return; }
     // A yes or no to something that could close unsaved work.
     if (pendingYes && Date.now() - pendingYes.at < 30000 && /^\W*(yes|yeah|yep|yup|sure|do it|go ahead|confirm|no|nope|nah|cancel|don'?t|never ?mind)\b/.test(q)) {
       const yes = !/^\W*(no|nope|nah|cancel|don'?t|never ?mind)\b/.test(q), token = pendingYes.token;
@@ -1797,7 +1808,7 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
         o.start(); o.stop(a.currentTime + 0.12); o.onended = () => a.close();
       } catch { /* no sound, still listening */ }
     }
-    function wake() { const was = listening(); if (!was) wokeAt = Date.now(); commandUntil = Date.now() + 10000; if (!was) beep(); show(); setTimeout(show, 10100); }
+    function wake() { if (window.jarvisActive) window.jarvisActive(); const was = listening(); if (!was) wokeAt = Date.now(); commandUntil = Date.now() + 10000; if (!was) beep(); show(); setTimeout(show, 10100); }
     const alts = r => Array.from({ length: r.length || 0 }, (_, k) => (r[k] && r[k].transcript || '').trim()).filter(Boolean);
     function wakeIn(r) { for (const t of alts(r)) { const m = findWake(t); if (m) return { text: t, m }; } return null; }
     function heardCommand(text) {
@@ -1863,6 +1874,97 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
   } else {
     micBtn.disabled = true; micBtn.title = 'Voice input needs Chrome or Edge';
   }
+
+  // ---- Inactive mode ----
+  // After 10 minutes with no one using the computer, Jarvis dims its screen and your room lights.
+  // Two claps (or a key, the mouse, or "Hey Jarvis") bring everything back. It never goes inactive
+  // while music or a video plays, or while Jarvis is talking or listening. "Turn off inactive mode" stops it.
+  // To tell when you step away from the whole computer (not just this tab), Jarvis asks Chrome once, on your
+  // first click. If you say no, it only counts time with no mouse or keys on this page while it's the window in front.
+  (function inactiveMode() {
+    const IDLE_MS = 10 * 60 * 1000;
+    const on = () => localStorage.getItem('jarvis_idle') !== 'off';
+    let lastActive = Date.now(), idle = false, detectorState = null, clap = null;
+    const body = document.body, cover = $('idleCover');
+    const busy = () => { try { return !!((music && music.playing) || body.classList.contains('video-on') || speaking || micBtn.classList.contains('on')); } catch { return false; } };
+    function clock() { const t = $('idleTime'); if (t) t.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+    function lightsIdle(v) { fetch('/api/lights/idle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: v }) }).catch(() => {}); }
+    function goIdle(force) {
+      if (idle || (!force && (!on() || busy()))) return;
+      idle = true; clock(); body.classList.add('inactive'); lightsIdle(true); startClap();
+    }
+    function wakeUp() {
+      lastActive = Date.now();
+      if (!idle) return;
+      idle = false; body.classList.remove('inactive'); lightsIdle(false); stopClap();
+    }
+    window.jarvisActive = wakeUp; window.jarvisGoIdle = goIdle; window.jarvisIsIdle = () => idle;
+    ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach(ev => window.addEventListener(ev, wakeUp, { passive: true, capture: true }));
+    cover.addEventListener('click', wakeUp);
+    setInterval(() => {
+      if (idle) { clock(); return; }
+      if (busy()) { lastActive = Date.now(); return; }
+      if (detectorState) { if (detectorState === 'idle') goIdle(); return; } // Chrome tells us about the whole computer
+      if (document.hidden || !document.hasFocus()) { lastActive = Date.now(); return; } // you're using another window
+      if (Date.now() - lastActive > IDLE_MS) goIdle();
+    }, 5000);
+
+    // Whole-computer idle, from Chrome, if you allow it.
+    async function watchComputer() {
+      try {
+        const d = new IdleDetector();
+        d.addEventListener('change', () => { detectorState = d.userState === 'idle' || d.screenState === 'locked' ? 'idle' : 'active'; if (detectorState === 'active') wakeUp(); });
+        await d.start({ threshold: IDLE_MS });
+        detectorState = d.userState === 'idle' ? 'idle' : 'active';
+      } catch { detectorState = null; }
+    }
+    if ('IdleDetector' in window) {
+      (navigator.permissions ? navigator.permissions.query({ name: 'idle-detection' }) : Promise.reject()).then(p => {
+        if (p.state === 'granted') return watchComputer();
+        if (p.state === 'prompt' && !localStorage.getItem('jarvis_idle_asked')) {
+          window.addEventListener('click', async function ask() {
+            window.removeEventListener('click', ask, true);
+            localStorage.setItem('jarvis_idle_asked', '1');
+            const n = document.createElement('div'); n.id = 'idleNote';
+            n.textContent = 'Jarvis is asking Chrome to know when you step away from the computer, so it can dim things while you\'re gone. Allow or block, either is fine.';
+            body.append(n); setTimeout(() => n.remove(), 12000);
+            try { if (await IdleDetector.requestPermission() === 'granted') watchComputer(); } catch {}
+          }, true);
+        }
+      }).catch(() => {});
+    }
+
+    // Double clap: two short, sharp sounds between about a fifth of a second and 0.8 seconds apart.
+    // The mic is only checked for claps while inactive.
+    async function startClap() {
+      if (clap) return;
+      clap = { stop: false };
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+        if (clap.stop || !idle) { stream.getTracks().forEach(t => t.stop()); clap = null; return; }
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const an = ctx.createAnalyser(); an.fftSize = 512; ctx.createMediaStreamSource(stream).connect(an);
+        const buf = new Float32Array(an.fftSize);
+        let floor = 0.01, cand = null, lastClap = 0, prev = 0;
+        const timer = setInterval(() => {
+          an.getFloatTimeDomainData(buf);
+          let peak = 0, sum = 0; for (const v of buf) { const a = Math.abs(v); if (a > peak) peak = a; sum += v * v; }
+          const rms = Math.sqrt(sum / buf.length), now = performance.now();
+          if (cand) { // a clap dies away fast; talking and music don't
+            if (now - cand.t > 30 && now - cand.t < 140 && rms < cand.rms * 0.45) {
+              cand = null;
+              if (now - lastClap > 180 && now - lastClap < 800) { lastClap = 0; wakeUp(); return; }
+              lastClap = now;
+            } else if (now - cand.t >= 140) cand = null;
+          } else if (peak > Math.max(0.3, floor * 8) && rms > floor * 4 && rms > prev * 4) cand = { t: now, rms }; // sudden, out of quiet
+          if (!cand) floor = floor * 0.97 + rms * 0.03;
+          prev = rms;
+        }, 15);
+        clap.end = () => { clearInterval(timer); stream.getTracks().forEach(t => t.stop()); ctx.close().catch(() => {}); };
+      } catch { clap = null; } // no mic: a key, the mouse or "Hey Jarvis" still wakes it
+    }
+    function stopClap() { if (!clap) return; clap.stop = true; if (clap.end) clap.end(); clap = null; }
+  })();
 
   // Fake audio level pulse while speaking
   setInterval(() => { level = speaking ? Math.random() : 0; }, 90);

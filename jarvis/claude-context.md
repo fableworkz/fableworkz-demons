@@ -3,7 +3,7 @@ About Jarvis (read by Claude when you talk to Claude inside Jarvis)
 Jarvis is the user's own voice assistant. It runs on their Windows computer from a "jarvis" folder: a black window started with "npm start", and a page at http://127.0.0.1:8787 in the browser. It updates itself from GitHub when it starts, every hour, and when the user says "update yourself". New features are built for the user in their Claude app (Claude Duet), not here.
 
 What Jarvis does:
-- Talk: answers by voice or typing, wakes on "Hey Jarvis", remembers things ("remember that ..."), timers and reminders, math, the time and date.
+- Talk: answers by voice or typing, wakes on "Hey Jarvis", keeps listening for follow-ups after it answers (ends on "thanks" or "that's all"), dims the screen and lights after 10 quiet minutes and wakes on a double clap ("go inactive", "turn off inactive mode"), remembers things ("remember that ..."), timers and reminders, math, the time and date.
 - Music (Spotify Premium): play songs, artists, albums and playlists, pause, skip, volume, shuffle, repeat, queue, change device. Plays inside the Jarvis page. Synced lyrics like Apple Music, shown big on the main page while music plays.
 - Room lights (Keepsmile Bluetooth strips): on, off, colours, brightness. The lights follow the song's cover colour while music plays.
 - Routines: wake-up mode (lights slowly brighten, music, a spoken briefing with weather, stock prices and news), night mode (dim orange lights, soft music, a reminder to put the phone away and do their skin routine), and lights out.

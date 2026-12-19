@@ -142,3 +142,19 @@ test('star projector test: try each light language, then keep the one that worke
   const n = await l.handle('none of them worked on the projector'); assert.match(n.say, /check my projector/);
   assert.match((await l.handle('it was test 7')).say, /test 7/);
 });
+
+test('inactive mode dims the room and a clap puts it back as it was', async () => {
+  const sent = [];
+  const spawnFn = fakeSpawn((cmd, c, p) => { sent.push(c); setTimeout(() => p.stdout.emit('data', JSON.stringify({ ok: true }) + '\n'), 1); });
+  const l = lightController({ root: '/j', env: {}, spawnFn, sleep: async () => {} });
+  await l.handle('make my room blue at 70 percent');
+  sent.length = 0;
+  await l.idle(true);
+  assert.ok(sent.length > 1, 'fades down in steps');
+  assert.equal(sent.at(-1).brightness, 8);
+  const n = sent.length; await l.idle(true); assert.equal(sent.length, n, 'dimming twice does nothing more');
+  await l.idle(false);
+  assert.equal(sent.at(-1).brightness, 70); assert.deepEqual(sent.at(-1).rgb, sent[0].rgb);
+  await l.handle('lights off'); sent.length = 0;
+  await l.idle(true); await l.idle(false); assert.equal(sent.length, 0, 'lights that are off stay off');
+});

@@ -251,6 +251,13 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
         if (!c) return send(res, 400, { error: 'Bad colour.' });
         return send(res, 200, await lights.music({ rgb: c, brightness: Math.max(1, Math.min(100, Math.round(Number(brightness) || 80))), fadeMs: Math.max(0, Math.min(5000, Math.round(Number(fadeMs) || 900))) }));
       }
+      if (req.method === 'POST' && url.pathname === '/api/lights/idle') { // inactive mode dims the room, a double clap brings it back
+        let body = '';
+        for await (const chunk of req) { body += chunk; if (body.length > 200) throw new Error('Too long.'); }
+        const { on } = JSON.parse(body || '{}');
+        if (!lights || !lights.idle) return send(res, 200, { ok: false, error: 'no_lights' });
+        return send(res, 200, await lights.idle(!!on));
+      }
       if (req.method === 'POST' && url.pathname === '/api/lights') {
         let body = '';
         for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
