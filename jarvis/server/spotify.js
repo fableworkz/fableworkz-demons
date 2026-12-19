@@ -146,6 +146,14 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
       const r = await withDevice('PUT', `/me/player/volume?volume_percent=${to}`);
       return r.noDevice ? NO_DEVICE : r.status < 300 ? `Music volume ${to} percent.` : failed(r);
     }
+    if (a.act === 'playctx') {
+      if (!/^spotify:(playlist|album|artist):[A-Za-z0-9]+$/.test(a.uri || '')) return "I couldn't play that.";
+      if (a.shuffle != null) await withDevice('PUT', `/me/player/shuffle?state=${!!a.shuffle}`);
+      const body = { context_uri: a.uri };
+      if (a.offset && /^spotify:track:[A-Za-z0-9]+$/.test(a.offset)) body.offset = { uri: a.offset };
+      const r = await withDevice('PUT', '/me/player/play', body);
+      return r.noDevice ? NO_DEVICE : r.status < 300 ? 'Playing.' : failed(r);
+    }
     if (a.act === 'repeat') {
       const mode = ['off', 'context', 'track'].includes(a.mode) ? a.mode : 'off';
       const r = await withDevice('PUT', `/me/player/repeat?state=${mode}`);
@@ -199,6 +207,41 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
     return null;
   }
 
+  const pickArt = (imgs = [], max = 320) => (imgs.find(i => i.width && i.width <= max) || imgs[imgs.length - 1] || imgs[0] || {}).url || null;
+
+  // Your playlists, newest first, as Spotify lists them.
+  async function playlists() {
+    const out = [];
+    for (let offset = 0; offset < 200; offset += 50) {
+      const r = await call('GET', `/me/playlists?limit=50&offset=${offset}`);
+      const items = (r.json && r.json.items) || [];
+      for (const p of items) if (p && p.id) out.push({
+        id: p.id, uri: p.uri, name: p.name, owner: p.owner ? p.owner.display_name || '' : '',
+        count: (p.items && p.items.total) ?? (p.tracks && p.tracks.total) ?? null, art: pickArt(p.images || [], 640),
+      });
+      if (items.length < 50) break;
+    }
+    return out;
+  }
+
+  // The songs in one playlist. Spotify only lists the songs of playlists you own; for others it gives just the name.
+  async function playlistTracks(id) {
+    const out = [];
+    for (let offset = 0; offset < 500; offset += 50) {
+      const r = await call('GET', `/playlists/${encodeURIComponent(id)}/items?limit=50&offset=${offset}`);
+      if (r.status === 403 || r.status === 404) return { canList: false, tracks: [] };
+      const items = (r.json && r.json.items) || [];
+      for (const it of items) {
+        const tr = it && (it.item || it.track);
+        if (!tr || !tr.id) continue;
+        out.push({ id: tr.id, uri: tr.uri, name: tr.name, artists: (tr.artists || []).map(a => a.name).join(', '),
+          album: tr.album ? tr.album.name : '', durationMs: tr.duration_ms || 0, art: pickArt((tr.album && tr.album.images) || [], 160), explicit: !!tr.explicit });
+      }
+      if (items.length < 50) break;
+    }
+    return { canList: true, tracks: out };
+  }
+
   // The next songs, from Spotify's queue.
   async function queue() {
     const r = await call('GET', '/me/player/queue');
@@ -228,7 +271,7 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
   }
 
   return {
-    ready, setupSay, nowPlaying, act, devices, queue,
+    ready, setupSay, nowPlaying, act, devices, queue, playlists, playlistTracks,
     configured: () => !!clientId,
     // Step 1 of sign-in: send the browser to Spotify.
     loginUrl() {

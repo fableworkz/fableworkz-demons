@@ -160,6 +160,64 @@
   #lyLines p.gap.now i.lit { background: #fff; transform: scale(1); }
   @keyframes dotPulse { 50% { transform: scale(1.12); } }
   body.music-on #pFill, body.music-on #lyFill { background: var(--cover, var(--accent)); box-shadow: 0 0 8px var(--cover, var(--accent)); }
+  /* Icons */
+  .ic svg { width: 1em; height: 1em; display: block; fill: currentColor; }
+  #lyBtns .ic { font-size: 24px; display: grid; place-items: center; }
+  #lyBtns .ic.big { font-size: 34px; width: 62px; height: 62px; border-radius: 50%; background: rgba(255,255,255,.92); color: #0a0a0a; }
+  #lyBtns .ic.big:hover { transform: scale(1.06); }
+  #lyBtns .tog { font-size: 20px; }
+  #lyVolRow .ic { font-size: 18px; }
+  #pBtns .ic { display: grid; place-items: center; font-size: 16px; }
+  #pBtns #pPlay.ic { font-size: 20px; background: var(--cover, var(--c)); color: #04121e; border: none; box-shadow: 0 0 18px var(--cover, var(--c)); }
+  #pBtns #pLists { width: auto; border-radius: 20px; padding: 0 12px; font: 600 13px var(--hud); letter-spacing: .04em; }
+  #pArt { border-radius: 8px; width: 60px; height: 60px; box-shadow: 0 0 22px var(--cover, rgba(82,228,255,.35)); transition: opacity .4s; }
+  #pRow { display: flex; align-items: center; min-width: 0; }
+  #pRow #pTitle { min-width: 0; }
+  #pEq { display: none; flex: none; gap: 2px; align-items: flex-end; height: 12px; margin-left: 8px; }
+  body.music-on #pEq { display: inline-flex; }
+  #pEq i { width: 3px; background: var(--cover, var(--c)); border-radius: 1px; animation: eq 1s ease-in-out infinite; }
+  #pEq i:nth-child(2) { animation-delay: -.35s; } #pEq i:nth-child(3) { animation-delay: -.7s; }
+  @keyframes eq { 0%, 100% { height: 3px; } 50% { height: 12px; } }
+
+  /* The cover breathes: full size while playing, a little smaller when paused, like Apple Music */
+  #lyCover { transition: transform .6s cubic-bezier(.2,.9,.3,1.2), opacity .35s; transform: scale(.86); }
+  body.music-on #lyCover { transform: scale(1); }
+  .fading { opacity: 0 !important; }
+  #ambient img { transition: opacity .9s; }
+
+  /* Playlists */
+  #lyLists { overflow-y: auto; padding: 14px 4px 30px; scrollbar-width: thin; }
+  #lyLists .grid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 18px; }
+  #lyLists .pl { cursor: pointer; border-radius: 10px; padding: 8px; transition: background .2s; position: relative; }
+  #lyLists .pl:hover { background: rgba(255,255,255,.08); }
+  #lyLists .pl .cv { position: relative; }
+  #lyLists .pl img, #lyLists .pl .blank { width: 100%; aspect-ratio: 1; border-radius: 8px; object-fit: cover; display: block; background: rgba(255,255,255,.08); box-shadow: 0 10px 24px rgba(0,0,0,.35); }
+  #lyLists .pl b { display: block; margin-top: 8px; font: 600 15px/1.3 var(--read); color: #fff; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  #lyLists .pl small { color: rgba(255,255,255,.6); font-size: 13px; }
+  #lyLists .pl .go { position: absolute; right: 8px; bottom: 8px; width: 44px; height: 44px; border-radius: 50%; border: none; background: var(--cover, #fff); color: #000;
+    display: grid; place-items: center; font-size: 20px; opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s; cursor: pointer; box-shadow: 0 6px 16px rgba(0,0,0,.4); }
+  #lyLists .pl:hover .go, #lyLists .pl .go:focus-visible { opacity: 1; transform: none; }
+  #lyLists .pl.now b { color: var(--cover, #fff); }
+  #lyLists .head { display: grid; grid-template-columns: 150px 1fr; gap: 22px; align-items: end; margin: 0 6px 18px; }
+  #lyLists .head img, #lyLists .head .blank { width: 150px; height: 150px; border-radius: 8px; object-fit: cover; box-shadow: 0 14px 36px rgba(0,0,0,.45); background: rgba(255,255,255,.08); }
+  #lyLists .head h3 { font: 800 clamp(24px, 3vw, 40px)/1.1 var(--read); color: #fff; margin: 4px 0 6px; }
+  #lyLists .head small { color: rgba(255,255,255,.65); font-size: 14px; }
+  #lyLists .acts { display: flex; gap: 10px; margin-top: 12px; }
+  #lyLists .acts button { border: none; border-radius: 20px; padding: 8px 18px; font: 700 14px var(--read); cursor: pointer; display: inline-flex; gap: 8px; align-items: center; }
+  #lyLists .acts .main { background: var(--cover, #fff); color: #000; }
+  #lyLists .acts .alt { background: rgba(255,255,255,.14); color: #fff; }
+  #lyLists .back { background: none; border: none; color: rgba(255,255,255,.75); font: 600 14px var(--read); cursor: pointer; margin: 0 6px 10px; padding: 4px 0; }
+  #lyLists .back:hover { color: #fff; }
+  #lyLists .tr { display: grid; grid-template-columns: 28px 44px 1fr auto; gap: 12px; align-items: center; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+  #lyLists .tr:hover { background: rgba(255,255,255,.08); }
+  #lyLists .tr .n { color: rgba(255,255,255,.5); text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; }
+  #lyLists .tr img { width: 44px; height: 44px; border-radius: 4px; object-fit: cover; background: rgba(255,255,255,.08); }
+  #lyLists .tr b { display: block; font: 600 16px var(--read); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #lyLists .tr small { color: rgba(255,255,255,.6); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  #lyLists .tr .len { color: rgba(255,255,255,.5); font-size: 13px; font-variant-numeric: tabular-nums; }
+  #lyLists .tr.now b, #lyLists .tr.now .n { color: var(--cover, #fff); }
+  #lyLists .e { display: inline-block; font-size: 10px; background: rgba(255,255,255,.25); color: #000; border-radius: 2px; padding: 0 3px; margin-right: 5px; vertical-align: 1px; }
+  #lyLists .none { color: rgba(255,255,255,.75); font-size: 17px; margin: 18px 8px; }
   #lyrics { position: fixed; inset: 0 0 92px 0; z-index: 20; display: grid; grid-template-columns: minmax(260px, 36%) 1fr; gap: 4vw; padding: 6vh 5vw 2vh; color: #fff; }
   #lyrics[hidden] { display: none; }
   #lyNow { align-self: center; display: flex; flex-direction: column; gap: 10px; max-width: 420px; justify-self: end; width: 100%; }
@@ -288,16 +346,17 @@
   <section id="player" class="panel" aria-label="Music player">
     <img id="pArt" alt="" hidden>
     <div id="pInfo">
-      <div id="pTitle">Music</div>
+      <div id="pRow"><div id="pTitle">Music</div><span id="pEq" aria-hidden="true"><i></i><i></i><i></i></span></div>
       <div id="pArtist">Checking Spotify...</div>
       <div id="pBar" class="seek" data-seek="main" title="Click to jump"><i id="pFill"></i></div>
       <div id="pTime"></div>
     </div>
     <div id="pBtns">
-      <button id="pPrev" data-music="previous" aria-label="Previous song" title="Previous">&#9664;&#9664;</button>
-      <button id="pPlay" data-music="resume" aria-label="Play" title="Play">&#9654;</button>
-      <button id="pNext" data-music="next" aria-label="Next song" title="Next">&#9654;&#9654;</button>
+      <button id="pPrev" class="ic" data-ic="prev" data-music="previous" aria-label="Previous song" title="Previous"></button>
+      <button id="pPlay" class="ic" data-ic="play" data-music="resume" aria-label="Play" title="Play"></button>
+      <button id="pNext" class="ic" data-ic="next" data-music="next" aria-label="Next song" title="Next"></button>
       <button id="pLyr" title="Show lyrics" aria-pressed="false">Lyrics</button>
+      <button id="pLists" title="Your playlists">Playlists</button>
       <button id="pDev" aria-haspopup="true" aria-expanded="false" title="Choose where the music plays">Device</button>
     </div>
     <div id="pDevices" hidden></div>
@@ -318,21 +377,23 @@
     <div id="lyBar" class="seek" data-seek="big" title="Click or drag to jump"><i id="lyFill"></i><b id="lyKnob"></b></div>
     <div id="lyTimes"><span id="lyCur">0:00</span><span id="lyLeft">-0:00</span></div>
     <div id="lyBtns">
-      <button id="lyShuf" class="tog" aria-pressed="false" aria-label="Shuffle" title="Shuffle">&#8644;</button>
-      <button data-music="previous" aria-label="Previous song">&#9664;&#9664;</button>
-      <button id="lyPlay" data-music="pause" aria-label="Pause">&#10073;&#10073;</button>
-      <button data-music="next" aria-label="Next song">&#9654;&#9654;</button>
-      <button id="lyRep" class="tog" aria-pressed="false" aria-label="Repeat" title="Repeat">&#8635;</button>
+      <button id="lyShuf" class="tog ic" data-ic="shuffle" aria-pressed="false" aria-label="Shuffle" title="Shuffle"></button>
+      <button class="ic" data-ic="prev" data-music="previous" aria-label="Previous song"></button>
+      <button id="lyPlay" class="ic big" data-ic="pause" data-music="pause" aria-label="Pause"></button>
+      <button class="ic" data-ic="next" data-music="next" aria-label="Next song"></button>
+      <button id="lyRep" class="tog ic" data-ic="repeat" aria-pressed="false" aria-label="Repeat" title="Repeat"></button>
     </div>
-    <label id="lyVolRow" title="Music volume"><span aria-hidden="true">&#128264;</span><input id="lyVol" type="range" min="0" max="100" step="1" aria-label="Music volume"><span aria-hidden="true">&#128266;</span></label>
+    <label id="lyVolRow" title="Music volume"><span class="ic" data-ic="volLow" aria-hidden="true"></span><input id="lyVol" type="range" min="0" max="100" step="1" aria-label="Music volume"><span class="ic" data-ic="volHigh" aria-hidden="true"></span></label>
   </div>
   <div id="lyRight">
     <div id="lyTabs" role="tablist">
       <button id="lyTabLyrics" role="tab" aria-selected="true">Lyrics</button>
       <button id="lyTabQueue" role="tab" aria-selected="false">Up next</button>
+      <button id="lyTabLists" role="tab" aria-selected="false">Playlists</button>
     </div>
     <div id="lyLines"></div>
     <div id="lyQueue" hidden></div>
+    <div id="lyLists" hidden></div>
   </div>
   <button id="lyClose">Close</button>
   <div id="lySource">Lyrics from LRCLIB</div>
@@ -621,6 +682,7 @@
       try { const r = await fetch('/api/update', { method: 'POST' }); const j = await r.json(); return say(j.say); } catch { return say("I couldn't reach the black window."); }
     }
     if (/^\W*(hey\s+)?(jarvis\W+)?(show|open|turn on|put up)?\s*(the |me the )?lyrics( on| please)?\W*$|\bwhat are the (lyrics|words)\b/.test(q) && !/\b(hide|close|off)\b/.test(q)) { setLyrics(true); return say(music && music.item ? `Here are the lyrics for ${music.item.name}.` : 'Here are the lyrics. Play a song and they will show up.'); }
+    if (/\b(show|open|see|pull up)( me)?( all)? my playlists?\b|^\W*(my )?playlists\W*$/.test(q)) { if (!lyricsOpen()) setLyrics(true); setTab('lists'); return say('Here are your playlists.'); }
     if (/\b(hide|close|turn off|stop showing)( the)? lyrics\b|^\W*lyrics off\W*$/.test(q)) { setLyrics(false); return say('Lyrics closed.'); }
     if (/\b(mini (mode|jarvis)|go small|make yourself small|shrink|minimi[sz]e yourself|pop ?out)\b/.test(q)) { if (mini && !mini.closed) return say("I'm already in the corner."); openMini(); return; }
     const pc = await computerCall({ text: raw });
@@ -671,7 +733,7 @@
       if (m.item.art) { if ($('pArt').getAttribute('src') !== m.item.art) $('pArt').src = m.item.art; $('pArt').hidden = false; } else $('pArt').hidden = true;
     }
     $('pDev').textContent = m.device || 'Device';
-    $('pPlay').innerHTML = m.playing ? '&#10073;&#10073;' : '&#9654;';
+    setIc($('pPlay'), m.playing ? 'pause' : 'play');
     $('pPlay').dataset.music = m.playing ? 'pause' : 'resume';
     $('pPlay').setAttribute('aria-label', m.playing ? 'Pause' : 'Play');
     tickMusic();
@@ -718,6 +780,21 @@
   });
   $('pDev').addEventListener('click', showDevices);
 
+  // Icons, drawn as simple shapes so they look sharp at any size.
+  const ICONS = {
+    play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.2-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24"><rect x="5.5" y="4" width="4.5" height="16" rx="1.2"/><rect x="14" y="4" width="4.5" height="16" rx="1.2"/></svg>',
+    next: '<svg viewBox="0 0 24 24"><path d="M3.5 5.2v13.6a.9.9 0 0 0 1.4.75L13 13.9v4.9a.9.9 0 0 0 1.4.75l9-6.8a.9.9 0 0 0 0-1.5l-9-6.8a.9.9 0 0 0-1.4.75v4.9L4.9 4.45a.9.9 0 0 0-1.4.75z"/></svg>',
+    prev: '<svg viewBox="0 0 24 24"><path d="M20.5 5.2v13.6a.9.9 0 0 1-1.4.75L11 13.9v4.9a.9.9 0 0 1-1.4.75l-9-6.8a.9.9 0 0 1 0-1.5l9-6.8a.9.9 0 0 1 1.4.75v4.9l8.1-5.65a.9.9 0 0 1 1.4.75z"/></svg>',
+    shuffle: '<svg viewBox="0 0 24 24"><path d="M17 3l4 4-4 4V8h-2.2c-1.2 0-2.3.6-3 1.6l-5 7.2C6 18.2 4.5 19 3 19H2v-2h1c.9 0 1.7-.4 2.2-1.2l5-7.2C11.3 7 13 6 14.8 6H17V3zM2 5h1c1.5 0 3 .8 3.8 2.2l.9 1.3-1.2 1.7-1.3-1.9C4.7 7.4 3.9 7 3 7H2V5zm12.8 13H17v-3l4 4-4 4v-3h-2.2c-1.8 0-3.5-1-4.6-2.6l-.9-1.3 1.2-1.7 1.3 1.9c.7 1 1.8 1.7 3 1.7z"/></svg>',
+    repeat: '<svg viewBox="0 0 24 24"><path d="M17 1l4 4-4 4V6H7a3 3 0 0 0-3 3v2H2V9a5 5 0 0 1 5-5h10V1zM7 23l-4-4 4-4v3h10a3 3 0 0 0 3-3v-2h2v2a5 5 0 0 1-5 5H7v3z"/></svg>',
+    volLow: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/></svg>',
+    volHigh: '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM15.5 8.5a5 5 0 0 1 0 7l-1.4-1.4a3 3 0 0 0 0-4.2zM18.3 5.7a9 9 0 0 1 0 12.6l-1.4-1.4a7 7 0 0 0 0-9.8z"/></svg>',
+    bars: '<svg viewBox="0 0 24 24"><rect x="4" y="10" width="3" height="10" rx="1"/><rect x="10.5" y="5" width="3" height="15" rx="1"/><rect x="17" y="12" width="3" height="8" rx="1"/></svg>',
+  };
+  function setIc(el, name) { if (el.dataset.ic !== name || !el.firstChild) { el.dataset.ic = name; el.innerHTML = ICONS[name] || ''; } }
+  for (const el of document.querySelectorAll('.ic[data-ic]')) el.innerHTML = ICONS[el.dataset.ic] || '';
+
   // Lyrics like Apple Music: the words of the song playing now, each line lighting up as it's sung.
   let lyr = { id: null, kind: 'none', lines: [] }, lyrIdx = -1, lyrLoading = null;
   const lyricsOpen = () => !$('lyrics').hidden;
@@ -759,7 +836,12 @@
   function renderLyricsNow() {
     const m = music, art = m && m.connected && m.item && m.item.art;
     pageBody.classList.toggle('music-on', !!(art && m.playing));
-    if (art) for (const img of document.querySelectorAll('#ambient img')) if (img.getAttribute('src') !== art) img.src = art;
+    if (art && $('ambient').dataset.art !== art) { // fade the background and cover over to the new song
+      $('ambient').dataset.art = art;
+      const imgs = [...document.querySelectorAll('#ambient img'), $('lyCover'), $('pArt')];
+      imgs.forEach(i => i.classList.add('fading'));
+      setTimeout(() => { for (const i of imgs) { if (i.id !== 'lyCover' && i.id !== 'pArt') i.src = art; i.classList.remove('fading'); } if ($('lyCover').getAttribute('src') !== art) $('lyCover').src = art; }, 380);
+    }
     tintFromCover(art);
     if (!lyricsOpen()) return;
     renderBigPlayer();
@@ -767,7 +849,7 @@
     if (m && m.item) {
       $('lyTitle').textContent = m.item.name; $('lyArtist').textContent = m.item.artists;
       if (art && $('lyCover').getAttribute('src') !== art) $('lyCover').src = art;
-      $('lyPlay').innerHTML = m.playing ? '&#10073;&#10073;' : '&#9654;'; $('lyPlay').dataset.music = m.playing ? 'pause' : 'resume';
+      setIc($('lyPlay'), m.playing ? 'pause' : 'play'); $('lyPlay').dataset.music = m.playing ? 'pause' : 'resume';
     }
     loadLyrics(false);
   }
@@ -853,12 +935,53 @@
   // Up next: the queue, in the same space as the lyrics.
   let tab = 'lyrics', queueFor = null;
   function setTab(t) {
-    tab = t; $('lyTabLyrics').setAttribute('aria-selected', String(t === 'lyrics')); $('lyTabQueue').setAttribute('aria-selected', String(t === 'queue'));
-    $('lyLines').hidden = t !== 'lyrics'; $('lyQueue').hidden = t !== 'queue';
-    if (t === 'queue') loadQueue(true); else lyrIdx = -2;
+    tab = t; $('lyTabLyrics').setAttribute('aria-selected', String(t === 'lyrics')); $('lyTabQueue').setAttribute('aria-selected', String(t === 'queue')); $('lyTabLists').setAttribute('aria-selected', String(t === 'lists'));
+    $('lyLines').hidden = t !== 'lyrics'; $('lyQueue').hidden = t !== 'queue'; $('lyLists').hidden = t !== 'lists';
+    if (t === 'queue') loadQueue(true); else if (t === 'lists') showPlaylists(); else lyrIdx = -2;
   }
   $('lyTabLyrics').addEventListener('click', () => setTab('lyrics'));
   $('lyTabQueue').addEventListener('click', () => setTab('queue'));
+  $('lyTabLists').addEventListener('click', () => setTab('lists'));
+  $('pLists').addEventListener('click', () => { if (!lyricsOpen()) setLyrics(true); setTab('lists'); });
+
+  // Your playlists: a grid of covers; open one to see its songs and play from any of them.
+  let listsCache = null, openList = null;
+  async function showPlaylists(force) {
+    openList = null;
+    const box = $('lyLists');
+    if (!listsCache || force) { box.innerHTML = '<div class="none">Getting your playlists...</div>'; try { listsCache = await (await fetch('/api/music/playlists')).json(); } catch { listsCache = null; } }
+    if (openList) return;
+    if (!Array.isArray(listsCache) || !listsCache.length) { box.innerHTML = '<div class="none">No playlists found. Make one in Spotify and it shows up here.</div>'; listsCache = null; return; }
+    const ctx = music && music.context;
+    box.innerHTML = '<div class="grid2">' + listsCache.map((p, i) => `<div class="pl${ctx === p.uri ? ' now' : ''}" data-i="${i}" tabindex="0" role="button" aria-label="Open ${esc(p.name)}">
+      <div class="cv">${p.art ? `<img alt="" loading="lazy" src="${esc(p.art)}">` : '<div class="blank"></div>'}<button class="go ic" data-play="${i}" aria-label="Play ${esc(p.name)}">${ICONS.play}</button></div>
+      <b>${esc(p.name)}</b><small>${p.count != null ? `${p.count} song${p.count === 1 ? '' : 's'}` : esc(p.owner)}</small></div>`).join('') + '</div>';
+  }
+  async function openPlaylist(p) {
+    openList = p;
+    const box = $('lyLists');
+    const head = `<button class="back">&#8249; All playlists</button><div class="head">${p.art ? `<img alt="" src="${esc(p.art)}">` : '<div class="blank"></div>'}
+      <div><small>Playlist</small><h3>${esc(p.name)}</h3><small>${esc(p.owner)}${p.count != null ? `, ${p.count} songs` : ''}</small>
+      <div class="acts"><button class="main" data-pl="play">${ICONS.play} Play</button><button class="alt" data-pl="shuffle">${ICONS.shuffle} Shuffle</button></div></div></div>`;
+    box.innerHTML = head + '<div class="none">Loading the songs...</div>'; box.scrollTop = 0;
+    let r = null; try { r = await (await fetch('/api/music/playlist?id=' + encodeURIComponent(p.id))).json(); } catch {}
+    if (openList !== p) return;
+    if (!r || !r.canList) { box.innerHTML = head + `<div class="none">Spotify only shows the songs of playlists you made. You can still play this one.</div>`; return; }
+    p.tracks = r.tracks;
+    const nowId = music && music.item && music.item.id;
+    box.innerHTML = head + (r.tracks.length ? r.tracks.map((t, i) => `<div class="tr${t.id === nowId ? ' now' : ''}" data-t="${i}" tabindex="0" role="button" aria-label="Play ${esc(t.name)}">
+      <span class="n">${t.id === nowId && music.playing ? '<span id="pEqMini" class="ic">' + ICONS.bars + '</span>' : i + 1}</span>${t.art ? `<img alt="" loading="lazy" src="${esc(t.art)}">` : '<img alt="">'}
+      <div><b>${esc(t.name)}</b><small>${t.explicit ? '<span class="e">E</span>' : ''}${esc(t.artists)}</small></div><span class="len">${clock(t.durationMs)}</span></div>`).join('') : '<div class="none">This playlist is empty.</div>');
+  }
+  async function playCtx(body) { await musicPost({ act: 'playctx', ...body }); setTimeout(() => { if (tab === 'lists' && openList) openPlaylist(openList); }, 1400); }
+  $('lyLists').addEventListener('click', e => {
+    const go = e.target.closest('[data-play]'); if (go) { e.stopPropagation(); const p = listsCache[+go.dataset.play]; return playCtx({ uri: p.uri }); }
+    if (e.target.closest('.back')) return showPlaylists();
+    const act = e.target.closest('[data-pl]'); if (act && openList) return playCtx({ uri: openList.uri, shuffle: act.dataset.pl === 'shuffle' });
+    const tr = e.target.closest('.tr'); if (tr && openList && openList.tracks) return playCtx({ uri: openList.uri, offset: openList.tracks[+tr.dataset.t].uri });
+    const card = e.target.closest('.pl'); if (card) return openPlaylist(listsCache[+card.dataset.i]);
+  });
+  $('lyLists').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.pl, .tr')) { e.preventDefault(); e.target.click(); } });
   async function loadQueue(force) {
     if (!music || !music.item || (!force && queueFor === music.item.id)) return;
     queueFor = music.item.id;

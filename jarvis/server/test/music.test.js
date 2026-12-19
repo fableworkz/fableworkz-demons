@@ -147,3 +147,25 @@ test('repeat, queue and up next by voice', async () => {
   assert.ok(calls.includes('POST /me/player/queue?uri=spotify%3Atrack%3A9'));
   assert.equal(await sp.act(parseMusic("what's next")), 'Up next: Colder by fakemink archive, then superstar by yuke.');
 });
+
+test('your playlists, the songs in one, and playing from a song', async () => {
+  const calls = [];
+  const fetchFn = async (url, o = {}) => {
+    if (url.includes('/api/token')) return { ok: true, json: async () => ({ access_token: 'T', refresh_token: 'R', expires_in: 3600 }) };
+    calls.push([o.method || 'GET', url.replace('https://api.spotify.com/v1', ''), o.body]);
+    const j = b => ({ ok: true, status: 200, json: async () => b });
+    if (url.includes('/me/playlists')) return j({ items: [{ id: 'P1', uri: 'spotify:playlist:P1', name: 'men who move in silence', owner: { display_name: 'Sahand' }, items: { total: 30 }, images: [{ url: 'a', width: 640 }] }] });
+    if (url.includes('/playlists/P1/items')) return j({ items: [{ item: { id: 't1', uri: 'spotify:track:t1', name: 'Get paid', artists: [{ name: 'Liam Mc Cay' }], duration_ms: 105000, album: { name: 'Get paid', images: [] } } }] });
+    if (url.includes('/playlists/OTHER/items')) return { ok: false, status: 403, json: async () => ({}) };
+    return { ok: true, status: 204 };
+  };
+  const sp = spotify({ env: { SPOTIFY_CLIENT_ID: 'abc' }, fetchFn, now: () => 0 });
+  await sp.finish('c', new URL(sp.loginUrl()).searchParams.get('state'));
+  assert.deepEqual(await sp.playlists(), [{ id: 'P1', uri: 'spotify:playlist:P1', name: 'men who move in silence', owner: 'Sahand', count: 30, art: 'a' }]);
+  const list = await sp.playlistTracks('P1');
+  assert.equal(list.canList, true); assert.equal(list.tracks[0].name, 'Get paid');
+  assert.equal((await sp.playlistTracks('OTHER')).canList, false);
+  assert.equal(await sp.act({ act: 'playctx', uri: 'spotify:playlist:P1', offset: 'spotify:track:t1' }), 'Playing.');
+  assert.deepEqual(JSON.parse(calls.at(-1)[2]), { context_uri: 'spotify:playlist:P1', offset: { uri: 'spotify:track:t1' } });
+  assert.equal(await sp.act({ act: 'playctx', uri: 'https://evil.example' }), "I couldn't play that.");
+});

@@ -48,6 +48,8 @@ One-time setup, about two minutes:
 
 **The full player.** The lyrics view is also a full music player: drag or click the progress line to jump anywhere (with the time played and the time left), and use shuffle, repeat (tap once for the playlist, twice for this song) and the volume slider. **Up next** shows the songs coming after this one. By voice: "put this on repeat", "stop repeating", "add Luv by fakemink to the queue", "play Colder next" and "what's next". The progress lines and the reactor take on the colour of the song's cover.
 
+**Playlists.** Click **Playlists** on the music player, or say "show my playlists", to see all your Spotify playlists as covers. Hover a cover and press play to start it, or click it to see its songs, then click any song to play the playlist from there. **Play** and **Shuffle** sit at the top. Spotify only lists the songs of playlists you made; others can still be played.
+
 **Keyboard.** When you're not typing: Space plays or pauses, the left and right arrows jump back or forward 10 seconds, Shift with an arrow skips songs, and L shows or hides the lyrics.
 
 There is no secret to paste: Jarvis uses Spotify's sign-in made for apps on your own computer. The sign-in is saved in `data/spotify.json` on this computer only. Keep the Spotify app open on your PC (or phone) so there is somewhere to play.

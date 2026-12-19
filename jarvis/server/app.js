@@ -46,6 +46,12 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
       // Music: what's playing, and the player's buttons.
       if (req.method === 'GET' && url.pathname === '/api/music') return send(res, 200, music ? await music.nowPlaying() : { connected: false, setup: false });
       if (req.method === 'GET' && url.pathname === '/api/music/devices') return send(res, 200, music && music.ready() ? await music.devices() : []);
+      if (req.method === 'GET' && url.pathname === '/api/music/playlists') return send(res, 200, music && music.ready() ? await music.playlists() : []);
+      if (req.method === 'GET' && url.pathname === '/api/music/playlist') {
+        const id = url.searchParams.get('id') || '';
+        if (!/^[A-Za-z0-9]+$/.test(id)) return send(res, 400, { error: 'Bad playlist.' });
+        return send(res, 200, music && music.ready() ? await music.playlistTracks(id) : { canList: false, tracks: [] });
+      }
       if (req.method === 'GET' && url.pathname === '/api/music/queue') return send(res, 200, music && music.ready() ? await music.queue() : []);
       if (req.method === 'GET' && url.pathname === '/api/music/lyrics') { // lyrics for the song playing now
         const n = music && music.ready() ? await music.nowPlaying() : null;
@@ -53,9 +59,10 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
         return send(res, 200, { ...(await lyrics({ ...n.item, durationMs: n.durationMs })), id: n.item.id });
       }
       if (req.method === 'POST' && url.pathname === '/api/music') {
-        const { act, id, ms, on, mode, to } = await readJson(req);
-        if (!music || !['pause', 'resume', 'next', 'previous', 'device', 'seek', 'shuffle', 'repeat', 'volume'].includes(act)) return send(res, 400, { error: 'Unknown music action.' });
+        const { act, id, ms, on, mode, to, uri, offset, shuffle } = await readJson(req);
+        if (!music || !['pause', 'resume', 'next', 'previous', 'device', 'seek', 'shuffle', 'repeat', 'volume', 'playctx'].includes(act)) return send(res, 400, { error: 'Unknown music action.' });
         const a = act === 'device' ? { act, id: String(id || ''), name: '' } : act === 'seek' ? { act, ms } : act === 'shuffle' ? { act, on: !!on }
+          : act === 'playctx' ? { act, uri: String(uri || ''), offset: offset ? String(offset) : null, shuffle: shuffle == null ? null : !!shuffle }
           : act === 'repeat' ? { act, mode: String(mode || 'off') } : act === 'volume' ? { act, to: Math.max(0, Math.min(100, Math.round(Number(to) || 0))) } : { act };
         return send(res, 200, { say: await music.act(a) });
       }
