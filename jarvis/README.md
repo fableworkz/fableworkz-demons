@@ -130,6 +130,10 @@ Setup, once: in Google Calendar on the computer, click the gear, then **Settings
 
 Gmail is turned off, so it isn't in Apps and the briefing doesn't mention email. The code is still here, so it can come back later with a short setup.
 
+## Money ideas
+
+Once a day after 3 PM (only while Jarvis is running, and only when fewer than six ideas are waiting), Jarvis looks for a few realistic ways you could make money and puts them in **Apps, Money ideas**. Say "how can I make some money" to look right away. Type what you're good at or into at the top so the ideas fit you. **Approve** gets you a short step-by-step plan, with any step that needs your OK marked. **Skip** removes it, and Jarvis avoids ideas like it after that. Jarvis never signs up, buys, posts, messages anyone or trades for you: it only suggests. The ideas come from Claude through Claude Code (one short request a day, plus one per Approve, counted toward your Claude plan). Without Claude Code you get a few starter ideas. Not financial advice.
+
 ## Chess
 
 Play the computer, then get a full game review from **Coach Rex**, a loud, funny streamer-style coach who lives in Jarvis. Open **Chess** in Apps, or say "play chess".

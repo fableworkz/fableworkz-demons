@@ -593,6 +593,14 @@
 .mailDot{width:8px;height:8px;border-radius:50%;margin-top:6px;background:transparent}.mailRow.unread .mailDot{background:#0a84ff}
 .mailFrom{font-weight:500}.mailRow.unread .mailFrom,.mailRow.unread .mailSub{font-weight:600}
 .mailSub{font-size:14px;margin-top:1px}.mailSnip{font-size:13px;color:rgba(255,255,255,.55);margin-top:2px;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.mnCard{border-radius:18px;padding:14px 16px;background:rgba(255,255,255,.08);display:flex;flex-direction:column;gap:6px}
+.mnCard.approved{box-shadow:inset 3px 0 0 #30d158}.mnCard.done{opacity:.55}
+.mnTitle{font-size:16.5px;font-weight:600}.mnWhy{font-size:14px;color:rgba(255,255,255,.85);line-height:1.45}
+.mnMeta{display:flex;flex-wrap:wrap;gap:6px;font-size:12px}.mnMeta span{padding:3px 9px;border-radius:10px;background:rgba(255,255,255,.1);color:rgba(255,255,255,.8)}
+.mnStep{font-size:13.5px;color:rgba(255,255,255,.75)}.mnStep b{color:#fff;font-weight:600}
+.mnNeeds{font-size:12.5px;color:#ffd60a}
+.mnPlan{white-space:pre-wrap;font-size:14px;line-height:1.5;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.06)}
+.mnBtns{display:flex;gap:8px;margin-top:4px}.mnBtns .asBtn.primary{background:#30d158;color:#04210d}
 .mailWhen{font-size:12px;color:rgba(255,255,255,.5)}
 .mailImp{color:#ffd60a;font-size:11px;margin-left:6px}
 #mailOpen[hidden]{display:none}#mailBack{align-self:flex-start;padding-left:0}
@@ -729,6 +737,15 @@ body.inactive *{animation-play-state:paused!important}
   </div>
 </section>
 <section id="chess" class="appScreen" role="dialog" aria-label="Chess" hidden></section>
+<section id="money" class="appScreen" role="dialog" aria-label="Money ideas" hidden>
+  <div class="asTop"><div class="asTitle">Money ideas</div><button class="asDone" type="button" data-close="money">Done</button></div>
+  <div class="asBody">
+    <p class="asNote" style="margin-top:0">Once a day after 3 PM, Jarvis looks for a few ways you could make money. They're ideas only: Jarvis never signs up, buys, posts, messages anyone or trades for you. Approve one to get a step-by-step plan. Steps that need your OK are marked. Not financial advice.</p>
+    <div class="asRow"><input id="mnAbout" class="asInput" placeholder="What are you good at or into? Example: making videos, building games, chess" maxlength="500" aria-label="What you're into"><button id="mnFind" class="asBtn" type="button">Find ideas now</button></div>
+    <p id="mnMsg" class="asNote"></p>
+    <div id="mnList" style="display:flex;flex-direction:column;gap:10px"></div>
+  </div>
+</section>
 <section id="wx" role="dialog" aria-label="Weather" hidden>
   <div id="wxTop"><div id="wxPlace"></div><button id="wxClose" type="button">Done</button></div>
   <div id="wxBody">
@@ -785,7 +802,7 @@ body.inactive *{animation-play-state:paused!important}
 <div id="bar">
   <button id="mic" title="Talk to Jarvis" aria-label="Talk to Jarvis"><svg viewBox="0 0 24 24"><path d="M12 14a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 14zm6-3.5a1 1 0 1 1 2 0A8 8 0 0 1 13 18.4V21h2.5a1 1 0 1 1 0 2h-7a1 1 0 1 1 0-2H11v-2.6A8 8 0 0 1 4 10.5a1 1 0 1 1 2 0 6 6 0 0 0 12 0z"/></svg></button>
   <button id="appsBtn" type="button" title="Apps" aria-label="Apps" aria-haspopup="true"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="5.5" r="2.2"/><circle cx="12" cy="5.5" r="2.2"/><circle cx="18.5" cy="5.5" r="2.2"/><circle cx="5.5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="18.5" cy="12" r="2.2"/><circle cx="5.5" cy="18.5" r="2.2"/><circle cx="12" cy="18.5" r="2.2"/><circle cx="18.5" cy="18.5" r="2.2"/></svg></button>
-  <div id="apps" hidden role="menu" aria-label="Apps"><div id="appsTitle">Apps</div><div id="appsBody"><div class="appsSec"><div class="appsHead">Music &amp; video</div><div class="appsGrid"><button type="button" class="app" data-app="spotify"><span class="appIcon" style="--g1:#34c759;--g2:#1a8a3a"><svg viewBox="0 0 24 24"><path d="M19 3.5v11.8a3.2 3.2 0 1 1-2-3V7.4l-7 1.6v8.3a3.2 3.2 0 1 1-2-3V6.6a1 1 0 0 1 .8-1l9-2.1A1 1 0 0 1 19 3.5z"/></svg></span><span class="appName">Spotify</span></button><button type="button" class="app" data-app="youtube"><span class="appIcon" style="--g1:#ff3b30;--g2:#c4151c"><svg viewBox="0 0 24 24"><path d="M6 4h12a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4zm4 4.6v6.8a.6.6 0 0 0 .9.5l5.6-3.4a.6.6 0 0 0 0-1l-5.6-3.4a.6.6 0 0 0-.9.5z"/></svg></span><span class="appName">YouTube</span></button></div></div><div class="appsSec"><div class="appsHead">Everyday</div><div class="appsGrid"><button type="button" class="app" data-app="weather"><span class="appIcon" style="--g1:#64d2ff;--g2:#0a84ff"><svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 18 9.5a4.3 4.3 0 0 1-.5 8.5z"/></svg></span><span class="appName">Weather</span></button><button type="button" class="app" data-app="calendar"><span class="appIcon" style="--g1:#ff6b6b;--g2:#e5383b"><svg viewBox="0 0 24 24"><path d="M7 2a1 1 0 0 1 1 1v1h8V3a1 1 0 1 1 2 0v1h1a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h1V3a1 1 0 0 1 1-1zm13 8H4v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1zM7 12h3v3H7z"/></svg></span><span class="appName">Calendar</span></button><button type="button" class="app" data-app="charts"><span class="appIcon" style="--g1:#30d158;--g2:#0f7a35"><svg viewBox="0 0 24 24"><path d="M4 19h16a1 1 0 1 1 0 2H3a1 1 0 0 1-1-1V4a1 1 0 1 1 2 0zm2.3-4.7 4-4a1 1 0 0 1 1.4 0l2.3 2.3 4.3-4.3a1 1 0 0 1 1.4 1.4l-5 5a1 1 0 0 1-1.4 0L11 12.4l-3.3 3.3a1 1 0 0 1-1.4-1.4z"/></svg></span><span class="appName">Charts</span></button></div></div><div class="appsSec"><div class="appsHead">Games</div><div class="appsGrid"><button type="button" class="app" data-app="chess"><span class="appIcon" style="--g1:#30d158;--g2:#1d6b3a"><svg viewBox="0 0 24 24"><path d="M9 3.5c3.6-.9 7.5 1.7 8.4 6.6.4 2.4.3 5 .1 7.4H8.3c.1-1.7.8-2.9 2.1-3.9l1.3-1-1.4.3a3.3 3.3 0 0 1-3.2-1.1L6 10.5l2.7-3-.2-2.4zM7 19h11.5a1 1 0 1 1 0 2H7a1 1 0 1 1 0-2z"/></svg></span><span class="appName">Chess</span></button></div></div></div></div>
+  <div id="apps" hidden role="menu" aria-label="Apps"><div id="appsTitle">Apps</div><div id="appsBody"><div class="appsSec"><div class="appsHead">Music &amp; video</div><div class="appsGrid"><button type="button" class="app" data-app="spotify"><span class="appIcon" style="--g1:#34c759;--g2:#1a8a3a"><svg viewBox="0 0 24 24"><path d="M19 3.5v11.8a3.2 3.2 0 1 1-2-3V7.4l-7 1.6v8.3a3.2 3.2 0 1 1-2-3V6.6a1 1 0 0 1 .8-1l9-2.1A1 1 0 0 1 19 3.5z"/></svg></span><span class="appName">Spotify</span></button><button type="button" class="app" data-app="youtube"><span class="appIcon" style="--g1:#ff3b30;--g2:#c4151c"><svg viewBox="0 0 24 24"><path d="M6 4h12a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4zm4 4.6v6.8a.6.6 0 0 0 .9.5l5.6-3.4a.6.6 0 0 0 0-1l-5.6-3.4a.6.6 0 0 0-.9.5z"/></svg></span><span class="appName">YouTube</span></button></div></div><div class="appsSec"><div class="appsHead">Everyday</div><div class="appsGrid"><button type="button" class="app" data-app="weather"><span class="appIcon" style="--g1:#64d2ff;--g2:#0a84ff"><svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 18 9.5a4.3 4.3 0 0 1-.5 8.5z"/></svg></span><span class="appName">Weather</span></button><button type="button" class="app" data-app="calendar"><span class="appIcon" style="--g1:#ff6b6b;--g2:#e5383b"><svg viewBox="0 0 24 24"><path d="M7 2a1 1 0 0 1 1 1v1h8V3a1 1 0 1 1 2 0v1h1a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h1V3a1 1 0 0 1 1-1zm13 8H4v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1zM7 12h3v3H7z"/></svg></span><span class="appName">Calendar</span></button><button type="button" class="app" data-app="charts"><span class="appIcon" style="--g1:#30d158;--g2:#0f7a35"><svg viewBox="0 0 24 24"><path d="M4 19h16a1 1 0 1 1 0 2H3a1 1 0 0 1-1-1V4a1 1 0 1 1 2 0zm2.3-4.7 4-4a1 1 0 0 1 1.4 0l2.3 2.3 4.3-4.3a1 1 0 0 1 1.4 1.4l-5 5a1 1 0 0 1-1.4 0L11 12.4l-3.3 3.3a1 1 0 0 1-1.4-1.4z"/></svg></span><span class="appName">Charts</span></button></div></div><div class="appsSec"><div class="appsHead">Games</div><div class="appsGrid"><button type="button" class="app" data-app="chess"><span class="appIcon" style="--g1:#30d158;--g2:#1d6b3a"><svg viewBox="0 0 24 24"><path d="M9 3.5c3.6-.9 7.5 1.7 8.4 6.6.4 2.4.3 5 .1 7.4H8.3c.1-1.7.8-2.9 2.1-3.9l1.3-1-1.4.3a3.3 3.3 0 0 1-3.2-1.1L6 10.5l2.7-3-.2-2.4zM7 19h11.5a1 1 0 1 1 0 2H7a1 1 0 1 1 0-2z"/></svg></span><span class="appName">Chess</span></button></div></div><div class="appsSec"><div class="appsHead">Money</div><div class="appsGrid"><button type="button" class="app" data-app="money"><span class="appIcon" style="--g1:#30d158;--g2:#0a7d3b"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm1 4h-2v1.1c-1.7.3-2.9 1.5-2.9 3 0 1.9 1.6 2.6 3.4 3l.6.2c1.2.3 1.6.6 1.6 1.2 0 .6-.6 1.1-1.7 1.1-1.1 0-1.9-.5-2.1-1.4l-2 .5c.3 1.5 1.5 2.5 3.1 2.8V18h2v-1.1c1.8-.3 2.9-1.5 2.9-3.1 0-1.9-1.5-2.6-3.3-3l-.7-.2c-1.1-.3-1.6-.5-1.6-1.1 0-.5.5-1 1.5-1s1.6.4 1.8 1.1l2-.5c-.3-1.3-1.3-2.2-2.6-2.5z"/></svg></span><span class="appName">Money ideas</span></button></div></div></div></div>
   <button id="modelBtn" type="button" title="Who answers" aria-haspopup="true"></button>
   <div id="modelMenu" hidden role="menu">
     <div id="modelRow"><button type="button" class="mTile m-jarvis" data-model="jarvis" title="Jarvis" aria-label="Jarvis"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.6"/></svg></button><button type="button" class="mTile m-haiku" data-model="haiku" title="Claude Haiku" aria-label="Claude Haiku"><svg viewBox="0 0 24 24"><path d="M13.2 2.5 5 13.4h5.6L9.4 21.5l8.6-11.2h-5.7z"/></svg></button><button type="button" class="mTile m-sonnet" data-model="sonnet" title="Claude Sonnet" aria-label="Claude Sonnet"><svg viewBox="0 0 24 24"><path d="M12 2.5c.6 4.6 2.9 6.9 7.5 7.5-4.6.6-6.9 2.9-7.5 7.5-.6-4.6-2.9-6.9-7.5-7.5 4.6-.6 6.9-2.9 7.5-7.5zM18.5 15.5c.3 1.9 1.1 2.7 3 3-1.9.3-2.7 1.1-3 3-.3-1.9-1.1-2.7-3-3 1.9-.3 2.7-1.1 3-3z"/></svg></button><button type="button" class="mTile m-opus" data-model="opus" title="Claude Opus" aria-label="Claude Opus"><svg viewBox="0 0 24 24"><path d="M7.5 3.5h9l4.5 5.6L12 20.5 3 9.1zm1.1 2-2 3h3.5l1.3-3zm4.6 0 1.3 3h3.5l-2-3zm-1.2.6-1.1 2.4h2.2zM6 10.5l4.7 6-1.6-6zm5.2 0L12 16l.8-5.5zm3.7 0-1.6 6 4.7-6z"/></svg></button><span class="mSep"></span><button type="button" class="mTile m-new" data-model="new" title="New chat with Claude" aria-label="New chat"><svg viewBox="0 0 24 24"><path d="M5 4h8a1 1 0 1 1 0 2H6v12h12v-7a1 1 0 1 1 2 0v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm13.3-.7a1.6 1.6 0 0 1 2.3 2.3l-8.1 8.1-3.2.9.9-3.2z"/></svg></button></div>
@@ -1088,6 +1105,8 @@ body.inactive *{animation-play-state:paused!important}
     if (nudge) { const v = Math.max(-2000, Math.min(3000, lyricOffset() + nudge * (/\ba lot\b/.test(q) ? 600 : 250))); try { localStorage.setItem('jarvis_lyric_offset', String(v)); } catch {} lyrIdx = -2; stIdx = -2; return say(nudge > 0 ? 'Okay, the lyrics will come a little later.' : 'Okay, the lyrics will come a little sooner.'); }
     if (/\b(sync|match|link)( my| the)? lights?( up)? (to|with) (the )?(music|song)|\b(lights?|room) (follow|dance to|match|react to|move with)( the)? (music|song|beat)|\bmusic lights? on\b/.test(q)) { setLightSync(true); return say(music && music.playing ? 'Your lights now follow the music.' : 'Your lights will follow the music when a song plays.'); }
     if (/\b(stop|turn off|unsync|don'?t) (syncing |sync )?(my |the )?lights?( with the music| following the music)?\b.*\b(music|sync|song)|\bstop syncing (my |the )?lights\b|\bmusic lights? off\b|\blights back to normal\b/.test(q)) { setLightSync(false); return say('Okay, your lights are back to normal and will stay put.'); }
+    if (/\b(find|look for|search for|get|give)( me)?( some| new| more)? (ways|ideas|ways? to|side hustles?)\b.*\b(money|cash|income|side hustle)\b|\bhow (can|could) i (make|earn) (some |more |extra )?money\b|\bmake me (some )?money\b/.test(q)) { openMoney(true); return say("I'll look for a few ideas. They'll be in Money ideas. I only suggest; you decide everything."); }
+    if (/^\W*(open|show|pull up)( me)?( my| the)? money ideas\W*$|^\W*money ideas\W*$/.test(q)) { openMoney(); return; }
     if (/^\W*(open|show|pull up)( my| the)? apps\W*$/.test(q)) { $('apps').hidden = false; return say('Here are your apps.'); }
     if (/^\W*(open|show|pull up)( me)?( the)? (weather|forecast)( app)?\W*$/.test(q)) { openWeather(); return; }
     { // YouTube by voice
@@ -2321,13 +2340,52 @@ body.inactive *{animation-play-state:paused!important}
   addEventListener('keydown', e => { if (e.key === 'Escape' && wxOpen()) $('wx').hidden = true; });
 
   // Calendar, Gmail and Chess.com screens.
-  const screens = ['cal', 'mail', 'chess'];
+  const screens = ['cal', 'mail', 'chess', 'money'];
   function showScreen(id) { if (ytOpen()) setYT(false); if (lyricsOpen()) setLyrics(false); $('wx').hidden = true; if (id !== 'chess' && window.jarvisChess && window.jarvisChess.isOpen()) window.jarvisChess.close(); screens.forEach(x => $(x).hidden = x !== id); }
   window.jarvisScreens = showScreen;
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { $(b.dataset.close).hidden = true; });
   addEventListener('keydown', e => { if (e.key === 'Escape' && !/^(INPUT|TEXTAREA)$/.test((e.target && e.target.tagName) || '')) { if (window.jarvisChess && window.jarvisChess.isOpen()) window.jarvisChess.close(); screens.forEach(x => $(x).hidden = true); } });
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
   const timeOf = t => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  // Money ideas: cards with Approve and Skip. Approve only gets you a plan to read; Jarvis does none of the steps.
+  const moneyPost = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) }).then(r => r.json());
+  function moneyCard(i) {
+    const c = el('div', 'mnCard ' + i.status);
+    c.append(el('div', 'mnTitle', i.title), el('div', 'mnWhy', i.why));
+    const meta = el('div', 'mnMeta'); meta.append(el('span', null, { small: 'Small effort', medium: 'Some effort', big: 'Big effort' }[i.effort] || 'Some effort')); if (i.earn) meta.append(el('span', null, i.earn)); c.append(meta);
+    if (i.plan) c.append(el('div', 'mnPlan', i.plan));
+    else { const st = el('div', 'mnStep'); st.append(el('b', null, 'First step: '), document.createTextNode(i.firstStep || '')); c.append(st); }
+    if (i.needs) c.append(el('div', 'mnNeeds', 'Needs your OK later: ' + i.needs));
+    const btns = el('div', 'mnBtns');
+    const b = (text, cls, decision) => { const x = el('button', 'asBtn' + (cls ? ' ' + cls : ''), text); x.type = 'button'; x.onclick = async () => { btns.querySelectorAll('button').forEach(y => y.disabled = true); x.textContent = decision === 'approve' ? 'Making a plan...' : '...'; try { await moneyPost('/api/money/decide', { id: i.id, decision }); } catch {} renderMoney(); }; return x; };
+    if (i.status === 'new') btns.append(b('Approve', 'primary', 'approve'), b('Skip', '', 'skip'));
+    else if (i.status === 'approved') btns.append(b('Mark done', '', 'done'), b('Remove', '', 'skip'));
+    if (btns.childNodes.length) c.append(btns);
+    return c;
+  }
+  async function renderMoney() {
+    let j; try { j = await (await fetch('/api/money')).json(); } catch { j = { error: true, ideas: [] }; }
+    const list = $('mnList'); list.innerHTML = '';
+    if (j.error) { $('mnMsg').textContent = "I couldn't reach the black window."; return; }
+    if (document.activeElement !== $('mnAbout')) $('mnAbout').value = j.about || '';
+    $('mnMsg').textContent = j.running ? 'Looking for ideas...' : j.lastRun ? `Last looked ${new Date(j.lastRun).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.` : 'No ideas yet. Press Find ideas now, or wait until after 3 PM.';
+    const groups = [['new', 'New'], ['approved', 'Working on'], ['done', 'Done']];
+    for (const [k, name] of groups) { const xs = j.ideas.filter(i => i.status === k); if (!xs.length) continue; list.append(el('div', 'asHead', name)); xs.forEach(i => list.append(moneyCard(i))); }
+  }
+  async function openMoney(find) {
+    showScreen('money'); await renderMoney();
+    if (find) findMoney();
+  }
+  async function findMoney() {
+    $('mnFind').disabled = true; $('mnMsg').textContent = 'Looking for ideas... this can take a minute.';
+    let r; try { r = await moneyPost('/api/money/find'); } catch { r = null; }
+    $('mnFind').disabled = false; await renderMoney();
+    if (r && r.from === 'starter') $('mnMsg').textContent = "These are starter ideas. For ideas that fit you, Jarvis needs Claude Code on this computer.";
+  }
+  $('mnFind').onclick = () => findMoney();
+  $('mnAbout').addEventListener('change', () => moneyPost('/api/money/about', { text: $('mnAbout').value }).catch(() => {}));
+  let moneySeen = -1;
+  function moneyNotice(n) { if (moneySeen >= 0 && n > moneySeen) addLog(`I found ${n - moneySeen === 1 ? 'a new money idea' : (n - moneySeen) + ' new money ideas'} for you. They're in Apps, under Money ideas.`, 'ai'); moneySeen = n; }
   function dayLabel(t) {
     const d = new Date(t), n = new Date(), a = new Date(d.getFullYear(), d.getMonth(), d.getDate()), b = new Date(n.getFullYear(), n.getMonth(), n.getDate());
     const diff = Math.round((a - b) / 86400000);
@@ -2421,6 +2479,7 @@ body.inactive *{animation-play-state:paused!important}
     if (a === 'gmail') return openMail();
     if (a === 'chess') return openChess();
     if (a === 'charts') return openChart();
+    if (a === 'money') return openMoney();
   });
   addEventListener('keydown', e => { if (e.key === 'Escape') { $('apps').hidden = true; $('modelMenu').hidden = true; } });
   $('modelMenu').addEventListener('click', e => {
@@ -2442,6 +2501,7 @@ body.inactive *{animation-play-state:paused!important}
       renderTrading();
       checkAlerts(tstate);
       sayRoutine(tstate.routine);
+      if (typeof tstate.moneyWaiting === 'number') moneyNotice(tstate.moneyWaiting);
     } catch {
       tstate = null;
       $('mode').textContent = 'SERVER OFFLINE'; $('mode').className = 'mode';

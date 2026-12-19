@@ -23,7 +23,7 @@ const HEALTH = /\b(status check|system'?s? check|are you working|is everything w
 const WAKE_MODEL_URL = 'https://github.com/dscripka/openWakeWord/releases/download/v0.5.1';
 const WAKE_MODELS = ['melspectrogram.onnx', 'embedding_model.onnx', 'hey_jarvis_v0.1.onnx'];
 
-export function createApp({ engine, root, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null }) {
+export function createApp({ engine, root, fetchFn = globalThis.fetch, lights = null, money = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null }) {
   async function readJson(req) {
     let body = '';
     for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
@@ -139,7 +139,21 @@ export function createApp({ engine, root, fetchFn = globalThis.fetch, lights = n
         }
         return send(res, 200, fs.readFileSync(file), 'application/octet-stream');
       }
-      if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...engine.summary(), version, routine: routines ? routines.latest() : null });
+      if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...engine.summary(), version, routine: routines ? routines.latest() : null, moneyWaiting: money ? money.waiting() : 0 });
+      // Money ideas: suggestions only. Approve makes a plan to read; nothing is signed up for, bought, posted or sent.
+      if (url.pathname.startsWith('/api/money')) {
+        if (!money) return send(res, 200, { off: true, ideas: [] });
+        if (req.method === 'GET' && url.pathname === '/api/money') return send(res, 200, money.list());
+        if (req.method === 'POST') {
+          let body = '';
+          for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
+          const b = JSON.parse(body || '{}');
+          if (url.pathname === '/api/money/find') return send(res, 200, await money.find());
+          if (url.pathname === '/api/money/about') return send(res, 200, money.setAbout(String(b.text || '')));
+          if (url.pathname === '/api/money/decide' && ['approve', 'skip', 'done'].includes(b.decision)) return send(res, 200, await money.decide(String(b.id || ''), b.decision));
+        }
+        return send(res, 404, { error: 'Not found.' });
+      }
       // Chess.com, Calendar and Gmail apps.
       if (url.pathname === '/api/chess') {
         if (!chess) return send(res, 200, { user: null });
