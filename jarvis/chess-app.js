@@ -132,7 +132,9 @@ function speak(text) {
     const vs = speechSynthesis.getVoices();
     const v = vs.find(v => /en[-_]US/i.test(v.lang) && /guy|david|mark|google us english/i.test(v.name)) || vs.find(v => /en/i.test(v.lang));
     if (v) u.voice = v;
-    u.rate = 1.12; u.pitch = 1.15; // Rex talks faster and brighter than Jarvis
+    // Rex talks faster and brighter than Jarvis, and faster still while going over a finished game
+    const reviewing = root && ['reviewing', 'summary', 'step'].includes(root.dataset.mode);
+    u.rate = reviewing ? 1.5 : 1.12; u.pitch = 1.15;
     speechSynthesis.cancel(); speechSynthesis.speak(u);
   } catch {}
 }
