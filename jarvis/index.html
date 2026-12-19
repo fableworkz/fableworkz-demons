@@ -468,7 +468,7 @@
   #stArtist { font-size: 14px; }
   #stView { margin-top: 46px; }
 /* Who answers (model picker) and the Apps launcher: frosted glass, Inter, rounded icon tiles */
-#bar{position:relative}
+#bar{position:relative;z-index:30} /* always above the lyrics and YouTube views, so its buttons keep working */
 #bar #modelBtn{width:auto;height:46px;padding:0 12px 0 13px;border-radius:23px;display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.12);color:#fff}
 #bar #modelBtn svg{width:20px;height:20px;fill:currentColor}
 #bar #modelBtn::after{content:"";width:6px;height:6px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(45deg) translateY(-2px);opacity:.65}
@@ -535,7 +535,9 @@ body.video-on #stView{display:none}
 .ytNote{grid-column:1/-1;text-align:center;color:rgba(255,255,255,.6);padding:40px 0}
 /* One Jarvis at a time, and performance mode */
 #standbyNote{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:40px;text-align:center;font:20px/1.5 "Segoe UI",system-ui,sans-serif;color:#e8f6ff;background:rgba(3,8,16,.94)}
-body.lite *,body.lite *::before,body.lite *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;animation-play-state:paused!important}
+/* Animations end at once instead of pausing: a paused fade-in left menus and lyrics invisible */
+body.lite *,body.lite *::before,body.lite *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}
+body.lite #modelMenu,body.lite #apps{background:rgba(38,42,52,.97)}
 body.lite #ambient{display:none!important}
 body.lite [class*="ring"],body.lite #core{filter:none!important}
 </style>
