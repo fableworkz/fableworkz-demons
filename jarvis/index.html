@@ -499,15 +499,6 @@
 #ytClose{background:rgba(255,255,255,.14);border:none;color:#fff;padding:8px 16px;border-radius:18px;font:600 15px var(--read,"Segoe UI"),system-ui,sans-serif;cursor:pointer}
 #ytClose:hover{background:rgba(255,255,255,.26)}
 #ytBody{flex:1;overflow-y:auto;padding:8px 24px 24px}
-#ytStage{max-width:1080px;margin:0 auto 22px}
-#ytFrame{position:relative;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#000;box-shadow:0 30px 80px rgba(0,0,0,.55)}
-#ytFrame iframe,#ytPlayerEl{position:absolute;inset:0;width:100%;height:100%;border:0}
-#ytInfo{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-top:12px}
-#ytTitle{font-size:18px;font-weight:600;letter-spacing:-.01em}
-#ytChannel{font-size:14px;color:rgba(255,255,255,.6);margin-top:2px}
-#ytOpen{flex:none;color:#fff;text-decoration:none;font-size:13px;padding:7px 14px;border-radius:16px;background:rgba(255,255,255,.12)}
-#ytOpen:hover{background:rgba(255,255,255,.22)}
-#ytMsg{margin-top:10px;padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.1);font-size:14px}
 #ytResults{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:22px 18px;max-width:1280px;margin:0 auto}
 .ytCard{background:none;border:none;color:#fff;text-align:left;cursor:pointer;padding:0;font:inherit}
 .ytThumb{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:rgba(255,255,255,.08);transition:transform .2s ease,box-shadow .2s ease}
@@ -518,6 +509,16 @@
 .ytCard.now .ytThumb{outline:2px solid var(--cover,#2f7cf6);outline-offset:2px}
 .ytName{margin-top:8px;font-size:14px;font-weight:500;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ytSub{margin-top:3px;font-size:12.5px;color:rgba(255,255,255,.55)}
+/* The video plays on the main page, where the lyrics go */
+body.video-on #stView{display:none}
+#stVideo{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;gap:12px;margin-top:40px;animation:stIn .6s cubic-bezier(.2,.9,.25,1) both}
+#stVideo[hidden]{display:none}
+#stVideoBox{position:relative;flex:1;min-height:0;aspect-ratio:16/9;max-width:100%;border-radius:16px;overflow:hidden;background:#000;box-shadow:0 30px 80px rgba(0,0,0,.55)}
+#stVideoBox iframe,#ytPlayerEl{position:absolute;inset:0;width:100%;height:100%;border:0}
+#stVideoBar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
+#ytOpen,#stVideoClose{color:#fff;text-decoration:none;border:none;cursor:pointer;font:500 13px var(--read,"Segoe UI"),system-ui,sans-serif;padding:7px 14px;border-radius:16px;background:rgba(255,255,255,.12)}
+#ytOpen:hover,#stVideoClose:hover{background:rgba(255,255,255,.22)}
+#ytMsg{font-size:13.5px;padding:7px 12px;border-radius:12px;background:rgba(255,255,255,.1)}
 .ytNote{grid-column:1/-1;text-align:center;color:rgba(255,255,255,.6);padding:40px 0}
 /* One Jarvis at a time, and performance mode */
 #standbyNote{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:40px;text-align:center;font:20px/1.5 "Segoe UI",system-ui,sans-serif;color:#e8f6ff;background:rgba(3,8,16,.94)}
@@ -570,7 +571,7 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
   </div>
   <div id="status">STANDBY</div>
   <div id="statusNice" aria-live="polite">Ready</div>
-  <div id="stage" aria-hidden="true"><div id="stSong"><b id="stTitle"></b><span id="stArtist"></span></div><div id="stView"><div id="stLines"></div></div></div>
+  <div id="stage"><div id="stSong"><b id="stTitle"></b><span id="stArtist"></span></div><div id="stView"><div id="stLines"></div></div><div id="stVideo" hidden><div id="stVideoBox"><div id="ytPlayerEl"></div></div><div id="stVideoBar"><span id="ytMsg" hidden></span><a id="ytOpen" target="_blank" rel="noopener noreferrer">Open on YouTube</a><button id="stVideoClose" type="button">Close video</button></div></div></div>
   <section id="player" class="panel" aria-label="Music player">
     <div id="pArtWrap"><img id="pArt" alt="" hidden><span id="pArtBlank" aria-hidden="true"></span></div>
     <div id="pInfo">
@@ -609,11 +610,6 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
     <button id="ytClose" type="button">Done</button>
   </div>
   <div id="ytBody">
-    <div id="ytStage" hidden>
-      <div id="ytFrame"><div id="ytPlayerEl"></div></div>
-      <div id="ytInfo"><div><div id="ytTitle"></div><div id="ytChannel"></div></div><a id="ytOpen" target="_blank" rel="noopener noreferrer">Open on YouTube</a></div>
-      <div id="ytMsg" hidden></div>
-    </div>
     <div id="ytResults"></div>
   </div>
 </section>
@@ -953,9 +949,9 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
       const ys = q.match(/^\W*(?:search youtube for|search on youtube for|youtube search for|youtube search|search youtube)\s+(.+?)\W*$|^\W*(?:find|look up|search for|search)\s+(.+?)\s+on youtube\W*$|^\W*youtube\s+(.+?)\W*$/);
       if (ys) { const t = ys[1] || ys[2] || ys[3]; ytSearch(t); return say(`Here's what YouTube has for ${t}.`); }
       if (/^\W*(open|show|go to|pull up)( the)? youtube( player)?\W*$/.test(q)) { setYT(true); $('ytQ').focus(); return say('YouTube is open. What do you want to watch?'); }
-      if (/^\W*(close|hide|exit|stop)( the)? (youtube|video)( player)?\W*$/.test(q)) { setYT(false); return say('Closed YouTube.'); }
-      if (ytOpen() && ytPlayer && ytPlayer.pauseVideo && /^\W*(pause|stop)( the)?( video)?\W*$/.test(q)) { ytPlayer.pauseVideo(); return say('Paused.'); }
-      if (ytOpen() && ytPlayer && ytPlayer.playVideo && /^\W*(play|resume|continue|unpause)( the)?( video)?\W*$/.test(q)) { ytPlayer.playVideo(); return; } }
+ if (/^\W*(close|hide|exit|stop)( the)? (youtube|video)( player)?\W*$/.test(q)) { setYT(false); closeVideo(); return say('Closed YouTube.'); }
+      if (videoOn && ytPlayer && ytPlayer.pauseVideo && /^\W*(pause|stop)( the)?( video)?\W*$/.test(q)) { ytPlayer.pauseVideo(); return say('Paused.'); }
+ if (videoOn && ytPlayer && ytPlayer.playVideo && /^\W*(play|resume|continue|unpause)( the)?( video)?\W*$/.test(q)) { ytPlayer.playVideo(); return; } }
     { const pick = q.match(/\b(?:talk to|switch to|use|let me talk to|put me through to|go back to|back to)\s+(?:claude\s*)?(jarvis|claude|haiku|sonnet|opus)\b/);
       if (pick) { const m = pick[1] === 'claude' ? (model() === 'jarvis' ? 'sonnet' : model()) : pick[1]; setModel(m); return say(m === 'jarvis' ? "It's me again, sir." : `You're talking to ${MODEL_NAMES[m]} now. Music, lights and routines still work. Say back to Jarvis any time.`); }
       if (model() !== 'jarvis' && /^\W*(start a )?new (chat|conversation)\W*$/.test(q)) return claudeChat('', true); }
@@ -1244,6 +1240,7 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
       { duration: 900, easing: 'cubic-bezier(.2,.9,.25,1.05)' });
   }
   function updateStage(m) {
+    if (videoOn) { if (!stageOn) { stageOn = true; flip($('hud'), () => pageBody.classList.add('stage-on')); } return; } // a YouTube video has the stage
     const has = !!(m && m.connected && m.item);
     if (has && m.playing) lastPlaying = Date.now();
     const want = has && (m.playing || Date.now() - lastPlaying < 20000) && !reduceStage();
@@ -1553,7 +1550,7 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
   // Keyboard: Space plays or pauses, the arrows skip, L shows the lyrics. Not while you're typing.
   addEventListener('keydown', e => {
     if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (!music || !music.connected || ytOpen()) return; // the video has its own keys
+    if (!music || !music.connected || ytOpen() || videoOn) return; // the video has its own keys
     if (e.code === 'Space') { e.preventDefault(); musicAct(music.playing ? 'pause' : 'resume'); }
     else if (e.key === 'ArrowRight' && e.shiftKey) musicAct('next');
     else if (e.key === 'ArrowLeft' && e.shiftKey) musicAct('previous');
@@ -1785,7 +1782,14 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
   function setYT(on) {
     if (on && lyricsOpen()) setLyrics(false);
     $('yt').hidden = !on; pageBody.classList.toggle('yt-on', on);
-    if (!on) { try { if (ytPlayer) ytPlayer.stopVideo(); } catch {} $('ytStage').hidden = true; }
+  }
+  // The video plays on the main page where the lyrics go, with Jarvis moved into the corner.
+  let videoOn = false;
+  function closeVideo() {
+    if (!videoOn) return;
+    videoOn = false; try { if (ytPlayer) ytPlayer.stopVideo(); } catch {}
+    $('stVideo').hidden = true; pageBody.classList.remove('video-on'); stageSong = null;
+    updateStage(music);
   }
   function loadYTApi() {
     if (ytApi) return ytApi;
@@ -1822,11 +1826,13 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
     return ytList;
   }
   async function ytPlay(v) {
-    $('ytStage').hidden = false; $('ytMsg').hidden = true;
-    $('ytTitle').textContent = v.title; $('ytChannel').textContent = v.channel || '';
+    if (!v) return;
+    setYT(false);
+    videoOn = true; $('stVideo').hidden = false; $('ytMsg').hidden = true; pageBody.classList.add('video-on');
+    $('stTitle').textContent = v.title; $('stArtist').textContent = v.channel || '';
     $('ytOpen').href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(v.id);
     document.querySelectorAll('.ytCard').forEach(c => c.classList.toggle('now', c.dataset.id === v.id));
-    $('ytBody').scrollTop = 0;
+    updateStage(music);
     if (music && music.playing) musicAct('pause'); // one thing playing at a time
     try { await loadYTApi(); } catch { $('ytMsg').hidden = false; $('ytMsg').textContent = "I couldn't load YouTube's player. Check your internet, or use Open on YouTube."; return; }
     if (ytPlayer && ytPlayer.loadVideoById) { ytPlayer.loadVideoById(v.id); return; }
@@ -1835,9 +1841,10 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
   }
   $('ytBtn').onclick = () => { setYT(!ytOpen()); if (ytOpen()) $('ytQ').focus(); };
   $('ytClose').onclick = () => setYT(false);
+  $('stVideoClose').onclick = closeVideo;
   $('ytQ').addEventListener('keydown', e => { if (e.key === 'Enter' && $('ytQ').value.trim()) ytSearch($('ytQ').value.trim()); });
   $('ytResults').addEventListener('click', e => { const c = e.target.closest('.ytCard'); if (c) ytPlay(ytList.find(v => v.id === c.dataset.id)); });
-  addEventListener('keydown', e => { if (e.key === 'Escape' && ytOpen() && e.target !== $('ytQ')) setYT(false); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && e.target !== $('ytQ')) { if (ytOpen()) setYT(false); else if (videoOn) closeVideo(); } });
 
   $('modelBtn').onclick = e => { e.stopPropagation(); $('modelMenu').hidden = !$('modelMenu').hidden; };
   document.addEventListener('click', e => { if (!$('modelMenu').hidden && !$('modelMenu').contains(e.target)) $('modelMenu').hidden = true; });

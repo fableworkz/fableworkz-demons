@@ -101,7 +101,7 @@ It works through Claude Code on this computer, with your own Claude sign-in, so 
 
 ## YouTube
 
-Click the play button next to the message box, or say "open YouTube", to search and watch YouTube videos inside Jarvis. Say "play lofi hip hop on YouTube" to start the top result right away, "search YouTube for Minecraft builds" to see results, "pause the video", and "close YouTube". Spotify pauses while a video plays. Videos play in YouTube's own player; some creators don't allow that, and those show an Open on YouTube button instead. Search reads YouTube's normal results page from your computer. If you ever get a free YouTube Data API key, put it in `.env` as `YOUTUBE_API_KEY` and Jarvis uses that instead.
+Click the play button next to the message box, or say "open YouTube", to search YouTube inside Jarvis. Click a video and it plays on the main page, where the lyrics usually go, with Jarvis moved into the corner. **Close video** under it (or Esc) ends it. Say "play lofi hip hop on YouTube" to start the top result right away, "search YouTube for Minecraft builds" to see results, "pause the video", and "close the video". Spotify pauses while a video plays. Videos play in YouTube's own player; some creators don't allow that, and those show an Open on YouTube button instead. Search reads YouTube's normal results page from your computer. If you ever get a free YouTube Data API key, put it in `.env` as `YOUTUBE_API_KEY` and Jarvis uses that instead.
 
 ## Modes
 
