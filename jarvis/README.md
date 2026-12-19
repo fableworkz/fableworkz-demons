@@ -30,6 +30,8 @@ This only works on the computer version, because the phone page can't reach Blue
 
 Turn Bluetooth on. There is no pairing step in Windows settings: Jarvis finds the lights by itself. Close the Keepsmile app on your phone first, because the lights only talk to one thing at a time. To see what Bluetooth things are near the computer, say or type "scan for Bluetooth" or "find my mirror". Jarvis lists them, closest first. It only looks and never connects to anything it finds. If you have more than one set, run `py lights/keepsmile.py scan` to see their names and put one in `.env` as `LIGHTS_NAME=`.
 
+**Star projector** (Rossetta RS-KLD10, it shows up as RS-KLD10-APP): close its app on your phone, then say "check my projector". Jarvis connects, works out which light language it speaks and flashes it red, blue, then white. If that works, the projector follows your room lights and the music from then on, and "make the projector purple" or "projector off" control it on its own. If it speaks something Jarvis doesn't know yet, Jarvis shows its details so the right commands can be added.
+
 ## Music (Spotify)
 
 The music player in the middle of the screen shows what's playing on Spotify, with the cover, the song, a progress line, and play, pause and skip. You can also say or type things like "play Blinding Lights by The Weeknd", "play songs by Drake", "play my chill playlist", "pause the music", "skip", "previous song", "what's this song", "shuffle on" or "set the music volume to 40". Playing songs from Jarvis needs Spotify Premium.

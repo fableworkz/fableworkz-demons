@@ -1,3 +1,6 @@
+import path from 'node:path';
+import os from 'node:os';
+import fs from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -103,4 +106,24 @@ test('music sync fades smoothly in steps, a newer colour takes over mid-fade, an
   await l.musicStop();
   assert.deepEqual(sent.at(-1), { rgb: [0, 0, 255], brightness: 100, effect: null }, 'back to blue at full brightness');
   assert.ok(sent.every(c => c.on === undefined), 'fade steps never re-send "on", which made the lights flick');
+});
+
+test('star projector: check it, then it follows the room lights; projector commands go to it alone', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'proj-')); const file = path.join(dir, 'projector.json');
+  const sent = []; let reply = { ok: true, device: 'RS-KLD10-APP', family: 'Triones style', services: [] };
+  const spawnFn = fakeSpawn((cmd, c, p) => { sent.push(c); p.stdout.emit('data', JSON.stringify(c.probe ? reply : { ok: true }) + '\n'); });
+  const l = lightController({ root: dir, env: {}, spawnFn, projectorFile: file });
+  await l.handle('make the lights red'); assert.equal(sent.at(-1).target, undefined, 'no projector yet: room only');
+  const r = await l.handle('check my projector');
+  assert.deepEqual(sent.at(-1), { probe: true, test: true }); assert.match(r.say, /RS-KLD10-APP/); assert.match(r.say, /red, then blue/);
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).family, 'Triones style');
+  await l.handle('make the lights blue'); assert.equal(sent.at(-1).target, 'all');
+  const p = await l.handle('make the projector purple'); assert.equal(sent.at(-1).target, 'projector'); assert.deepEqual(sent.at(-1).rgb.length, 3); assert.match(p.say, /projector/);
+  await l.handle('projector off'); assert.equal(sent.at(-1).on, false); assert.equal(sent.at(-1).target, 'projector');
+  // A restart remembers it.
+  const again = lightController({ root: dir, env: {}, spawnFn, projectorFile: file }); await again.handle('lights green'); assert.equal(sent.at(-1).target, 'all');
+  // A projector that speaks something unknown: its details come back to send to Claude.
+  reply = { ok: true, device: 'RS-KLD10-APP', family: null, services: [{ uuid: '0000ffe0', chars: [{ uuid: '0000ffe1', props: ['write', 'notify'] }] }] };
+  const fresh = lightController({ root: dir, env: {}, spawnFn, projectorFile: path.join(dir, 'none.json') });
+  const u = await fresh.handle('check my projector'); assert.match(u.say, /doesn't use any light commands I know/); assert.match(u.details, /0000ffe1 \(write, notify\)/);
 });

@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 // Room lights: turns what you say or type ("make my room blue", "lights off", "dim the lights")
 // into a command for the Keepsmile helper (lights/keepsmile.py), which talks to the lights over Bluetooth.
 import { spawn } from 'node:child_process';
@@ -52,6 +53,13 @@ export function parseLights(text, now = { on: true, rgb: [255, 255, 255], bright
 // "scan for Bluetooth", "find my mirror": look for nearby Bluetooth devices. Only looks, connects to nothing.
 export const SCAN_WORDS = /\b(scan|search)\b.*\b(bluetooth|devices?|mirror|lights?|lamps?|projectors?)\b|\blook\b.*\b(bluetooth|devices?|mirror)\b|\bfind\b.*\b(new |other |my )?(lamp|projector)s?\b|\b(find|where'?s|wheres)\b.*\b(my )?mirror\b|\bbluetooth\b.*\b(scan|devices?|nearby|around|see)\b|\bwhat bluetooth\b/i;
 
+// Your star projector (a Rossetta RS-KLD10 shows up as RS-KLD10-APP).
+export const PROBE_WORDS = /\b(check|test|try|connect|set ?up|add|hook up)\b.*\b(projector|star ?light|galaxy ?light)\b/i;
+export const PROJECTOR_WORDS = /\b(projector|star ?light|galaxy ?light)\b/i;
+export function describeServices(services = []) {
+  return services.map(s => `${s.uuid}: ` + (s.chars || []).map(c => `${c.uuid} (${(c.props || []).join(', ')})`).join('; ')).join('\n');
+}
+
 function closeness(rssi) {
   if (rssi == null) return 'signal unknown';
   if (rssi >= -60) return 'very close';
@@ -65,7 +73,7 @@ export function describeScan(devices = []) {
   if (!devices.length) return "I didn't find any Bluetooth devices nearby. Make sure Bluetooth is on, then ask me to scan again.";
   const top = devices.slice(0, 8).map((d, i) => {
     const who = d.name ? `${d.name}` : `a device with no name, address ending in ${String(d.address).slice(-5)}`;
-    return `${i + 1}. ${who}, ${closeness(d.rssi)}${d.keepsmile ? ', that is your Keepsmile lights' : ''}.`;
+    return `${i + 1}. ${who}, ${closeness(d.rssi)}${d.keepsmile ? ', that is your Keepsmile lights' : d.projector ? ', that looks like your star projector' : ''}.`;
   });
   const more = devices.length > 8 ? ` Plus ${devices.length - 8} more that are farther away.` : '';
   return `I found ${devices.length} Bluetooth ${devices.length === 1 ? 'device' : 'devices'} nearby. Closest first: ${top.join(' ')}${more} I only looked. I didn't connect to anything.`;
@@ -74,13 +82,17 @@ export function describeScan(devices = []) {
 const PLAIN_ERRORS = {
   no_python: "I can't control your lights yet, because Python isn't set up on this computer.",
   bleak_missing: "I can't control your lights yet. The Bluetooth helper isn't installed. In the black window, type: py -m pip install bleak",
+  unknown_kind: "Your projector doesn't use any light commands I know yet. Say: check my projector, so I can look inside it.",
   not_found: "I couldn't find your lights. Make sure they're plugged in and Bluetooth is on. Close the Keepsmile app on your phone too, because the lights only talk to one device at a time.",
   failed: "I found your lights but couldn't change them. Try again in a few seconds.",
   timeout: "Your lights took too long to answer. Try again in a few seconds.",
 };
 
 // Runs the Python helper once and keeps it open, so the Bluetooth connection stays up between commands.
-export function lightController({ root, env = process.env, spawnFn = spawn, stepMs = Number(env.LIGHTS_STEP_MS || 90), sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
+export function lightController({ root, env = process.env, spawnFn = spawn, stepMs = Number(env.LIGHTS_STEP_MS || 90), sleep = ms => new Promise(r => setTimeout(r, ms)), projectorFile = path.join(root, 'data', 'projector.json') }) {
+  // Once a check shows the projector speaks a light language Jarvis knows, it follows the room lights and the music too.
+  let projector = null;
+  try { projector = JSON.parse(fs.readFileSync(projectorFile, 'utf8')); } catch { projector = null; }
   let proc = null, buf = '', waiting = [], state = { on: true, rgb: [255, 255, 255], brightness: 100 };
   let musicBefore = null, target = null, fading = false;
   // Moves most of the way at once, then settles gently. (A slow start stalled when a new lyric line cut in every couple of seconds.)
@@ -117,6 +129,7 @@ export function lightController({ root, env = process.env, spawnFn = spawn, step
   function finishAll(reply) { for (const w of waiting.splice(0)) { clearTimeout(w.timer); w.resolve(reply); } }
 
   function send(change) {
+    if (projector && !change.target && !change.scan && !change.probe) change = { ...change, target: 'all' };
     return new Promise(resolve => {
       if (!proc) start();
       const line = JSON.stringify(change) + '\n';
@@ -134,6 +147,23 @@ export function lightController({ root, env = process.env, spawnFn = spawn, step
         const r = await send({ scan: true });
         if (r.ok) return { ok: true, say: describeScan(r.devices), devices: r.devices };
         return { ok: false, error: r.error, say: r.error === 'failed' ? "I couldn't scan for Bluetooth. Make sure Bluetooth is turned on, then try again." : (PLAIN_ERRORS[r.error] || PLAIN_ERRORS.failed).replace('control your lights', 'scan for Bluetooth') };
+      }
+      if (PROBE_WORDS.test(String(text))) {
+        const r = await send({ probe: true, test: true });
+        if (!r.ok) return { ok: false, error: r.error, say: r.error === 'not_found' ? "I couldn't find your projector. Make sure it's plugged in and turned on, and close its app on your phone, because it only talks to one device at a time." : (PLAIN_ERRORS[r.error] || PLAIN_ERRORS.failed) };
+        if (r.family) {
+          projector = { name: r.device, family: r.family, at: Date.now() };
+          try { fs.mkdirSync(path.dirname(projectorFile), { recursive: true }); fs.writeFileSync(projectorFile, JSON.stringify(projector)); } catch {}
+          return { ok: true, say: `I connected to ${r.device}, and it speaks a light language I know. I just flashed it red, then blue, then white. If it changed, it now follows your room lights and the music. You can also say things like: make the projector purple, or projector off.` };
+        }
+        return { ok: true, say: `I connected to ${r.device}, but it doesn't use any light commands I know yet. I put its details below. Send them to Claude so the right commands can be added.`, details: `${r.device}\n${describeServices(r.services)}` };
+      }
+      if (PROJECTOR_WORDS.test(String(text))) {
+        const p = parseLights(String(text).replace(PROJECTOR_WORDS, 'lights'), state);
+        if (!p || !p.change) return p ? { ok: true, say: p.say } : null;
+        const r = await send({ ...p.change, target: 'projector' });
+        if (r.ok) return { ok: true, say: p.say.replace(/your lights are/gi, 'your projector is').replace(/\blights\b/gi, 'projector') };
+        return { ok: false, error: r.error, say: r.error === 'not_found' ? "I couldn't find your projector. Make sure it's plugged in, and close its app on your phone." : (PLAIN_ERRORS[r.error] || PLAIN_ERRORS.failed) };
       }
       if (/\bmirror\b/i.test(String(text))) return { ok: false, say: "I can't change your mirror yet. Turn its lights on and ask me to scan for Bluetooth, so we can see if your computer can talk to it." };
       const p = parseLights(text, state);

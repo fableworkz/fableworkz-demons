@@ -2221,7 +2221,8 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
       const r = await fetch('/api/lights', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw }) });
       const j = await r.json();
       if (j.notLights) return false; // not really about the lights, so answer it another way
-      say(j.say || "Something went wrong with your lights.");
+      if (j.details) say(`${j.say}\n\n${j.details}`, 'ai', j.say); // the long list is for reading, not for saying out loud
+      else say(j.say || "Something went wrong with your lights.");
     } catch { say("The main part of me isn't running, so I can't reach your lights. Type npm start in the black window."); }
     return true;
   }
