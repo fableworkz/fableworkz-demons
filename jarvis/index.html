@@ -390,6 +390,39 @@
   #chartPanel { border-radius: 18px; background: rgba(10,12,18,.96); }
   #chartBar { font: 700 15px var(--read); letter-spacing: 0; color: #fff; }
   #chartBar button { border-radius: 14px; border: none; background: rgba(255,255,255,.1); color: #fff; font: 600 13px var(--read); letter-spacing: 0; }
+
+  /* ===== Music bar, redone: cover, song and big round controls on top; a slim progress line with times and three small icons below. ===== */
+  #player { width: min(100%, 600px); display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 14px; row-gap: 10px;
+    align-items: center; padding: 14px 16px 12px; border-radius: 22px; background: rgba(255,255,255,.07); }
+  #pArtWrap { grid-row: 1; grid-column: 1; width: 64px; height: 64px; position: relative; }
+  #pArt, #pArtBlank { position: absolute; inset: 0; width: 64px; height: 64px; border-radius: 12px; object-fit: cover; border: none; }
+  #pArt { box-shadow: 0 8px 22px rgba(0,0,0,.4), 0 0 26px var(--cover, transparent); }
+  #pArtBlank { background: linear-gradient(135deg, rgba(255,255,255,.14), rgba(255,255,255,.04)); }
+  #pArtBlank::after { content: "\266A"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 26px; color: rgba(255,255,255,.45); }
+  #pInfo { grid-row: 1; grid-column: 2; min-width: 0; }
+  #pTitle { font: 700 17px/1.25 var(--read); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #pArtist { font-size: 13.5px; color: var(--muted); margin-top: 2px; }
+  #pBtns { grid-row: 1; grid-column: 3; display: flex; align-items: center; gap: 4px; }
+  #pBtns button { width: 40px; height: 40px; border-radius: 50%; border: none; background: transparent; color: #fff; font-size: 18px; display: grid; place-items: center; cursor: pointer; }
+  #pBtns button:hover { background: rgba(255,255,255,.12); }
+  #pBtns #pPlay.ic { width: 48px; height: 48px; font-size: 20px; background: #fff; color: #05070d; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+  body.music-on #pBtns #pPlay.ic { background: var(--cover, #fff); box-shadow: 0 6px 22px var(--cover, rgba(0,0,0,.35)); }
+  #pBtns #pPlay.ic:hover { transform: scale(1.05); }
+  #pSeekRow { grid-row: 2; grid-column: 1 / 3; display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 0; }
+  #pSeekRow #pBar { flex: 1; height: 4px; margin: 0; border-radius: 2px; background: rgba(255,255,255,.16); overflow: visible; }
+  #pSeekRow #pBar:hover { height: 6px; }
+  #pFill { border-radius: 2px; background: #fff; box-shadow: none; }
+  body.music-on #pFill { background: var(--cover, #fff); box-shadow: 0 0 8px var(--cover, transparent); }
+  #pCur, #pDur { width: 34px; flex: none; } #pDur { text-align: right; }
+  #pMore { grid-row: 2; grid-column: 3; display: flex; justify-content: flex-end; gap: 2px; }
+  #pMore button { width: 34px; height: 34px; border-radius: 50%; border: none; background: transparent; color: var(--muted); font-size: 16px; display: grid; place-items: center; cursor: pointer; }
+  #pMore button:hover { background: rgba(255,255,255,.12); color: #fff; }
+  #pMore button[aria-pressed="true"], #pMore button[aria-expanded="true"] { color: var(--cover, #fff); background: rgba(255,255,255,.12); }
+  #pEq { margin-left: 8px; }
+  #player.off { grid-template-rows: auto; }
+  #player.off #pBtns, #player.off #pSeekRow, #player.off #pMore { display: none; }
+  #player.off #pConnect { grid-row: 1; grid-column: 3; }
+  #pDevices { right: 12px; bottom: calc(100% + 8px); }
 </style>
 </head>
 <body data-state="idle">
@@ -437,20 +470,25 @@
   <div id="status">STANDBY</div>
   <div id="statusNice" aria-live="polite">Ready</div>
   <section id="player" class="panel" aria-label="Music player">
-    <img id="pArt" alt="" hidden>
+    <div id="pArtWrap"><img id="pArt" alt="" hidden><span id="pArtBlank" aria-hidden="true"></span></div>
     <div id="pInfo">
       <div id="pRow"><div id="pTitle">Music</div><span id="pEq" aria-hidden="true"><i></i><i></i><i></i></span></div>
       <div id="pArtist">Checking Spotify...</div>
-      <div id="pBar" class="seek" data-seek="main" title="Click to jump"><i id="pFill"></i></div>
-      <div id="pTime"></div>
     </div>
     <div id="pBtns">
       <button id="pPrev" class="ic" data-ic="prev" data-music="previous" aria-label="Previous song" title="Previous"></button>
       <button id="pPlay" class="ic" data-ic="play" data-music="resume" aria-label="Play" title="Play"></button>
       <button id="pNext" class="ic" data-ic="next" data-music="next" aria-label="Next song" title="Next"></button>
-      <button id="pLyr" title="Show lyrics" aria-pressed="false">Lyrics</button>
-      <button id="pLists" title="Your playlists">Playlists</button>
-      <button id="pDev" aria-haspopup="true" aria-expanded="false" title="Choose where the music plays">Device</button>
+    </div>
+    <div id="pSeekRow">
+      <span id="pCur">0:00</span>
+      <div id="pBar" class="seek" data-seek="main" title="Click to jump"><i id="pFill"></i></div>
+      <span id="pDur">0:00</span>
+    </div>
+    <div id="pMore">
+      <button id="pLyr" class="ic" data-ic="lyrics" title="Lyrics" aria-label="Lyrics" aria-pressed="false"></button>
+      <button id="pLists" class="ic" data-ic="lists" title="Your playlists" aria-label="Your playlists"></button>
+      <button id="pDev" class="ic" data-ic="speaker" aria-haspopup="true" aria-expanded="false" title="Choose where the music plays" aria-label="Choose where the music plays"></button>
     </div>
     <div id="pDevices" hidden></div>
     <a id="pConnect" class="repbtn" href="/spotify/login" hidden>Connect Spotify</a>
@@ -817,19 +855,19 @@
   function renderMusic() {
     const m = music, player = $('player');
     if (!m || !m.connected) {
-      player.classList.add('off'); $('pArt').hidden = true; $('pFill').style.width = '0';
+      player.classList.add('off'); $('pArt').hidden = true; $('pArtBlank').hidden = false; $('pFill').style.width = '0';
       $('pTitle').textContent = 'Music';
       $('pArtist').textContent = m && m.setup ? 'Connect Spotify once to use the player.' : m ? 'Spotify is not set up yet. See the README.' : 'Start the black window to use the player.';
       $('pConnect').hidden = !(m && m.setup);
       return;
     }
     player.classList.remove('off'); $('pConnect').hidden = true;
-    if (!m.item) { $('pTitle').textContent = 'Nothing playing'; $('pArtist').textContent = 'Say "play" and a song, artist or playlist.'; $('pArt').hidden = true; $('pFill').style.width = '0'; }
+    if (!m.item) { $('pTitle').textContent = 'Nothing playing'; $('pArtist').textContent = 'Say "play" and a song, artist or playlist.'; $('pArt').hidden = true; $('pArtBlank').hidden = false; $('pFill').style.width = '0'; }
     else {
       $('pTitle').textContent = m.item.name; $('pArtist').textContent = m.item.artists + (m.device ? ` on ${m.device}` : '');
-      if (m.item.art) { if ($('pArt').getAttribute('src') !== m.item.art) $('pArt').src = m.item.art; $('pArt').hidden = false; } else $('pArt').hidden = true;
+      if (m.item.art) { if ($('pArt').getAttribute('src') !== m.item.art) $('pArt').src = m.item.art; $('pArt').hidden = false; $('pArtBlank').hidden = true; } else { $('pArt').hidden = true; $('pArtBlank').hidden = false; }
     }
-    $('pDev').textContent = m.device || 'Device';
+    $('pDev').title = m.device ? `Playing on ${m.device}. Click to choose another device.` : 'Choose where the music plays';
     setIc($('pPlay'), m.playing ? 'pause' : 'play');
     $('pPlay').dataset.music = m.playing ? 'pause' : 'resume';
     $('pPlay').setAttribute('aria-label', m.playing ? 'Pause' : 'Play');
@@ -840,7 +878,7 @@
     if (!m || !m.item || !m.durationMs) return;
     const pos = Math.min(m.durationMs, m.progressMs + (m.playing ? Date.now() - m.seenAt : 0));
     $('pFill').style.width = (pos / m.durationMs * 100).toFixed(2) + '%';
-    $('pTime').textContent = `${clock(pos)} / ${clock(m.durationMs)}`;
+    $('pCur').textContent = clock(pos); $('pDur').textContent = clock(m.durationMs);
   }
   const clock = ms => { const sec = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
   const musicPos = () => { const m = music; return !m || !m.item ? 0 : Math.min(m.durationMs || 0, m.progressMs + (m.playing ? Date.now() - m.seenAt : 0)); };
@@ -887,6 +925,9 @@
     repeat: '<svg viewBox="0 0 24 24"><path d="M17 1l4 4-4 4V6H7a3 3 0 0 0-3 3v2H2V9a5 5 0 0 1 5-5h10V1zM7 23l-4-4 4-4v3h10a3 3 0 0 0 3-3v-2h2v2a5 5 0 0 1-5 5H7v3z"/></svg>',
     volLow: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/></svg>',
     volHigh: '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM15.5 8.5a5 5 0 0 1 0 7l-1.4-1.4a3 3 0 0 0 0-4.2zM18.3 5.7a9 9 0 0 1 0 12.6l-1.4-1.4a7 7 0 0 0 0-9.8z"/></svg>',
+    lyrics: '<svg viewBox="0 0 24 24"><path d="M5 3h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9.4L5.6 20.6A1 1 0 0 1 4 19.8V17a2 2 0 0 1-1-1.7V5a2 2 0 0 1 2-2zm3 5.5a1.5 1.5 0 0 0 0 3c.2 0 .4 0 .6-.1-.3.8-.9 1.4-1.6 1.7l.6 1.3c1.9-.7 3-2.5 3-4.4V10a1.5 1.5 0 0 0-1.5-1.5H8zm6 0a1.5 1.5 0 0 0 0 3c.2 0 .4 0 .6-.1-.3.8-.9 1.4-1.6 1.7l.6 1.3c1.9-.7 3-2.5 3-4.4V10a1.5 1.5 0 0 0-1.5-1.5H14z"/></svg>',
+    lists: '<svg viewBox="0 0 24 24"><path d="M3 5h12v2H3zm0 5h12v2H3zm0 5h8v2H3zm14-10h2v8.3A3 3 0 1 1 17 16V5zm3-2h1v3h-4V5h3z"/></svg>',
+    speaker: '<svg viewBox="0 0 24 24"><path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm5 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm0 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/></svg>',
     bars: '<svg viewBox="0 0 24 24"><rect x="4" y="10" width="3" height="10" rx="1"/><rect x="10.5" y="5" width="3" height="15" rx="1"/><rect x="17" y="12" width="3" height="8" rx="1"/></svg>',
   };
   function setIc(el, name) { if (el.dataset.ic !== name || !el.firstChild) { el.dataset.ic = name; el.innerHTML = ICONS[name] || ''; } }
