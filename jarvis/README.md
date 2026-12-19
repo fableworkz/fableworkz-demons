@@ -110,10 +110,10 @@ It works through Claude Code on this computer, with your own Claude sign-in, so 
 ## Apps
 
 The grid button at the left of the message box opens **Apps**: the screens Jarvis can open, in two groups.
-- **Music & video:** YouTube, Lyrics, Playlists, Up next, Mini Jarvis
+- **Music & video:** Spotify (the full player: lyrics, up next and your playlists, in tabs), YouTube
 - **Info:** Weather (now, the next 12 hours and 5 days; it asks for your city the first time), Charts, About me
 
-Things you switch on or set, like modes, timers and the sleep timer, stay as things you say or type. Say "show my apps" to open Apps by voice, or "show me the weather" for the Weather screen.
+Things you switch on or set, like modes, timers, the sleep timer, Mini Jarvis ("mini mode") and up next ("what's next"), stay as things you say or type. Say "show my apps" to open Apps by voice, or "show me the weather" for the Weather screen.
 
 **Sleep timer.** "Sleep timer 30 minutes", "stop the music in an hour", "how long is left on the sleep timer", "cancel the sleep timer". The music stops by itself when it's up.
 
