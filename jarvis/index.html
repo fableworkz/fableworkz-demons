@@ -459,6 +459,14 @@
 
   #pRelink { grid-column: 1 / -1; grid-row: 3; font-size: 12.5px; color: var(--cover, #9fd8ff); text-decoration: none; text-align: center; padding: 6px; border-radius: 10px; background: rgba(255,255,255,.06); }
   #pRelink:hover { background: rgba(255,255,255,.12); }
+
+  /* Stage header spacing: song name and artist next to the small reactor, the status line underneath with room to breathe. */
+  body.stage-on #statusNice { left: 146px; top: 106px; font: 500 13px var(--read); color: var(--muted); }
+  body.stage-on #statusNice::before { width: 7px; height: 7px; }
+  #stSong { margin-left: 146px; margin-top: 30px; gap: 3px; }
+  #stTitle { font: 700 19px/1.2 var(--read); }
+  #stArtist { font-size: 14px; }
+  #stView { margin-top: 46px; }
 </style>
 </head>
 <body data-state="idle">
