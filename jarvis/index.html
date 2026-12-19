@@ -564,9 +564,8 @@ body.video-on #stView{display:none}
 /* One Jarvis at a time, and performance mode */
 #standbyNote{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:40px;text-align:center;font:20px/1.5 "Segoe UI",system-ui,sans-serif;color:#e8f6ff;background:rgba(3,8,16,.94)}
 /* Animations end at once instead of pausing: a paused fade-in left menus and lyrics invisible */
-body.lite *,body.lite *::before,body.lite *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}
-body.lite #modelMenu,body.lite #apps{background:rgba(38,42,52,.97)}
-body.lite #ambient{display:none!important}
+/* Performance mode keeps the Liquid Glass (blur over still things is cheap) and stops what moves behind it */
+body.lite *,body.lite *::before,body.lite *::after{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}
 body.lite [class*="ring"],body.lite #core{filter:none!important}
 </style>
 </head>
@@ -758,6 +757,8 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
   }
   try { const bc = new BroadcastChannel('jarvis-tabs'); bc.onmessage = e => { if (e.data && e.data.hello && e.data.id !== tabId) goStandby(); }; bc.postMessage({ hello: true, id: tabId }); } catch {}
   // Performance mode: no glass blur, no glowing animations, a calmer waveform. Say "performance mode" or "normal visuals".
+  // Once: switch performance mode back off for everyone, since it used to remove the glass look.
+  try { if (!localStorage.getItem('jarvis_lite_v2')) { localStorage.removeItem('jarvis_lite'); localStorage.setItem('jarvis_lite_v2', '1'); } } catch {}
   const liteOn = () => { try { return localStorage.getItem('jarvis_lite') === 'on'; } catch { return false; } };
   document.body.classList.toggle('lite', liteOn());
   let lastWave = 0;
@@ -1007,7 +1008,7 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
       if (pick) { const m = pick[1] === 'claude' ? (model() === 'jarvis' ? 'sonnet' : model()) : pick[1]; setModel(m); return say(m === 'jarvis' ? "It's me again, sir." : `You're talking to ${MODEL_NAMES[m]} now. Music, lights and routines still work. Say back to Jarvis any time.`); }
       if (model() !== 'jarvis' && /^\W*(start a )?new (chat|conversation)\W*$/.test(q)) return claudeChat('', true); }
     if (/\b(turn off|stop|exit|no more) (performance|lite) mode\b|\b(normal|full|fancy) (visuals|graphics|look)\b/.test(q)) { try { localStorage.removeItem('jarvis_lite'); } catch {} document.body.classList.remove('lite'); return say('Full visuals are back.'); }
-    if (/\b(performance|lite|lightweight) mode\b|\breduce (the )?lag\b|\b(you'?re|jarvis is|it'?s) (so |too )?(laggy|lagging|slow)\b/.test(q)) { try { localStorage.setItem('jarvis_lite', 'on'); } catch {} document.body.classList.add('lite'); return say('Performance mode is on. I turned off the glass blur and the glowing animations, so I use much less of your computer.'); }
+    if (/\b(performance|lite|lightweight) mode\b|\breduce (the )?lag\b|\b(you'?re|jarvis is|it'?s) (so |too )?(laggy|lagging|slow)\b/.test(q)) { try { localStorage.setItem('jarvis_lite', 'on'); } catch {} document.body.classList.add('lite'); return say('Performance mode is on. The glass look stays, and I stopped the animations, so I use less of your computer.'); }
     // "Should I hold Anthropic?": Jarvis's read of analysts, news and the price trend, whoever you're talking to.
     if (!memoryAsk && /\b(should i|buy|sell|hold|keep|analysts?)\b/.test(q) && /\b(stocks?|shares?|anthropic|nvidia|ant|nvda|analysts?)\b/.test(q)) {
       try { const j = await (await fetch('/api/advice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw }) })).json(); if (j.say) return say(j.say); } catch {}

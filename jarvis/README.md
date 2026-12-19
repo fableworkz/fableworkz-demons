@@ -65,7 +65,7 @@ There is no secret to paste: Jarvis uses Spotify's sign-in made for apps on your
 ## If your computer feels slow
 
 - Run only one Jarvis. Jarvis now refuses to start a second copy, and if Jarvis is open in two browser tabs, the older tab pauses itself.
-- Say "performance mode" to turn off the glass blur and glowing animations, which use the graphics card. Say "normal visuals" to bring them back.
+- Say "performance mode" to stop the animations (the glass look stays). Say "normal visuals" to bring them back.
 - If the lights can't be found, Jarvis waits a minute before searching for them again instead of searching nonstop.
 
 ## Wake-up mode and night mode
