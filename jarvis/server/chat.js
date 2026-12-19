@@ -46,7 +46,7 @@ export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 
 
   function note(user, assistant) {
     history.push({ role: 'user', content: user }, { role: 'assistant', content: assistant });
-    if (history.length > 8) history.splice(0, history.length - 8); // the last 4 back-and-forths keeps it quick
+    if (history.length > 12) history.splice(0, history.length - 12); // the last 6 back-and-forths: enough to follow a conversation, still quick
   }
 
   async function available() {

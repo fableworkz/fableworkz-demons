@@ -24,7 +24,7 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
     if (off || missing) return Promise.resolve(null);
     const dir = path.join(os.tmpdir(), 'jarvis-claude');
     try { fs.mkdirSync(dir, { recursive: true }); } catch { /* use it anyway */ }
-    const past = history.slice(-8).map(m => `${m.role === 'user' ? 'User' : 'Jarvis'}: ${m.content}`).join('\n');
+    const past = history.slice(-12).map(m => `${m.role === 'user' ? 'User' : 'Jarvis'}: ${m.content}`).join('\n');
     const prompt = [
       'You are Jarvis, a friendly voice assistant on the user\'s computer. Reply as Jarvis, out loud, in 1 to 3 short sentences.',
       'Use everyday words a teenager uses, no jargon, no lists, no markdown, no emoji. Never give financial advice.',

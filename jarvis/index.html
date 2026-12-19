@@ -871,7 +871,7 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
     if (v) u.voice = v;
     u.pitch = 0.8; u.rate = voicePrefs().rate; u.volume = voicePrefs().volume;
     u.onstart = () => { speaking = true; statusEl.textContent = 'SPEAKING'; };
-    u.onend = u.onerror = () => { speaking = false; talkEnd = Date.now(); statusEl.textContent = 'STANDBY'; if (window.jarvisShow) window.jarvisShow(); };
+    u.onend = u.onerror = () => { speaking = false; talkEnd = Date.now(); statusEl.textContent = 'STANDBY'; if (window.jarvisShow) window.jarvisShow(); if (window.jarvisAfterTalk) window.jarvisAfterTalk(); };
     speechSynthesis.cancel();
     speechSynthesis.speak(u);
   }
@@ -946,7 +946,7 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
     if (v) u.voice = v;
     u.pitch = 0.8; u.rate = voicePrefs().rate; u.volume = voicePrefs().volume;
     u.onstart = () => { speaking = true; statusEl.textContent = 'SPEAKING'; };
-    u.onend = u.onerror = () => { speaking = speechSynthesis.speaking || false; talkEnd = Date.now(); if (!speaking) { statusEl.textContent = 'STANDBY'; if (window.jarvisShow) window.jarvisShow(); } };
+    u.onend = u.onerror = () => { speaking = speechSynthesis.speaking || false; talkEnd = Date.now(); if (!speaking) { statusEl.textContent = 'STANDBY'; if (window.jarvisShow) window.jarvisShow(); if (window.jarvisAfterTalk) window.jarvisAfterTalk(); } };
     speechSynthesis.speak(u);
   }
   let answerId = 0; // goes up when you say "Jarvis, stop", so the rest of that answer stays quiet
@@ -1771,6 +1771,18 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
     rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 5; rec.lang = 'en-US';
     let wakeOn = localStorage.getItem('jarvis_wake') !== 'off', running = false, blocked = false, commandUntil = 0, wokeAt = 0, retry = 250, interimWoke = -1, lastHeardAt = Date.now();
     const listening = () => Date.now() < commandUntil;
+    // Conversation: after Jarvis answers something you said out loud, it keeps listening for a follow-up,
+    // so you don't need "Hey Jarvis" again. It ends after about 8 quiet seconds, or when you say "that's all" or "thanks".
+    // "No follow-ups" turns this off, "keep the conversation going" turns it back on.
+    let inConvo = false, convoAt = 0;
+    const convoOn = () => localStorage.getItem('jarvis_convo') !== 'off';
+    const CONVO_END = /^\W*(?:(?:ok(?:ay)?|alright|cool|great|perfect|nice)\W+)?(?:that'?s (?:all|it|everything)|thanks?(?: you)?(?: so much)?|thank you(?: jarvis)?|no thanks|nothing(?: else)?|never ?mind|i'?m (?:good|done|all set)|we'?re (?:good|done)|that'?ll be all|bye|goodbye|see (?:you|ya)|later|done|no|nope|nah)(?:\W+(?:jarvis|buddy|man|bro))?\W*$/i;
+    function followUp() {
+      if (!inConvo || !wakeOn || blocked || !convoOn() || Date.now() - convoAt > 90000) return;
+      wokeAt = Date.now(); commandUntil = Date.now() + 9500; // the first 1.5 seconds are skipped so it doesn't hear itself
+      show(); setTimeout(() => { if (!listening() && !speaking) { inConvo = false; show(); } }, 9600);
+    }
+    window.jarvisAfterTalk = () => setTimeout(followUp, 0);
     function show() {
       micBtn.classList.toggle('on', listening());
       if (speaking) return;
@@ -1790,6 +1802,12 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
     function wakeIn(r) { for (const t of alts(r)) { const m = findWake(t); if (m) return { text: t, m }; } return null; }
     function heardCommand(text) {
       commandUntil = 0; show();
+      if (inConvo && CONVO_END.test(text)) { inConvo = false; return say(/thank/i.test(text) ? 'Anytime.' : 'Okay. Say "Hey Jarvis" when you need me.'); }
+      if (/\b(no|stop|turn off|disable) (more )?follow[- ]?ups?\b|\bstop (the )?conversation mode\b/i.test(text)) { localStorage.setItem('jarvis_convo', 'off'); inConvo = false; return say('Okay. I\'ll wait for "Hey Jarvis" each time.'); }
+      if (/\b(keep the conversation going|follow[- ]?ups? on|turn on follow[- ]?ups?|conversation mode on)\b/i.test(text)) { localStorage.setItem('jarvis_convo', 'on'); inConvo = true; convoAt = Date.now(); return say("Okay. After I answer, I'll keep listening for a follow-up."); }
+      inConvo = convoOn(); convoAt = Date.now();
+      // An answer that has nothing to say out loud (like opening a screen) still leaves room for a follow-up.
+      setTimeout(() => { if (inConvo && !speaking && !listening() && Date.now() - talkEnd > 2500) followUp(); }, 2500);
       if (/\b(stop listening|go to sleep|sleep mode|stop the wake word)\b/i.test(text)) {
         wakeOn = false; localStorage.setItem('jarvis_wake', 'off'); rec.stop();
         return say("Okay, I'll stop listening. Click the mic when you need me.");
@@ -1813,7 +1831,7 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
         if (!heard) continue;
         // "Jarvis, stop" cuts it off mid-sentence. It needs the name, so Jarvis saying "stop" won't stop itself.
         if (speaking && /\b(jarvis|jervis|javis|garvis)\b/i.test(heard) && /\b(stop|quiet|shut up|enough|pause|cancel|nevermind|never mind)\b/i.test(heard) && !/\bjarvis\b/i.test(lastSaid)) {
-          answerId++; speechSynthesis.cancel(); speaking = false; talkEnd = Date.now() - 1500; statusEl.textContent = 'STANDBY'; show(); continue;
+          inConvo = false; answerId++; speechSynthesis.cancel(); speaking = false; talkEnd = Date.now() - 1500; statusEl.textContent = 'STANDBY'; show(); continue;
         }
         if (isEcho(heard)) continue;
         if (found) {
