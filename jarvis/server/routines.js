@@ -65,6 +65,24 @@ export function routines({ file, lights = null, music = null, engine = null, bro
     } catch { return "I couldn't get the weather just now."; }
   }
 
+  // The numbers for the Weather screen: now, the next 12 hours and the next 5 days.
+  async function weatherData() {
+    if (!s.place) return { place: null };
+    const q = new URLSearchParams({ latitude: s.place.lat, longitude: s.place.lon, current: 'temperature_2m,weather_code,apparent_temperature,wind_speed_10m',
+      hourly: 'temperature_2m,weather_code', daily: 'temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code',
+      temperature_unit: 'fahrenheit', wind_speed_unit: 'mph', timezone: 'auto', forecast_days: '5' });
+    const r = await fetchFn(`https://api.open-meteo.com/v1/forecast?${q}`);
+    if (!r.ok) throw new Error('weather');
+    const j = await r.json(), c = j.current || {}, h = j.hourly || {}, d = j.daily || {};
+    const start = Math.max(0, (h.time || []).findIndex(t => t >= String(c.time || '').slice(0, 13)));
+    return {
+      place: s.place.name,
+      now: { temp: Math.round(c.temperature_2m), feels: Math.round(c.apparent_temperature), wind: Math.round(c.wind_speed_10m), code: c.weather_code, sky: WEATHER[c.weather_code] || '' },
+      hours: (h.time || []).slice(start, start + 12).map((t, i) => ({ t, temp: Math.round(h.temperature_2m[start + i]), code: h.weather_code[start + i] })),
+      days: (d.time || []).map((t, i) => ({ t, hi: Math.round(d.temperature_2m_max[i]), lo: Math.round(d.temperature_2m_min[i]), rain: d.precipitation_probability_max ? d.precipitation_probability_max[i] : null, code: d.weather_code ? d.weather_code[i] : null })),
+    };
+  }
+
   async function setCity(name) {
     try {
       const r = await fetchFn(`https://geocoding-api.open-meteo.com/v1/search?${new URLSearchParams({ name, count: '1', language: 'en' })}`);
@@ -251,7 +269,7 @@ export function routines({ file, lights = null, music = null, engine = null, bro
   }
 
   return {
-    handle, tick, briefing, weather, describe,
+    handle, tick, briefing, weather, weatherData, describe,
     latest: () => latest,
     // While a routine has the lights (sunrise, night), the music doesn't take them over.
     holdsLights: () => !!(hold && now().getTime() < hold.until),

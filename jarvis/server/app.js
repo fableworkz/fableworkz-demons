@@ -99,6 +99,10 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
         return send(res, 200, fs.readFileSync(path.join(root, 'index.html')), 'text/html; charset=utf-8');
       }
       if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...engine.summary(), version, routine: routines ? routines.latest() : null });
+      if (req.method === 'GET' && url.pathname === '/api/weather') { // the Weather screen
+        if (!routines) return send(res, 200, { place: null });
+        try { return send(res, 200, await routines.weatherData()); } catch { return send(res, 200, { error: 'failed' }); }
+      }
       // Wake-up mode, night mode, the weather and the morning briefing, by voice or typing.
       if (req.method === 'POST' && url.pathname === '/api/routines') {
         const { text } = await readJson(req);

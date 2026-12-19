@@ -13,7 +13,7 @@ const fakeLights = () => { const calls = []; return { calls, fade: async a => { 
 const fakeMusic = () => { const calls = []; return { calls, ready: () => true, act: async a => { calls.push(a); return 'ok'; } }; };
 const weatherFetch = async url => {
   if (url.includes('geocoding')) return { ok: true, json: async () => ({ results: [{ name: 'Chicago', admin1: 'Illinois', country_code: 'US', latitude: 41.9, longitude: -87.6 }] }) };
-  return { ok: true, json: async () => ({ current: { temperature_2m: 27.6, weather_code: 3 }, daily: { temperature_2m_max: [34.2], temperature_2m_min: [21.9], precipitation_probability_max: [60] } }) };
+  return { ok: true, json: async () => ({ current: { time: '2026-12-19T08:00', temperature_2m: 27.6, apparent_temperature: 20.1, wind_speed_10m: 9.4, weather_code: 3 }, hourly: { time: ['2026-12-19T07:00', '2026-12-19T08:00', '2026-12-19T09:00'], temperature_2m: [26, 27.6, 29], weather_code: [3, 3, 71] }, daily: { time: ['2026-12-19'], weather_code: [71], temperature_2m_max: [34.2], temperature_2m_min: [21.9], precipitation_probability_max: [60] } }) };
 };
 
 test('times: spoken and parsed', () => {
@@ -56,6 +56,9 @@ test('routines: voice settings, weather and briefing', async () => {
   const r = routines({ file, fetchFn: weatherFetch, engine, broker, symbols: ['ANT'], now });
   assert.equal((await r.handle("what's the weather")).say, 'Tell me your city first, for example: my city is Chicago.');
   assert.match((await r.handle('my city is Chicago')).say, /^Got it, Chicago, Illinois\. In Chicago it's 28 degrees and cloudy\. Today's high is 34 and the low is 22\. There's a 60 percent chance/);
+  const wd = await r.weatherData();
+  assert.equal(wd.place, 'Chicago'); assert.equal(wd.now.temp, 28); assert.equal(wd.now.feels, 20); assert.equal(wd.days[0].hi, 34);
+  assert.deepEqual(wd.hours.map(x => x.temp), [28, 29], 'the hours start now');
   assert.equal((await r.handle('wake me up at 6:30')).say, "Okay, I'll wake you at 6:30 AM. The lights start coming up 10 minutes before.");
   assert.equal((await r.handle('set bedtime to 10')).say, 'Okay, night mode starts at 10 PM.');
   assert.equal((await r.handle('lights out at 11:30')).say, 'Okay, lights out at 11:30 PM.');
