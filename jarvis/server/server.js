@@ -51,11 +51,18 @@ if (!state.warmedUp && warmupDays > 0) {
   }
 }
 
-let running = false;
+let running = false, tickErr = null;
 async function loop() {
   if (running) return;
   running = true;
-  try { await engine.tick(); } catch (e) { engine.note(`Tick error: ${e.message}`); console.error(e); }
+  try { await engine.tick(); engine.offline = false; if (tickErr) { console.log('Trading service: back online.'); tickErr = null; } }
+  catch (e) {
+    // When the internet or the trading service drops, say so once in plain words (and again every 10 minutes), not every few seconds.
+    const offline = /fetch failed|ENOTFOUND|ECONNRESET|ETIMEDOUT|EAI_AGAIN|network|timeout/i.test(`${e.message} ${e.cause && e.cause.code || ''}`);
+    engine.offline = offline;
+    const msg = offline ? "Can't reach the trading service right now (is the internet down?). I'll keep trying." : `Trading hit a problem: ${e.message}`;
+    if (!tickErr || tickErr.msg !== msg || Date.now() - tickErr.at > 10 * 60 * 1000) { engine.note(msg); console.error(msg); if (!offline) console.error(e); tickErr = { msg, at: Date.now() }; }
+  }
   running = false;
 }
 loop();

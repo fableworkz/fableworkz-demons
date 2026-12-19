@@ -868,6 +868,7 @@ body.lite .appScreen,body.lite #wx,body.lite .mnCard{animation:none}
   const wave = $('wave'), wctx = wave.getContext('2d');
   const start = Date.now();
   let speaking = false, level = 0, talkEnd = 0, lastSaid = '';
+  let videoOn = false; // declared early: the music view checks it while the page is still starting
 
   // Clock + uptime + simulated stats
   setInterval(() => {
@@ -1356,7 +1357,7 @@ body.lite .appScreen,body.lite #wx,body.lite .mnCard{animation:none}
   setInterval(() => { if (!document.hidden && !lyricsOpen()) pollMusic(); }, 4000);
   setInterval(() => { if (!document.hidden && lyricsOpen()) pollMusic(); }, 1500); // tighter timing while the lyrics show
   setInterval(tickMusic, 500);
-  pollMusic();
+  setTimeout(pollMusic, 0); // after the whole page has started, so every part it touches is ready
   // Where the music plays: a list of your Spotify devices to pick from.
   async function showDevices() {
     const box = $('pDevices');
@@ -2328,7 +2329,7 @@ body.lite .appScreen,body.lite #wx,body.lite .mnCard{animation:none}
     $('yt').hidden = !on; pageBody.classList.toggle('yt-on', on);
   }
   // The video plays on the main page where the lyrics go, with Jarvis moved into the corner.
-  let videoOn = false;
+  videoOn = false;
   function closeVideo() {
     if (!videoOn) return;
     videoOn = false; try { if (ytPlayer) ytPlayer.stopVideo(); } catch {}
@@ -2599,7 +2600,7 @@ body.lite .appScreen,body.lite #wx,body.lite .mnCard{animation:none}
     const s = tstate;
     $('mode').textContent = s.live ? 'LIVE MONEY' : 'PAPER ACCOUNT';
     $('mode').className = 'mode' + (s.live ? ' live' : '');
-    $('market').textContent = s.marketOpen === false ? 'Market closed. My practice bots start again when it opens.' : s.marketOpen ? 'Market open' : 'Connecting...';
+    $('market').textContent = s.tradingOffline ? "Can't reach the trading service. Check your internet; I'll keep trying." : s.marketOpen === false ? 'Market closed. My practice bots start again when it opens.' : s.marketOpen ? 'Market open' : 'Connecting...';
 
     $('quotes').innerHTML = s.symbols.map(sym => {
       const sig = s.signals[sym] || 'hold', pc = sinceOpen(s, sym);

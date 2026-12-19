@@ -139,7 +139,7 @@ export function createApp({ engine, root, fetchFn = globalThis.fetch, lights = n
         }
         return send(res, 200, fs.readFileSync(file), 'application/octet-stream');
       }
-      if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...engine.summary(), version, routine: routines ? routines.latest() : null, moneyWaiting: money ? money.waiting() : 0 });
+      if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...engine.summary(), tradingOffline: !!engine.offline, version, routine: routines ? routines.latest() : null, moneyWaiting: money ? money.waiting() : 0 });
       // Money ideas: suggestions only. Approve makes a plan to read; nothing is signed up for, bought, posted or sent.
       if (url.pathname.startsWith('/api/money')) {
         if (!money) return send(res, 200, { off: true, ideas: [] });
