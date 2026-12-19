@@ -52,6 +52,45 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
       child.stdin.end(prompt);
     });
   }
+  // Talk to Claude directly, with the model you picked. Same safety as above: words only, no tools, no files.
+  const MODELS = { haiku: 'haiku', sonnet: 'sonnet', opus: 'opus' };
+  let chatLog = [];
+  function chat(text, { model = 'sonnet', notes = '' } = {}) {
+    if (off) return Promise.resolve({ error: 'off' });
+    if (missing) return Promise.resolve({ error: 'missing' });
+    const m = MODELS[model] || 'sonnet';
+    const dir = path.join(os.tmpdir(), 'jarvis-claude');
+    try { fs.mkdirSync(dir, { recursive: true }); } catch {}
+    const past = chatLog.slice(-16).map(x => `${x.role === 'user' ? 'User' : 'Claude'}: ${x.content}`).join('\n\n');
+    const prompt = [
+      'You are Claude, made by Anthropic, chatting with the user inside Jarvis, their own assistant app on their Windows computer.',
+      'Help the way you would in a normal Claude chat. Write in plain text: short paragraphs, and simple lists starting with "- " when they help. No tables, no headings, no markdown symbols like ** or #.',
+      'Keep it as short as the question allows; the first sentence may be read out loud. You have no tools here: you cannot browse, see files or change anything on the computer, so say so if asked.',
+      notes ? `Things the user asked Jarvis to remember: ${notes}.` : '',
+      past ? `Conversation so far:\n\n${past}` : '',
+      `User: ${text}`, 'Claude:',
+    ].filter(Boolean).join('\n\n');
+    const args = ARGS.map(a => a === 'haiku' ? m : a);
+    return new Promise(resolve => {
+      let out = '', done = false, child;
+      const finish = v => { if (done) return; done = true; clearTimeout(timer); resolve(v); };
+      try { child = run(args, { cwd: dir, stdio: ['pipe', 'pipe', 'ignore'] }); }
+      catch { missing = true; return finish({ error: 'missing' }); }
+      const timer = setTimeout(() => { try { child.kill(); } catch {} finish({ error: 'slow' }); }, Math.max(timeoutMs, 180000));
+      child.on('error', e => { if (e.code === 'ENOENT') missing = true; finish({ error: missing ? 'missing' : 'failed' }); });
+      child.stdout.on('data', d => { out += d; });
+      child.on('close', code => {
+        if (code === 9009 || code === 127) { missing = true; return finish({ error: 'missing' }); }
+        const said = out.replace(/\*\*|__|`/g, '').replace(/^#+\s*/gm, '').trim();
+        if (code !== 0 || !said) return finish({ error: 'failed' });
+        chatLog.push({ role: 'user', content: text }, { role: 'assistant', content: said });
+        chatLog = chatLog.slice(-24);
+        finish({ say: said, model: m });
+      });
+      child.stdin.on('error', () => {});
+      child.stdin.end(prompt);
+    });
+  }
   // Is Claude Code on this computer? Runs "claude --version" once and remembers the answer.
   let found = null;
   function check() {
@@ -67,5 +106,5 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
       child.on('close', code => finish(code === 0));
     });
   }
-  return { ask, check, off: () => off, missing: () => missing };
+  return { ask, chat, newChat() { chatLog = []; }, check, off: () => off, missing: () => missing };
 }

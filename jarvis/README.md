@@ -85,25 +85,25 @@ Jarvis runs these by itself at set times, using this computer's clock. Keep Jarv
 
 The weather comes from Open-Meteo (free, no account). The news comes from Alpaca's free news feed with the keys you already have.
 
+## Talking to Claude
+
+Click the **Jarvis** button next to the message box and pick a Claude model, or say "talk to Claude", "use Claude Opus" or "use Claude Haiku". Your messages then go straight to Claude instead of Jarvis's own replies, and the button turns orange. Music, lights, routines, modes and timers still work as usual. Say "back to Jarvis" to switch back, or "new chat" to have Claude forget the conversation.
+
+- **Claude Haiku:** quick answers.
+- **Claude Sonnet:** smart everyday help.
+- **Claude Opus:** the smartest, slower, and uses the most of your Claude plan.
+
+It works through Claude Code on this computer, with your own Claude sign-in, so it uses your Claude plan's usage. Claude can only answer in words here: it can't browse, see your files or change anything. Short answers are read out loud; for long ones Jarvis reads the first sentence and the rest stays on the screen. If Claude Code isn't installed, install it, open a terminal, type `claude` and sign in once, then restart Jarvis. Say "status check" to see whether Jarvis can reach Claude.
+
 ## Modes
 
-Say one and the room changes. The phone remote has buttons for them too.
+Say one and the room changes.
 - **Focus mode:** "focus mode", "focus for 50 minutes", "let's study" or "lock in for an hour". Cool white light and focus music (25 minutes unless you say). When the time's up, the lights go warm, the music pauses, and Jarvis tells you to take a five-minute break, then tells you when the break's over. Ask "how long is left on focus". Change the music with "set my focus music to lofi beats".
 - **Gaming mode:** purple lights at full brightness.
 - **Movie mode:** the lights go down to a dim blue and the music pauses.
 - **Party mode:** the lights keep changing colour until you say "stop party mode".
 - **"I'm home":** warm lights, your music carries on, and the weather if you've set your city.
 - **"Normal mode":** ends any mode and puts the lights back to white.
-
-## Phone control
-
-Control Jarvis from your phone while you're home: music, lights, routines, questions, anything you'd type on the computer. It works on your home Wi-Fi only; nothing is opened to the internet.
-
-1. On the computer, say "turn on phone control". Jarvis restarts for a few seconds. If Windows asks whether Node.js may use the network, tick **Private networks** only and click **Allow**.
-2. Say "connect my phone". Jarvis shows an address like `http://192.168.1.23:8787/remote` and a code.
-3. On your phone, on the same Wi-Fi, open that address in Safari and type the code. Tap Share, then **Add to Home Screen**, to keep it like an app. Tap the microphone on your keyboard to talk instead of typing.
-
-The phone can't approve trades or do anything that would close unsaved work (shutting down, restarting, closing apps); those stay on the computer. Ten wrong codes lock that device out for ten minutes. Say "new phone code" to change the code, or "turn off phone control" to stop it. It doesn't work away from home: that would need something like Tailscale on both devices.
 
 ## Mini Jarvis
 

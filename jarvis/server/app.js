@@ -5,17 +5,21 @@ import path from 'node:path';
 import { readVersion } from './update.js';
 import { answer, smallTalk } from './ask.js';
 import { parseMusic } from './spotify.js';
-import { parseComputer } from './computer.js';
-import { isLoopback, isIpHost } from './phone.js';
 
 const send = (res, code, body, type = 'application/json') => {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
   res.end(type === 'application/json' ? JSON.stringify(body) : body);
 };
 
+const CLAUDE_SAY = {
+  missing: "I can't find Claude Code on this computer, so I can't reach Claude. Install Claude Code, open a terminal, type claude and sign in once with your Claude account, then restart Jarvis.",
+  off: 'Talking to Claude is turned off. Take the line CLAUDE_FALLBACK=off out of the .env file, then restart Jarvis.',
+  slow: 'Claude took too long to answer. Try again, or pick a faster model like Haiku.',
+  failed: "Claude didn't answer. If you're out of Claude usage for now, try again later. If it keeps happening, type claude in a terminal to check you're still signed in.",
+};
 const HEALTH = /\b(status check|system'?s? check|are you working|is everything working|what('?s| is) working|run a (check|diagnostic)|diagnostics?)\b/i;
 
-export function createApp({ engine, root, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, phone = null, remoteAddr = req => req.socket.remoteAddress }) {
+export function createApp({ engine, root, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null }) {
   async function readJson(req) {
     let body = '';
     for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
@@ -49,44 +53,10 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
     lastSay = say || lastSay;
     return { say, from };
   }
-  // A command from the phone remote. Same as typing on the computer, except nothing that needs a yes on the computer.
-  async function remote(text) {
-    const q = String(text || '').slice(0, 300).trim();
-    if (!q) return "Type something, or tap your keyboard's microphone and talk.";
-    if (/\b(approve|accept|reject)\b/i.test(q)) return 'Trades can only be approved on the computer, sir.';
-    if (routines) { const r = await routines.handle(q); if (r) return r.say; }
-    const m = parseMusic(q);
-    if (m && music) return music.act(m);
-    if (lights) { const r = await lights.handle(q); if (r) { if (routines) routines.release(); return r.say; } }
-    const c = parseComputer(q);
-    if (c && c.confirm) return "I'll only do that from the computer itself, sir, since it could close unsaved work.";
-    if (c && computer) { const r = await computer.handle(q); if (r) return r.say; }
-    const a = await ask(q);
-    return a.say || "Sorry, I didn't get that.";
-  }
   const version = readVersion(root); // the page reloads itself when this changes after an update
   return http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
-      // From another device (your phone): only the remote page and its commands, only with phone control on.
-      if (!isLoopback(remoteAddr(req))) {
-        if (!phone || !phone.on() || !isIpHost(req.headers.host)) {
-          if (req.method === 'GET') return send(res, 403, '<!DOCTYPE html><meta name="viewport" content="width=device-width"><body style="font:18px system-ui;padding:24px;background:#fff;color:#111">Phone control is off. On the computer, say "turn on phone control" to Jarvis, then "connect my phone".</body>', 'text/html; charset=utf-8');
-          return send(res, 403, { error: 'Refused.' });
-        }
-        if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) { res.writeHead(302, { Location: '/remote', 'Cache-Control': 'no-store' }); return res.end(); } // the phone gets the remote, not the computer page
-        if (req.method === 'GET' && url.pathname === '/remote') return send(res, 200, fs.readFileSync(path.join(root, 'remote.html')), 'text/html; charset=utf-8');
-        if (!(req.method === 'POST' && url.pathname === '/api/remote')) return send(res, 403, { error: 'Refused.' });
-      }
-      if (req.method === 'POST' && url.pathname === '/api/remote') {
-        if (!phone || !phone.on()) return send(res, 403, { error: 'Phone control is off.' });
-        if (req.headers.origin !== `http://${req.headers.host}`) return send(res, 403, { error: 'Refused.' }); // only the remote page itself
-        const ok = phone.check(req.headers['x-jarvis-code'], remoteAddr(req));
-        if (!ok.ok) return send(res, 401, { error: ok.locked ? 'Too many wrong codes. Wait ten minutes.' : 'Wrong code.' });
-        const { text } = await readJson(req);
-        return send(res, 200, { say: await remote(text) });
-      }
-      if (req.method === 'GET' && url.pathname === '/remote') return send(res, 200, fs.readFileSync(path.join(root, 'remote.html')), 'text/html; charset=utf-8');
       // Approving places orders, so only this page may POST. Browsers always send Origin on POST;
       // a request from another website open in your browser carries that site's origin and is refused.
       if (req.method === 'POST' && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.origin || '')) {
@@ -101,23 +71,6 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
         const { text } = await readJson(req);
         const r = routines ? await routines.handle(String(text || '')) : null;
         return send(res, 200, r || { notRoutine: true });
-      }
-      // Phone control: the address and code for your phone (only this computer's page can read them), and turning it on or off.
-      if (url.pathname === '/api/phone') {
-        if (req.headers['x-jarvis'] !== '1' || !/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host || '')) return send(res, 403, { error: 'Refused.' });
-        if (!phone) return send(res, 200, { on: false });
-        if (req.method === 'POST') {
-          const { on, newCode } = await readJson(req);
-          if (newCode) phone.newCode();
-          if (on != null) {
-            const was = phone.on(); phone.setOn(!!on);
-            if (was !== phone.on()) { // the server listens differently with phone control on, so it starts again
-              if (!onUpdate) return send(res, 200, { on: phone.on(), restart: false, code: phone.code(), urls: phone.urls(Number((req.headers.host || '').split(':')[1]) || 8787) });
-              send(res, 200, { on: phone.on(), restart: true, code: phone.code(), urls: phone.urls(Number((req.headers.host || '').split(':')[1]) || 8787) }); setTimeout(onUpdate, 300); return;
-            }
-          }
-        }
-        return send(res, 200, { on: phone.on(), code: phone.code(), urls: phone.urls(Number(req.headers.host.split(':')[1]) || 8787) });
       }
       if (req.method === 'GET' && url.pathname === '/api/report') return send(res, 200, engine.report());
       // Music: what's playing, and the player's buttons.
@@ -193,6 +146,16 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
         const r = lights ? await lights.handle(String(text || '')) : null;
         if (r && routines) routines.release(); // you changed the lights yourself, so the music may follow again
         return send(res, 200, r || { ok: false, notLights: true });
+      }
+      // Talking to Claude directly, with the model picked on the page.
+      if (req.method === 'POST' && url.pathname === '/api/claude') {
+        const { text, model, fresh } = await readJson(req);
+        if (!claude || !claude.chat) return send(res, 200, { error: 'missing', say: CLAUDE_SAY.missing });
+        if (fresh) { claude.newChat(); return send(res, 200, { say: 'Okay, new chat. Claude has forgotten this conversation.' }); }
+        if (claude.off()) return send(res, 200, { error: 'off', say: CLAUDE_SAY.off });
+        if (!(await claude.check())) return send(res, 200, { error: 'missing', say: CLAUDE_SAY.missing });
+        const r = await claude.chat(String(text || '').slice(0, 1800), { model: String(model || 'sonnet'), notes: notes ? notes.forTheAI() : '' });
+        return send(res, 200, r.say ? r : { error: r.error, say: CLAUDE_SAY[r.error] || CLAUDE_SAY.failed });
       }
       if (req.method === 'POST' && url.pathname === '/api/ask') { // everyday questions, answered from what Jarvis knows
         const { text, stream } = await readJson(req);

@@ -3,10 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import http from 'node:http';
 import { routines, parseTime, spoken } from '../routines.js';
-import { phoneAccess, isIpHost } from '../phone.js';
-import { createApp } from '../app.js';
 import { lightController } from '../lights.js';
 import { EventEmitter } from 'node:events';
 
@@ -123,59 +120,4 @@ test('lights: slow fade steps, can end off, and a manual change stops it', async
   sent.length = 0;
   await l.fade({ rgb: [255, 110, 30], brightness: 1, ms: 2000, everyMs: 1000, off: true });
   assert.deepEqual(sent.at(-1), { on: false });
-});
-
-test('phone: code, lockout and home-network addresses', () => {
-  let t = 0;
-  const p = phoneAccess({ file: tmp(), env: {}, now: () => t, nets: () => ({ wifi: [{ family: 'IPv4', internal: false, address: '192.168.1.23' }, { family: 'IPv4', internal: false, address: '8.8.8.8' }], lo: [{ family: 'IPv4', internal: true, address: '127.0.0.1' }] }) });
-  assert.match(p.code(), /^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
-  assert.ok(!p.on()); p.setOn(true); assert.ok(p.on());
-  assert.ok(p.check(p.code().toLowerCase().replace('-', ''), 'a').ok);
-  for (let i = 0; i < 10; i++) p.check('WRONG', 'b');
-  assert.ok(p.check(p.code(), 'b').locked, 'locked after ten wrong tries');
-  t = 700000; assert.ok(p.check(p.code(), 'b').ok, 'unlocked after ten minutes');
-  assert.deepEqual(p.urls(8787), ['http://192.168.1.23:8787/remote']);
-  assert.ok(isIpHost('192.168.1.23:8787')); assert.ok(!isIpHost('evil.example:8787'));
-});
-
-function req(port, { method = 'GET', path: p, headers = {}, body }) {
-  return new Promise((resolve, reject) => {
-    const r = http.request({ host: '127.0.0.1', port, method, path: p, headers }, res => {
-      let d = ''; res.on('data', c => d += c); res.on('end', () => resolve({ status: res.statusCode, json: (() => { try { return JSON.parse(d); } catch { return d; } })() }));
-    });
-    r.on('error', reject); if (body) r.write(JSON.stringify(body)); r.end();
-  });
-}
-
-test('app: phone remote only reaches the remote, with the code, and asks no yes-actions', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jr-'));
-  fs.writeFileSync(path.join(root, 'remote.html'), '<p>remote</p>');
-  const phone = phoneAccess({ file: path.join(root, 'p.json'), env: { PHONE: 'on' } });
-  const music = { ready: () => true, act: async a => `music ${a.act}`, nowPlaying: async () => ({}) };
-  const engine = { summary: () => ({ symbols: [] }), approve: async () => { throw new Error('must not approve'); } };
-  let addr = '192.168.1.40';
-  const server = createApp({ engine, root, phone, music, routines: routines({ file: path.join(root, 'r.json'), now: () => at(9) }), remoteAddr: () => addr });
-  await new Promise(r => server.listen(0, '127.0.0.1', r));
-  const port = server.address().port, host = `192.168.1.10:${port}`, origin = `http://${host}`;
-  try {
-    assert.equal((await req(port, { path: '/remote', headers: { host } })).status, 200);
-    assert.equal((await req(port, { path: '/api/state', headers: { host } })).status, 403, 'nothing else from the network');
-    assert.equal((await req(port, { path: '/', headers: { host } })).status, 302, 'the bare address goes to the remote');
-    assert.equal((await req(port, { method: 'POST', path: '/api/proposals/x/approve', headers: { host, origin } })).status, 403);
-    assert.equal((await req(port, { path: '/remote', headers: { host: `evil.example:${port}` } })).status, 403, 'names refused');
-    const send = (text, code = phone.code(), o = origin) => req(port, { method: 'POST', path: '/api/remote', headers: { host, origin: o, 'x-jarvis-code': code, 'content-type': 'application/json' }, body: { text } });
-    assert.equal((await send('pause', 'WRONG-CODE')).status, 401);
-    assert.equal((await send('pause', phone.code(), 'http://evil.example')).status, 403);
-    assert.equal((await send('pause')).json.say, 'music pause');
-    assert.equal((await send('approve the trade')).json.say, 'Trades can only be approved on the computer, sir.');
-    assert.match((await send('shut down my computer')).json.say, /only do that from the computer itself/);
-    assert.match((await send('wake me up at 6')).json.say, /6 AM/);
-    phone.setOn(false);
-    assert.equal((await req(port, { path: '/remote', headers: { host } })).status, 403, 'off means off');
-    // On this computer: the address and code, only for the Jarvis page.
-    addr = '127.0.0.1';
-    assert.equal((await req(port, { path: '/api/phone', headers: { host: `127.0.0.1:${port}` } })).status, 403);
-    const p = await req(port, { path: '/api/phone', headers: { host: `127.0.0.1:${port}`, 'x-jarvis': '1' } });
-    assert.equal(p.json.on, false); assert.equal(p.json.code, phone.code());
-  } finally { server.close(); }
 });

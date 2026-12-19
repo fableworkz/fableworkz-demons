@@ -1,6 +1,5 @@
 // Local Jarvis trading server. Run from the jarvis folder: node server/server.js
 // Listens on 127.0.0.1 only: the approve endpoint places orders, so it must not be reachable from other machines.
-// With phone control on, it also listens on your home network, but other devices only get the phone remote (see phone.js).
 import { createApp } from './app.js';
 import { warmup } from './warmup.js';
 import { alpaca } from './broker.js';
@@ -14,7 +13,6 @@ import { spotify } from './spotify.js';
 import { computerControl } from './computer.js';
 import { lyricsSource } from './lyrics.js';
 import { routines as makeRoutines } from './routines.js';
-import { phoneAccess } from './phone.js';
 import path from 'node:path';
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -73,21 +71,15 @@ const music = spotify({ env, file: path.join(root, 'data', 'spotify.json'), port
 const lights = lightController({ root, env });
 const routines = makeRoutines({ file: path.join(root, 'data', 'routines.json'), lights, music, engine, broker, symbols: cfg.symbols });
 setInterval(() => routines.tick().catch(e => console.error('Routines:', e.message)), 20000);
-const phone = phoneAccess({ file: path.join(root, 'data', 'phone.json'), env });
-const host = phone.on() ? '0.0.0.0' : '127.0.0.1';
-createApp({ engine, root, lights, routines, phone, brain, claude, notes: notesStore({ file: path.join(root, 'data', 'notes.json') }), music, computer: computerControl(), lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
+createApp({ engine, root, lights, routines, brain, claude, notes: notesStore({ file: path.join(root, 'data', 'notes.json') }), music, computer: computerControl(), lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
   if (e.code === 'EADDRINUSE') { console.log(`Something else is already using port ${port}, most likely another Jarvis window. Close the other one, then run npm start again.`); process.exit(2); }
   throw e;
-}).listen(port, host, async () => {
+}).listen(port, '127.0.0.1', async () => {
   console.log(`Jarvis on http://127.0.0.1:${port}  (${live ? 'LIVE MONEY' : 'paper account'}, tracking ${cfg.symbols.join(', ')})`);
   if (await brain.available()) {
     console.log(`Free AI model: on (${brain.model()}), getting it ready...`);
     brain.warm().then(ok => console.log(ok ? 'Free AI model: ready' : 'Free AI model: slow to start, it will load on the first question'));
   } else console.log('Free AI model: not installed (optional, see README)');
-  if (phone.on()) {
-    const u = phone.urls(port);
-    console.log(u.length ? `Phone control: on. On your phone (same Wi-Fi), open ${u[0]} and enter the code ${phone.code()}` : 'Phone control: on, but this computer is not on a home network right now.');
-  }
   console.log(music.ready() ? 'Spotify: connected' : music.configured() ? `Spotify: click Connect Spotify on the page to sign in` : 'Spotify: not set up (optional, see README)');
   console.log(claude.off() ? 'Claude backup: turned off' : await claude.check() ? 'Claude backup: ready (uses your Claude plan, last resort only)' : 'Claude backup: Claude Code not found (optional)');
 });

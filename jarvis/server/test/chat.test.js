@@ -182,3 +182,42 @@ test('the page gets the AI answer sentence by sentence', async () => {
   assert.match(r.headers.get('content-type'), /ndjson/);
   assert.deepEqual(lines, [{ part: 'First one.' }, { part: 'Second one.' }, { done: true, say: 'First one. Second one.', from: 'local' }]);
 });
+
+test('Talking to Claude directly: picked model, remembered conversation, no tools, new chat', async () => {
+  const spawnFn = fakeSpawn({ out: '**Sure.** Here is the plan.\n- step one\n' });
+  const c = claudeFallback({ spawnFn });
+  const r = await c.chat('help me plan my week', { model: 'opus' });
+  assert.deepEqual(r, { say: 'Sure. Here is the plan.\n- step one', model: 'opus' });
+  const [call] = spawnFn.calls;
+  assert.ok(call.args.includes('opus') && !call.args.includes('haiku'));
+  assert.ok(call.args.includes('--disallowedTools'));
+  assert.ok(!call.args.join(' ').includes('plan my week'), 'the message never goes on the command line');
+  assert.match(call.input, /You are Claude, made by Anthropic/);
+  await c.chat('and next week?', { model: 'nonsense' });
+  assert.ok(spawnFn.calls[1].args.includes('sonnet'), 'unknown models fall back to Sonnet');
+  assert.match(spawnFn.calls[1].input, /User: help me plan my week\n\nClaude: Sure\. Here is the plan\./);
+  c.newChat();
+  await c.chat('hi', {});
+  assert.ok(!/plan my week/.test(spawnFn.calls[2].input), 'a new chat starts empty');
+  assert.deepEqual(await claudeFallback({ env: { CLAUDE_FALLBACK: 'off' }, spawnFn }).chat('hi'), { error: 'off' });
+  assert.deepEqual(await claudeFallback({ spawnFn: fakeSpawn({ out: '', code: 1 }) }).chat('hi'), { error: 'failed' });
+});
+
+test('/api/claude answers with the picked model, and explains plainly when Claude Code is missing', async () => {
+  const engine = { summary: () => ({ symbols: [] }) };
+  const asked = [];
+  const claude = { off: () => false, check: async () => true, chat: async (t, o) => { asked.push([t, o.model]); return { say: 'Hi from Claude.', model: o.model }; }, newChat() { asked.push('new'); } };
+  const post = async (app, body) => {
+    const server = app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
+    const { port } = server.address();
+    const r = await fetch(`http://127.0.0.1:${port}/api/claude`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://127.0.0.1:${port}` }, body: JSON.stringify(body) });
+    server.close(); return r.json();
+  };
+  assert.deepEqual(await post(createApp({ engine, root: '.', claude }), { text: 'hello', model: 'haiku' }), { say: 'Hi from Claude.', model: 'haiku' });
+  assert.deepEqual(asked[0], ['hello', 'haiku']);
+  assert.match((await post(createApp({ engine, root: '.', claude }), { fresh: true })).say, /new chat/);
+  const gone = { ...claude, check: async () => false };
+  assert.match((await post(createApp({ engine, root: '.', claude: gone }), { text: 'hi' })).say, /can't find Claude Code/);
+  const off = { ...claude, off: () => true };
+  assert.equal((await post(createApp({ engine, root: '.', claude: off }), { text: 'hi' })).error, 'off');
+});

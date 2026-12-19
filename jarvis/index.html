@@ -467,6 +467,17 @@
   #stTitle { font: 700 19px/1.2 var(--read); }
   #stArtist { font-size: 14px; }
   #stView { margin-top: 46px; }
+/* Who answers: Jarvis or a Claude model */
+#bar{position:relative}
+#bar #modelBtn{width:auto;height:46px;padding:0 16px;border-radius:23px;font:600 14px var(--read,"Segoe UI"),system-ui,sans-serif;white-space:nowrap;background:rgba(255,255,255,.12);color:#fff}
+#bar #modelBtn.claude{background:#d97757;color:#fff}
+#modelMenu{position:absolute;left:6px;bottom:calc(100% + 10px);z-index:50;width:min(340px,90vw);display:flex;flex-direction:column;gap:4px;padding:8px;border-radius:18px;background:rgba(14,22,36,.97);border:1px solid rgba(255,255,255,.14);box-shadow:0 18px 50px rgba(0,0,0,.5)}
+#modelMenu[hidden]{display:none}
+#bar #modelMenu button{width:100%;height:auto;display:block;text-align:left;padding:10px 12px;border-radius:12px;background:transparent;color:#fff;font:14px var(--read,"Segoe UI"),system-ui,sans-serif}
+#bar #modelMenu button:hover,#bar #modelMenu button.now{background:rgba(255,255,255,.1)}
+#modelMenu b{display:block;font-weight:600}
+#modelMenu span{display:block;font-size:12.5px;color:rgba(255,255,255,.62);margin-top:2px}
+#log p.claude{border-left:3px solid #d97757!important;white-space:pre-wrap}
 /* One Jarvis at a time, and performance mode */
 #standbyNote{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:40px;text-align:center;font:20px/1.5 "Segoe UI",system-ui,sans-serif;color:#e8f6ff;background:rgba(3,8,16,.94)}
 body.lite *,body.lite *::before,body.lite *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;animation-play-state:paused!important}
@@ -588,6 +599,14 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
 
 <div id="bar">
   <button id="mic" title="Talk to Jarvis" aria-label="Talk to Jarvis"><svg viewBox="0 0 24 24"><path d="M12 14a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 14zm6-3.5a1 1 0 1 1 2 0A8 8 0 0 1 13 18.4V21h2.5a1 1 0 1 1 0 2h-7a1 1 0 1 1 0-2H11v-2.6A8 8 0 0 1 4 10.5a1 1 0 1 1 2 0 6 6 0 0 0 12 0z"/></svg></button>
+  <button id="modelBtn" type="button" title="Who answers: Jarvis or Claude" aria-haspopup="true">Jarvis</button>
+  <div id="modelMenu" hidden role="menu">
+    <button type="button" data-model="jarvis"><b>Jarvis</b><span>Fast and free. Runs your music, lights and routines.</span></button>
+    <button type="button" data-model="haiku"><b>Claude Haiku</b><span>Quick answers. Uses a little of your Claude plan.</span></button>
+    <button type="button" data-model="sonnet"><b>Claude Sonnet</b><span>Smart everyday help.</span></button>
+    <button type="button" data-model="opus"><b>Claude Opus</b><span>Smartest, slower. Uses the most of your Claude plan.</span></button>
+    <button type="button" data-model="new"><b>New chat</b><span>Claude forgets this conversation.</span></button>
+  </div>
   <input id="text" placeholder="Ask anything, like 'how are my investments doing'" autocomplete="off" aria-label="Message to Jarvis">
   <button id="send" title="Send" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 3.5a1 1 0 0 1 .7.3l6 6a1 1 0 1 1-1.4 1.4L13 6.9V20a1 1 0 1 1-2 0V6.9l-4.3 4.3a1 1 0 0 1-1.4-1.4l6-6a1 1 0 0 1 .7-.3z"/></svg></button>
 </div>
@@ -662,11 +681,11 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
   }
   drawWave();
 
-  function say(text) {
-    addLog(text, 'ai');
+  function say(text, who = 'ai', spoken = null) {
+    addLog(text, who === 'claude' ? 'claude' : 'ai');
     if (!('speechSynthesis' in window)) return;
     lastSaid = text;
-    const u = new SpeechSynthesisUtterance(text);
+    const u = new SpeechSynthesisUtterance(spoken || text);
     const voices = speechSynthesis.getVoices();
     const v = voices.find(v => /en[-_]GB/i.test(v.lang) && /male|daniel|google uk english male/i.test(v.name))
            || voices.find(v => /en/i.test(v.lang));
@@ -695,7 +714,8 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
   function addLog(text, who) {
     const p = document.createElement('p');
     if (who === 'you') p.className = 'you';
-    const tag = document.createElement('span'); tag.className = 'who'; tag.textContent = who === 'you' ? 'YOU: ' : 'JARVIS: ';
+    if (who === 'claude') p.className = 'claude';
+    const tag = document.createElement('span'); tag.className = 'who'; tag.textContent = who === 'you' ? 'YOU: ' : who === 'claude' ? 'CLAUDE: ' : 'JARVIS: ';
     p.append(tag, text);
     logEl.appendChild(p);
     logEl.scrollTop = logEl.scrollHeight;
@@ -870,10 +890,11 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
     if (nudge) { const v = Math.max(-2000, Math.min(3000, lyricOffset() + nudge * (/\ba lot\b/.test(q) ? 600 : 250))); try { localStorage.setItem('jarvis_lyric_offset', String(v)); } catch {} lyrIdx = -2; stIdx = -2; return say(nudge > 0 ? 'Okay, the lyrics will come a little later.' : 'Okay, the lyrics will come a little sooner.'); }
     if (/\b(sync|match|link)( my| the)? lights?( up)? (to|with) (the )?(music|song)|\b(lights?|room) (follow|dance to|match|react to|move with)( the)? (music|song|beat)|\bmusic lights? on\b/.test(q)) { setLightSync(true); return say(music && music.playing ? 'Your lights now follow the music.' : 'Your lights will follow the music when a song plays.'); }
     if (/\b(stop|turn off|unsync|don'?t) (syncing |sync )?(my |the )?lights?( with the music| following the music)?\b.*\b(music|sync|song)|\bstop syncing (my |the )?lights\b|\bmusic lights? off\b|\blights back to normal\b/.test(q)) { setLightSync(false); return say('Okay, your lights are back to normal and will stay put.'); }
+    { const pick = q.match(/\b(?:talk to|switch to|use|let me talk to|put me through to|go back to|back to)\s+(?:claude\s*)?(jarvis|claude|haiku|sonnet|opus)\b/);
+      if (pick) { const m = pick[1] === 'claude' ? (model() === 'jarvis' ? 'sonnet' : model()) : pick[1]; setModel(m); return say(m === 'jarvis' ? "It's me again, sir." : `You're talking to ${MODEL_NAMES[m]} now. Music, lights and routines still work. Say back to Jarvis any time.`); }
+      if (model() !== 'jarvis' && /^\W*(start a )?new (chat|conversation)\W*$/.test(q)) return claudeChat('', true); }
     if (/\b(turn off|stop|exit|no more) (performance|lite) mode\b|\b(normal|full|fancy) (visuals|graphics|look)\b/.test(q)) { try { localStorage.removeItem('jarvis_lite'); } catch {} document.body.classList.remove('lite'); return say('Full visuals are back.'); }
     if (/\b(performance|lite|lightweight) mode\b|\breduce (the )?lag\b|\b(you'?re|jarvis is|it'?s) (so |too )?(laggy|lagging|slow)\b/.test(q)) { try { localStorage.setItem('jarvis_lite', 'on'); } catch {} document.body.classList.add('lite'); return say('Performance mode is on. I turned off the glass blur and the glowing animations, so I use much less of your computer.'); }
-    // Phone control: the remote page for your phone, on your home Wi-Fi.
-    if (/\b(phone (control|remote|code)|(connect|pair|link|hook up) (my |the )?phone|control (you|jarvis) from my phone)\b/.test(q)) return phoneReply(q);
     // Wake-up mode, night mode, the weather, the news and the morning briefing.
     if (!memoryAsk && ROUTINE_WORDS.test(q)) {
       try {
@@ -896,9 +917,9 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
     const alertSet = alertReply(raw); if (alertSet) return say(alertSet);
     const timer = timerReply(raw); if (timer) return say(timer);
     const math = calc(raw); if (math) return say(math);
-    if (/joke/.test(q)) return say(jokes[Math.floor(Math.random()*jokes.length)]);
-    if (/^\W*(ok(ay)?\W+)?(thank|thanks|thx|ty)\b/.test(q)) return say('Always a pleasure, sir.');
-    if (/^\W*(((hey|hi|hello|ok(ay)?|yo)\s*)?(jarvis)?)?\W*((what'?s up|you there|sup|good (afternoon|evening))\W*)?$/.test(q)) return say('Good to hear from you. How may I help?');
+    if (model() === 'jarvis' && /joke/.test(q)) return say(jokes[Math.floor(Math.random()*jokes.length)]);
+    if (model() === 'jarvis' && /^\W*(ok(ay)?\W+)?(thank|thanks|thx|ty)\b/.test(q)) return say('Always a pleasure, sir.');
+    if (model() === 'jarvis' && /^\W*(((hey|hi|hello|ok(ay)?|yo)\s*)?(jarvis)?)?\W*((what'?s up|you there|sup|good (afternoon|evening))\W*)?$/.test(q)) return say('Good to hear from you. How may I help?');
     if (/^\W*(hey\s+)?(jarvis\W+)?(please\s+)?(update yourself|update jarvis|check for (an )?updates?|get (the )?(newest|latest) version|install (the )?update)\W*$/.test(q)) {
       try { const r = await fetch('/api/update', { method: 'POST' }); const j = await r.json(); return say(j.say); } catch { return say("I couldn't reach the black window."); }
     }
@@ -910,6 +931,7 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
     if (/\b(mini (mode|jarvis)|go small|make yourself small|shrink|minimi[sz]e yourself|pop ?out)\b/.test(q)) { if (mini && !mini.closed) return say("I'm already in the corner."); openMini(); return; }
     const pc = await computerCall({ text: raw });
     if (pc && pc.say) { if (pc.confirm) pendingYes = { token: pc.confirm, at: Date.now() }; refreshMusic(800); return say(pc.say); }
+    if (model() !== 'jarvis') return claudeChat(raw); // you picked a Claude model
     // Everything else goes to the computer: trading answers, then chat, then (last) Claude.
     const before = statusEl.textContent;
     if (!speaking) statusEl.textContent = 'THINKING';
@@ -1654,6 +1676,30 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
     if (left.length !== list.length) saveAlerts(left);
   }
 
+  // Who answers messages: Jarvis, or Claude with the model you picked. Remembered in this browser.
+  const MODEL_NAMES = { jarvis: 'Jarvis', haiku: 'Claude Haiku', sonnet: 'Claude Sonnet', opus: 'Claude Opus' };
+  const model = () => { try { const m = localStorage.getItem('jarvis_model'); return MODEL_NAMES[m] ? m : 'jarvis'; } catch { return 'jarvis'; } };
+  function setModel(m) {
+    try { localStorage.setItem('jarvis_model', m); } catch {}
+    const b = $('modelBtn'); b.textContent = MODEL_NAMES[m]; b.classList.toggle('claude', m !== 'jarvis');
+    $('text').placeholder = m === 'jarvis' ? "Ask anything, like 'how are my investments doing'" : `Message ${MODEL_NAMES[m]}. Music and lights commands still work.`;
+    document.querySelectorAll('#modelMenu [data-model]').forEach(x => x.classList.toggle('now', x.dataset.model === m));
+  }
+  async function claudeChat(text, fresh = false) {
+    const before = statusEl.textContent;
+    if (!speaking) statusEl.textContent = 'THINKING';
+    let j;
+    try { j = await (await fetch('/api/claude', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fresh ? { fresh: true } : { text, model: model() }) })).json(); }
+    catch { j = { say: "I couldn't reach the black window." }; }
+    if (statusEl.textContent === 'THINKING') statusEl.textContent = before;
+    const ans = j.say || "Claude didn't answer.";
+    if (!j.model) return say(ans);
+    // Short answers are read out; for long ones only the first sentence is, and the rest stays on the screen.
+    const first = (ans.match(/^[^\n]*?[.!?](\s|$)/) || [ans.split('\n')[0]])[0].trim();
+    if (ans.length <= 260) return say(ans, 'claude');
+    say(ans, 'claude', first + ' The rest is on the screen.');
+  }
+
   // Words that go to the wake-up and night routines on the server.
   const ROUTINE_WORDS = /\b(good ?morning|good ?night|night night|briefing|brief me|wake ?up|wake me|alarm|bedtime|bed time|night mode|wind ?down|lights out|my city|i live in|weather|forecast|temperature outside|how (cold|hot|warm) is it|is it (cold|hot|raining|snowing)|need an? (jacket|coat|umbrella)|news|routines?|going to (sleep|bed)|focus|study mode|lock in|(gaming|game|movie|film|party) (mode|time)|movie night|let'?s party|i'?m (back )?home|normal mode|mode off|time to game)\b/;
   let routineSaid = '';
@@ -1666,29 +1712,15 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
     if (Date.now() - r.at > 10 * 60000 || r.say === routineSaid) return; // too old, or already said in answer to you
     say(r.say);
   }
-  async function phoneReply(q) {
-    const call = (body) => fetch('/api/phone', body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Jarvis': '1' }, body: JSON.stringify(body) } : { headers: { 'X-Jarvis': '1' } }).then(r => r.json());
-    try {
-      if (/\b(turn off|disable|stop|no more)\b/.test(q)) {
-        const j = await call({ on: false });
-        return say(j.restart ? 'Turning off phone control. I will be back in a few seconds.' : 'Phone control is off now. Close the black window and run npm start again to finish.');
-      }
-      if (/\b(new|change|reset) (the |my )?(phone )?code\b/.test(q)) {
-        const j = await call({ newCode: true });
-        return say(`Your new phone code is ${j.code}. Your phone will ask for it again.`);
-      }
-      if (/\b(turn on|enable|start|set up)\b/.test(q)) {
-        const j = await call({ on: true });
-        if (j.restart) return say("Turning on phone control. I'll restart for a few seconds. If Windows asks whether Node.js may use the network, tick Private networks only and click Allow. Then say connect my phone.");
-        if (j.on && !j.urls) return say('Phone control is on.');
-        return say('Phone control is on. Close the black window and run npm start again so it takes effect, then say connect my phone.');
-      }
-      const j = await call();
-      if (!j.on) return say("Phone control is off. Say turn on phone control and I'll set it up. It works when your phone is on the same Wi-Fi as this computer.");
-      if (!j.urls || !j.urls.length) return say("Phone control is on, but this computer isn't on a home Wi-Fi network right now.");
-      return say(`On your phone, connected to the same Wi-Fi, open ${j.urls[0]} and type the code ${j.code}. In Safari you can tap Share, then Add to Home Screen, to keep it like an app.`);
-    } catch { return say("I couldn't reach the black window."); }
-  }
+  $('modelBtn').onclick = e => { e.stopPropagation(); $('modelMenu').hidden = !$('modelMenu').hidden; };
+  document.addEventListener('click', e => { if (!$('modelMenu').hidden && !$('modelMenu').contains(e.target)) $('modelMenu').hidden = true; });
+  $('modelMenu').addEventListener('click', e => {
+    const b = e.target.closest('[data-model]'); if (!b) return;
+    $('modelMenu').hidden = true;
+    if (b.dataset.model === 'new') { claudeChat('', true); return; }
+    setModel(b.dataset.model); $('text').focus();
+  });
+  setModel(model());
 
   async function pollServer() {
     if (standby) return;
