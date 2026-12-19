@@ -53,10 +53,18 @@ export function alpaca({ keyId, secret, live }) {
       return out;
     },
     // The latest headlines about these stocks (Alpaca's free news feed, same keys): [{ headline, source, at }].
-    async news(symbols, limit = 3) {
-      const q = new URLSearchParams({ symbols: symbols.join(','), limit: String(limit), sort: 'desc' });
+    async news(symbols, limit = 3, since = null) {
+      const q = new URLSearchParams({ symbols: symbols.join(','), limit: String(Math.min(50, limit)), sort: 'desc' });
+      if (since) q.set('start', new Date(since).toISOString());
       const res = await call(data, `/v1beta1/news?${q}`);
-      return ((res && res.news) || []).map(n => ({ headline: String(n.headline || ''), source: String(n.source || ''), at: Date.parse(n.created_at) || 0 }));
+      return ((res && res.news) || []).map(n => ({ headline: String(n.headline || ''), source: String(n.source || ''), at: Date.parse(n.created_at) || 0, symbols: Array.isArray(n.symbols) ? n.symbols.map(String) : [] }));
+    },
+    // Daily closing prices for the last few weeks, oldest first: [close, ...].
+    async daily(symbol, days = 40) {
+      const start = new Date(Date.now() - days * 86400000).toISOString();
+      const q = new URLSearchParams({ symbols: symbol, timeframe: '1Day', start, limit: '1000', feed: 'iex' });
+      const res = await call(data, `/v2/stocks/bars?${q}`);
+      return ((res.bars || {})[symbol] || []).map(b => b.c);
     },
     // Returns { SYMBOL: qty } for shares held in the account.
     async positions() {

@@ -18,8 +18,18 @@ export function initialState(cfg, now) {
 }
 
 export class Engine {
-  constructor({ broker, cfg, state, save = () => {}, now = () => Date.now() }) {
-    Object.assign(this, { broker, cfg, state, save, now });
+  constructor({ broker, cfg, state, save = () => {}, now = () => Date.now(), analysts = null }) {
+    Object.assign(this, { broker, cfg, state, save, now, analysts });
+  }
+
+  // Before a buy or a sell, the bots check what analysts and the news say (see analysts.js).
+  // No buy when the view is clearly bad; no sell when it's clearly good, unless the trade is already down 3% or more.
+  gate(symbol, side, price, entryPrice) {
+    const v = this.analysts ? this.analysts.view(symbol) : null;
+    if (!v) return true;
+    if (side === 'buy') return v.score > -0.3;
+    if (side === 'sell') return !(v.score >= 0.45 && (entryPrice == null || price >= entryPrice * 0.97));
+    return true;
   }
 
   note(msg) {
@@ -36,6 +46,7 @@ export class Engine {
       state.marketOpen = false; this.save(state); return;
     }
     state.marketOpen = true;
+    if (this.analysts) { try { await this.analysts.maybeRefresh(state.prices); } catch (e) { this.note(`Couldn't check analyst news: ${e.message}`); } }
 
     const closes = await this.broker.closes(cfg.symbols);
     for (const sym of cfg.symbols) {
@@ -57,7 +68,7 @@ export class Engine {
       for (const sym of cfg.symbols) {
         const c = closes[sym];
         if (!c || !c.length) continue;
-        trade(state.portfolios[v.id], v, sym, signal(v, c), state.prices[sym], c, now, { symbols: cfg.symbols.length, costBps: cfg.costBps });
+        trade(state.portfolios[v.id], v, sym, signal(v, c), state.prices[sym], c, now, { symbols: cfg.symbols.length, costBps: cfg.costBps, gate: (s, side, p, e) => this.gate(s, side, p, e) });
       }
     }
 
@@ -73,7 +84,7 @@ export class Engine {
         state.lastSignals[sym] = sig;
         // The leader's lessons apply to you too: no buy proposal in a setup it has learned loses money.
         if (sig === 'buy' && !held[sym]) {
-          if (avoids(champ, context(c, now))) state.day.skippedProposals++;
+          if (avoids(champ, context(c, now)) || !this.gate(sym, 'buy', state.prices[sym], null)) state.day.skippedProposals++;
           else this.propose(sym, 'buy', champ, now);
         }
         if (sig === 'sell' && held[sym] > 0) this.propose(sym, 'sell', champ, now, held[sym]);
@@ -101,12 +112,18 @@ export class Engine {
     const p = {
       id: `p${now.toString(36)}${symbol}`,
       symbol, side, qty, price,
-      reason: `My top practice bot would ${side} now. With practice money it is ${returnPct(state.portfolios[champ.id], state.prices).toFixed(1)}% so far.`,
+      reason: `My top practice bot would ${side} now. With practice money it is ${returnPct(state.portfolios[champ.id], state.prices).toFixed(1)}% so far.${this.viewLine(symbol)}`,
       status: 'pending', createdAt: now, expiresAt: now + cfg.proposalTtlMs,
     };
     state.proposals.push(p);
     if (state.proposals.length > 100) state.proposals.shift();
     this.note(`Trade idea: ${side} ${qty} ${symbol} at about $${price.toFixed(2)}. Waiting for your yes or no.`);
+  }
+
+  viewLine(symbol) {
+    const v = this.analysts ? this.analysts.view(symbol) : null;
+    if (!v) return '';
+    return ` Analysts and news lean ${v.lean}${v.reasons.length ? `: ${v.reasons.slice(0, 2).join('; ')}` : ''}.`;
   }
 
   closeDay(now) {
@@ -181,6 +198,7 @@ export class Engine {
       log: state.log.slice(-20).reverse(),
       lastReport: (state.reports || []).slice(-1)[0] || null,
       invest: investSummary(state.invest, state.prices, now),
+      analysts: this.analysts ? Object.fromEntries(cfg.symbols.map(s => [s, this.analysts.view(s)]).filter(([, v]) => v).map(([s, v]) => [s, { lean: v.lean, score: v.score, reasons: v.reasons }])) : {},
     };
   }
 }

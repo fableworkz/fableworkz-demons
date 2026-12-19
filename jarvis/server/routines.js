@@ -38,7 +38,7 @@ export function parseTime(text, night = false) {
   return `${pad(h)}:${pad(min)}`;
 }
 
-export function routines({ file, lights = null, music = null, engine = null, broker = null, symbols = [], fetchFn = fetch, now = () => new Date(), timers = globalThis }) {
+export function routines({ file, lights = null, music = null, engine = null, broker = null, symbols = [], analysts = null, fetchFn = fetch, now = () => new Date(), timers = globalThis }) {
   let s = structuredClone(DEFAULTS), last = {}, hold = null, latest = null, seq = 0;
   try { if (file && fs.existsSync(file)) { const j = JSON.parse(fs.readFileSync(file, 'utf8')); s = { ...s, ...j.settings, wake: { ...s.wake, ...(j.settings || {}).wake }, night: { ...s.night, ...(j.settings || {}).night } };
     if (s.night.time === '21:00' && s.night.out === '22:00') s.night = { ...s.night, time: '22:00', out: '01:30' }; // the first default times, moved later as you asked
@@ -110,6 +110,11 @@ export function routines({ file, lights = null, music = null, engine = null, bro
     if (s.place) parts.push(await weather());
     const prices = engine ? answer('prices', engine.summary()) : null;
     if (prices) parts.push(prices);
+    if (analysts) { // a short read on Anthropic, the stock you own
+      try { await analysts.maybeRefresh(engine ? engine.summary().prices : {}); } catch {}
+      const v = analysts.view(symbols.includes('ANT') ? 'ANT' : symbols[0]);
+      if (v) parts.push(`${v.name}: analysts and news lean ${v.lean}${v.reasons[0] ? `, with ${v.reasons[0]}` : ''}.`);
+    }
     parts.push(await news());
     if (!s.place) parts.push('Tell me your city and I can add the weather too.');
     return parts.join(' ');

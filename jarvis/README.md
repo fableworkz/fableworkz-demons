@@ -85,6 +85,14 @@ Jarvis runs these by itself at set times, using this computer's clock. Keep Jarv
 
 The weather comes from Open-Meteo (free, no account). The news comes from Alpaca's free news feed with the keys you already have.
 
+## Analysts and your Anthropic stock
+
+**The practice bots check analysts first.** Every half hour Jarvis reads the latest stock news from Alpaca's free news feed (the same keys you already use) and picks out analyst actions: upgrades, downgrades, buy or sell ratings, and raised or cut price targets. Together with other news and the last month's price trend, that makes one view per stock: leaning buy, hold or sell. The practice bots don't buy when the view is clearly bad, and don't sell when it's clearly good (unless the trade is already down 3% or more). Trade ideas say why, in plain words.
+
+**"Should I hold Anthropic?"** Ask "should I buy, sell or hold Anthropic?" or "what do analysts say about NVIDIA?" and Jarvis gives its read with the reasons. The morning briefing includes a one-line read on Anthropic too. It's a read of the data, not a sure thing and not financial advice. Jarvis can't see or trade your real shares (they're in Cash App).
+
+Optional: a free Finnhub key adds the count of analyst buy, hold and sell ratings. Sign up at finnhub.io, then put `FINNHUB_API_KEY=your key` in `.env`.
+
 ## Talking to Claude
 
 Click the round icon next to the message box (it shows who answers now) and pick a model by its icon: the ring is Jarvis, the lightning bolt Claude Haiku, the sparkle Claude Sonnet and the gem Claude Opus. Hover an icon to see its name. Or say "talk to Claude", "use Claude Opus" or "use Claude Haiku". Your messages then go straight to Claude instead of Jarvis's own replies. Music, lights, routines, modes and timers still work as usual. Say "back to Jarvis" to switch back, or "new chat" to have Claude forget the conversation.

@@ -1008,6 +1008,10 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
       if (model() !== 'jarvis' && /^\W*(start a )?new (chat|conversation)\W*$/.test(q)) return claudeChat('', true); }
     if (/\b(turn off|stop|exit|no more) (performance|lite) mode\b|\b(normal|full|fancy) (visuals|graphics|look)\b/.test(q)) { try { localStorage.removeItem('jarvis_lite'); } catch {} document.body.classList.remove('lite'); return say('Full visuals are back.'); }
     if (/\b(performance|lite|lightweight) mode\b|\breduce (the )?lag\b|\b(you'?re|jarvis is|it'?s) (so |too )?(laggy|lagging|slow)\b/.test(q)) { try { localStorage.setItem('jarvis_lite', 'on'); } catch {} document.body.classList.add('lite'); return say('Performance mode is on. I turned off the glass blur and the glowing animations, so I use much less of your computer.'); }
+    // "Should I hold Anthropic?": Jarvis's read of analysts, news and the price trend, whoever you're talking to.
+    if (!memoryAsk && /\b(should i|buy|sell|hold|keep|analysts?)\b/.test(q) && /\b(stocks?|shares?|anthropic|nvidia|ant|nvda|analysts?)\b/.test(q)) {
+      try { const j = await (await fetch('/api/advice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw }) })).json(); if (j.say) return say(j.say); } catch {}
+    }
     // Wake-up mode, night mode, the weather, the news and the morning briefing.
     if (!memoryAsk && ROUTINE_WORDS.test(q)) {
       try {

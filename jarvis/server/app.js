@@ -3,6 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { readVersion } from './update.js';
+import { advise } from './analysts.js';
 import { answer, smallTalk } from './ask.js';
 import { parseMusic } from './spotify.js';
 
@@ -19,7 +20,7 @@ const CLAUDE_SAY = {
 };
 const HEALTH = /\b(status check|system'?s? check|are you working|is everything working|what('?s| is) working|run a (check|diagnostic)|diagnostics?)\b/i;
 
-export function createApp({ engine, root, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null }) {
+export function createApp({ engine, root, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null }) {
   async function readJson(req) {
     let body = '';
     for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
@@ -35,12 +36,24 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
     else parts.push('Asking Claude is turned off.');
     return `All good, sir. ${parts.join(' ')}`;
   }
+  // "Should I hold Anthropic?": a read of analysts, news and the price trend. Advice only; Jarvis can't touch your real shares.
+  const ADVICE = /\b(should i|do i|would you|is it (a )?good (time|idea) to|worth|time to)\b.*\b(buy|sell|hold|keep|get rid|get more|add)\b|\b(buy|sell|hold),? (or|and) (buy|sell|hold)\b|\bwhat do (the )?analysts (say|think)\b|\banalysts?'? (rating|opinion|view|take)s?\b/i;
+  async function advice(q) {
+    const syms = engine.summary().symbols || [];
+    if (!analysts || !ADVICE.test(q)) return null;
+    if (!/\b(stocks?|shares?|position|anthropic|nvidia|analysts?)\b/i.test(q) && !syms.some(s => new RegExp(`\\b${s}\\b`, 'i').test(q))) return null; // "should I keep the lights on" isn't about stocks
+    const sym = /\b(nvidia|nvda)\b/i.test(q) && syms.includes('NVDA') ? 'NVDA' : syms.find(s => new RegExp(`\\b${s}\\b`, 'i').test(q)) || (syms.includes('ANT') ? 'ANT' : syms[0]);
+    try { await analysts.maybeRefresh(engine.summary().prices || {}); } catch {}
+    return advise(analysts.view(sym)) || "I couldn't get analyst news just now, so I can't give you a read. Try again in a bit.";
+  }
   // Everyday questions: Jarvis's own replies first, then a free AI model on this computer, and Claude only as the last resort.
   async function ask(q, onPart = null) {
     const st = engine.summary();
     const noted = notes ? notes.handle(q) : null;
     if (noted) { lastSay = noted; return { say: noted, from: 'jarvis' }; }
     if (HEALTH.test(q)) return { say: await health(st), from: 'jarvis' };
+    const adv = await advice(q);
+    if (adv) { lastSay = adv; return { say: adv, from: 'jarvis' }; }
     // Trading facts come from Jarvis itself, so the numbers are always right.
     const exact = answer(q, st);
     if (exact) { lastSay = exact; if (brain) brain.note(q, exact); return { say: exact, from: 'jarvis' }; }
@@ -75,6 +88,7 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
     const st = engine.summary();
     const facts = [answer('how is paper trading going', st), answer('prices', st)].filter(Boolean).join(' ');
     if (facts) now.push(`Practice trading: ${facts}`);
+    for (const [sym, v] of Object.entries(st.analysts || {})) now.push(`Analysts and news on ${sym}: leaning ${v.lean} (${v.reasons.slice(0, 3).join('; ')}). Present this as a read of the data, never as certain or as financial advice.`);
     parts.push(`Right now:\n${now.join('\n')}`);
     return parts.filter(Boolean).join('\n\n');
   }
@@ -102,6 +116,11 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
       if (req.method === 'GET' && url.pathname === '/api/weather') { // the Weather screen
         if (!routines) return send(res, 200, { place: null });
         try { return send(res, 200, await routines.weatherData()); } catch { return send(res, 200, { error: 'failed' }); }
+      }
+      if (req.method === 'POST' && url.pathname === '/api/advice') { // hold, buy or sell read, whoever you're talking to
+        const { text } = await readJson(req);
+        const say = await advice(String(text || ''));
+        return send(res, 200, say ? { say } : { notAdvice: true });
       }
       // Wake-up mode, night mode, the weather and the morning briefing, by voice or typing.
       if (req.method === 'POST' && url.pathname === '/api/routines') {

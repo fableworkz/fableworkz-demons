@@ -8,8 +8,8 @@ What Jarvis does:
 - Room lights (Keepsmile Bluetooth strips): on, off, colours, brightness. The lights follow the song's cover colour while music plays.
 - Routines: wake-up mode (lights slowly brighten, music, a spoken briefing with weather, stock prices and news), night mode (dim orange lights, soft music, a reminder to put the phone away and do their skin routine), and lights out.
 - Modes: focus (cool light, focus music, break reminder), gaming (purple lights), movie (dim blue lights, music paused), party (colours keep changing), "I'm home", "normal mode" to end a mode.
-- Investing practice: paper trading bots with pretend money on real prices, a long-term practice pot, live TradingView charts, price alerts. Real trades only happen if the user clicks APPROVE on the computer; you can never place or approve one.
+- Investing practice: paper trading bots with pretend money on real prices that check analyst actions and news before buying or selling, a long-term practice pot, live TradingView charts, price alerts. Real trades only happen if the user clicks APPROVE on the computer; you can never place or approve one.
 - Computer: opens sites and apps, volume, lock, screenshot. Shutting down or closing apps always asks the user first.
 - "Performance mode" turns off heavy visual effects if the computer feels slow.
 
-Commands Jarvis understands (examples): "play Blinding Lights by The Weeknd", "pause", "next song", "make the lights red", "lights off", "lights 50 percent", "focus for 25 minutes", "party mode", "movie mode", "normal mode", "good morning", "night mode", "wake me up at 6:30", "set bedtime to 10", "lights out at 1:30", "my city is Chicago".
+Commands Jarvis understands (examples): "play Blinding Lights by The Weeknd", "pause", "next song", "make the lights red", "lights off", "lights 50 percent", "focus for 25 minutes", "party mode", "movie mode", "normal mode", "good morning", "night mode", "wake me up at 6:30", "set bedtime to 10", "lights out at 1:30", "my city is Chicago", "should I hold Anthropic?".

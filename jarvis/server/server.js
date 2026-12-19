@@ -13,6 +13,7 @@ import { spotify } from './spotify.js';
 import { computerControl } from './computer.js';
 import { lyricsSource } from './lyrics.js';
 import { youtube } from './youtube.js';
+import { analystWatch } from './analysts.js';
 import { routines as makeRoutines } from './routines.js';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -29,7 +30,8 @@ const live = env.ALPACA_LIVE === 'true';
 const state = loadState(() => initialState(cfg, Date.now()));
 
 const broker = alpaca({ keyId: env.ALPACA_KEY_ID, secret: env.ALPACA_SECRET, live });
-const engine = new Engine({ broker, cfg, state, save });
+const analysts = analystWatch({ broker, env, symbols: cfg.symbols });
+const engine = new Engine({ broker, cfg, state, save, analysts });
 
 // First start only: practice on recent history before trading live prices.
 const warmupDays = Number(env.WARMUP_DAYS ?? 10);
@@ -75,9 +77,9 @@ try {
   if (!fs.existsSync(about)) { fs.mkdirSync(path.dirname(about), { recursive: true }); fs.writeFileSync(about, '# About me, for Claude inside Jarvis\n# Write anything you want Claude to know when you talk to it in Jarvis: your name, what you are working on,\n# how you like answers. Lines starting with # are ignored. This file stays on your computer.\n\n'); }
 } catch {}
 const lights = lightController({ root, env });
-const routines = makeRoutines({ file: path.join(root, 'data', 'routines.json'), lights, music, engine, broker, symbols: cfg.symbols });
+const routines = makeRoutines({ file: path.join(root, 'data', 'routines.json'), lights, music, engine, broker, symbols: cfg.symbols, analysts });
 setInterval(() => routines.tick().catch(e => console.error('Routines:', e.message)), 20000);
-createApp({ engine, root, lights, routines, youtube: youtube({ env }), brain, claude, notes: notesStore({ file: path.join(root, 'data', 'notes.json') }), music, computer: computerControl(), lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
+createApp({ engine, root, lights, routines, analysts, youtube: youtube({ env }), brain, claude, notes: notesStore({ file: path.join(root, 'data', 'notes.json') }), music, computer: computerControl(), lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
   if (e.code === 'EADDRINUSE') { console.log(`Something else is already using port ${port}, most likely another Jarvis window. Close the other one, then run npm start again.`); process.exit(2); }
   throw e;
 }).listen(port, '127.0.0.1', async () => {

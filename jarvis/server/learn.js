@@ -42,11 +42,13 @@ export function trade(pf, variant, symbol, sig, price, closes, t, opts) {
   if (sig === 'buy' && held === 0) {
     const key = context(closes, t);
     if (avoids(variant, key)) { pf.skipped = (pf.skipped || 0) + 1; return 'skipped'; }
+    if (opts.gate && !opts.gate(symbol, 'buy', price, null)) { pf.skipped = (pf.skipped || 0) + 1; return 'skipped'; } // analysts and news say no
     step(pf, symbol, sig, price, opts);
     if (pf.positions[symbol]) { (pf.entries ||= {})[symbol] = { price, key }; return 'bought'; }
     return 'none';
   }
   if (sig === 'sell' && held > 0) {
+    if (opts.gate && !opts.gate(symbol, 'sell', price, pf.entries && pf.entries[symbol] ? pf.entries[symbol].price : null)) return 'held'; // analysts and news say keep it
     step(pf, symbol, sig, price, opts);
     const entry = pf.entries && pf.entries[symbol];
     if (entry) {
