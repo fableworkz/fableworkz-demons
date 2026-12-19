@@ -111,6 +111,11 @@ export function computerControl({ platform = os.platform(), spawnFn = spawn, now
       }
       return { say: (await run(a.run)) ? a.say : "That didn't work on this computer." };
     },
+    // Opens one of Jarvis's own text files in Notepad, like your "about me" note for Claude.
+    async openNote(file) {
+      if (platform !== 'win32') return { say: 'Opening files only works on Windows.' };
+      return { say: (await run(['notepad.exe', [file]])) ? 'Opened your about me note in Notepad. Write anything you want Claude to know, then save it.' : "I couldn't open Notepad." };
+    },
     // The yes (or no) to an action that was waiting.
     async confirm(token, yes) {
       const w = waiting.get(token);

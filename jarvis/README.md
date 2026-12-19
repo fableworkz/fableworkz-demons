@@ -93,7 +93,15 @@ Click the **Jarvis** button next to the message box and pick a Claude model, or 
 - **Claude Sonnet:** smart everyday help.
 - **Claude Opus:** the smartest, slower, and uses the most of your Claude plan.
 
-It works through Claude Code on this computer, with your own Claude sign-in, so it uses your Claude plan's usage. Claude can only answer in words here: it can't browse, see your files or change anything. Short answers are read out loud; for long ones Jarvis reads the first sentence and the rest stays on the screen. If Claude Code isn't installed, install it, open a terminal, type `claude` and sign in once, then restart Jarvis. Say "status check" to see whether Jarvis can reach Claude.
+**What Claude knows here.** Each time, Claude gets a short guide to Jarvis (what it can do and its commands, from `claude-context.md`), what's going on right now (the song playing, your wake-up and night times, your city, how practice trading is going), the things you asked Jarvis to remember, and your own note in `data/about-me.md` (say "edit about me" to open it in Notepad; it never leaves your computer). It also remembers your conversation with it after Jarvis restarts, until you say "new chat". It does not see your chats in the Claude app.
+
+**Claude can work the room.** Ask Claude "make the lights blue", "play some lofi" or "start focus mode" and it asks Jarvis to do it: music, lights, modes and routines only, never computer, money or trading commands.
+
+It works through Claude Code on this computer, with your own Claude sign-in, so it uses your Claude plan's usage. Claude can't browse the web, see your files or change Jarvis's code. Short answers are read out loud; for long ones Jarvis reads the first sentence and the rest stays on the screen. If Claude Code isn't installed, install it, open a terminal, type `claude` and sign in once, then restart Jarvis. Say "status check" to see whether Jarvis can reach Claude.
+
+## YouTube
+
+Click the play button next to the message box, or say "open YouTube", to search and watch YouTube videos inside Jarvis. Say "play lofi hip hop on YouTube" to start the top result right away, "search YouTube for Minecraft builds" to see results, "pause the video", and "close YouTube". Spotify pauses while a video plays. Videos play in YouTube's own player; some creators don't allow that, and those show an Open on YouTube button instead. Search reads YouTube's normal results page from your computer. If you ever get a free YouTube Data API key, put it in `.env` as `YOUTUBE_API_KEY` and Jarvis uses that instead.
 
 ## Modes
 

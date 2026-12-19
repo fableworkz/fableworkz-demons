@@ -206,18 +206,52 @@ test('Talking to Claude directly: picked model, remembered conversation, no tool
 test('/api/claude answers with the picked model, and explains plainly when Claude Code is missing', async () => {
   const engine = { summary: () => ({ symbols: [] }) };
   const asked = [];
-  const claude = { off: () => false, check: async () => true, chat: async (t, o) => { asked.push([t, o.model]); return { say: 'Hi from Claude.', model: o.model }; }, newChat() { asked.push('new'); } };
+  const claude = { off: () => false, check: async () => true, chat: async (t, o) => { asked.push([t, o.model, o.context]); return { say: 'Hi from Claude.', model: o.model }; }, newChat() { asked.push('new'); } };
   const post = async (app, body) => {
     const server = app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
     const { port } = server.address();
     const r = await fetch(`http://127.0.0.1:${port}/api/claude`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://127.0.0.1:${port}` }, body: JSON.stringify(body) });
     server.close(); return r.json();
   };
-  assert.deepEqual(await post(createApp({ engine, root: '.', claude }), { text: 'hello', model: 'haiku' }), { say: 'Hi from Claude.', model: 'haiku' });
-  assert.deepEqual(asked[0], ['hello', 'haiku']);
+  const first = await post(createApp({ engine, root: '.', claude }), { text: 'hello', model: 'haiku' });
+  assert.equal(first.say, 'Hi from Claude.'); assert.equal(first.model, 'haiku');
+  assert.deepEqual(asked[0].slice(0, 2), ['hello', 'haiku']);
+  assert.match(asked[0][2], /Right now:/);
   assert.match((await post(createApp({ engine, root: '.', claude }), { fresh: true })).say, /new chat/);
   const gone = { ...claude, check: async () => false };
   assert.match((await post(createApp({ engine, root: '.', claude: gone }), { text: 'hi' })).say, /can't find Claude Code/);
   const off = { ...claude, off: () => true };
   assert.equal((await post(createApp({ engine, root: '.', claude: off }), { text: 'hi' })).error, 'off');
+});
+
+test('Claude inside Jarvis: knows about Jarvis, runs only room commands, remembers across restarts', async () => {
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jc-'));
+  fs.mkdirSync(path.join(root, 'data'));
+  fs.writeFileSync(path.join(root, 'claude-context.md'), 'About Jarvis: it plays music.');
+  fs.writeFileSync(path.join(root, 'data', 'about-me.md'), '# About me\nI like purple.');
+  let seen = null;
+  const claude = { off: () => false, check: async () => true, chat: async (t, o) => { seen = o.context; return { say: 'Sure, going purple.\nACTION: make the lights purple\nACTION: shut down my computer', model: 'sonnet' }; } };
+  const lightsAsked = [];
+  const lights = { handle: async t => { lightsAsked.push(t); return /purple/.test(t) ? { ok: true, say: 'Lights purple.' } : null; } };
+  const computerAsked = [];
+  const computer = { handle: async t => { computerAsked.push(t); return { say: 'Shutting down.' }; } };
+  const app = createApp({ engine: { summary: () => ({ symbols: [] }) }, root, claude, lights, computer });
+  const server = app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
+  const { port } = server.address();
+  const r = await (await fetch(`http://127.0.0.1:${port}/api/claude`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ text: 'make it purple', model: 'sonnet' }) })).json();
+  server.close();
+  assert.equal(r.say, 'Sure, going purple.');
+  assert.deepEqual(r.done, ['Lights purple.']);
+  assert.equal(computerAsked.length, 0, 'never computer commands');
+  assert.match(seen, /About Jarvis: it plays music\./); assert.match(seen, /I like purple\./);
+  // the conversation survives a restart
+  const file = path.join(root, 'data', 'claude-chat.json');
+  const c1 = claudeFallback({ spawnFn: fakeSpawn({ out: 'Noted.' }), chatFile: file });
+  await c1.chat('my favourite song is Colder');
+  const spawn2 = fakeSpawn({ out: 'Colder.' });
+  const c2 = claudeFallback({ spawnFn: spawn2, chatFile: file });
+  await c2.chat('what is my favourite song?');
+  assert.match(spawn2.calls[0].input, /User: my favourite song is Colder/);
+  c2.newChat(); assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), []);
 });

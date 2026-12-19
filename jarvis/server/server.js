@@ -12,6 +12,7 @@ import { notesStore } from './memory.js';
 import { spotify } from './spotify.js';
 import { computerControl } from './computer.js';
 import { lyricsSource } from './lyrics.js';
+import { youtube } from './youtube.js';
 import { routines as makeRoutines } from './routines.js';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -55,7 +56,7 @@ loop();
 setInterval(loop, cfg.tickMs);
 
 const port = Number(env.PORT || 8787);
-const brain = chatBrain({ env }), claude = claudeFallback({ env });
+const brain = chatBrain({ env }), claude = claudeFallback({ env, chatFile: path.join(root, 'data', 'claude-chat.json') });
 // Opens the Spotify app quietly (minimised) when music is asked for and nothing is playing anywhere. Windows only.
 function launchSpotify() {
   if (process.platform !== 'win32') return false;
@@ -68,10 +69,15 @@ function launchSpotify() {
   } catch { return false; }
 }
 const music = spotify({ env, file: path.join(root, 'data', 'spotify.json'), port, launchApp: env.SPOTIFY_OPEN_APP === 'off' ? null : launchSpotify });
+// A note you can write for Claude inside Jarvis (stays on this computer, never uploaded or changed by updates).
+try {
+  const about = path.join(root, 'data', 'about-me.md');
+  if (!fs.existsSync(about)) { fs.mkdirSync(path.dirname(about), { recursive: true }); fs.writeFileSync(about, '# About me, for Claude inside Jarvis\n# Write anything you want Claude to know when you talk to it in Jarvis: your name, what you are working on,\n# how you like answers. Lines starting with # are ignored. This file stays on your computer.\n\n'); }
+} catch {}
 const lights = lightController({ root, env });
 const routines = makeRoutines({ file: path.join(root, 'data', 'routines.json'), lights, music, engine, broker, symbols: cfg.symbols });
 setInterval(() => routines.tick().catch(e => console.error('Routines:', e.message)), 20000);
-createApp({ engine, root, lights, routines, brain, claude, notes: notesStore({ file: path.join(root, 'data', 'notes.json') }), music, computer: computerControl(), lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
+createApp({ engine, root, lights, routines, youtube: youtube({ env }), brain, claude, notes: notesStore({ file: path.join(root, 'data', 'notes.json') }), music, computer: computerControl(), lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
   if (e.code === 'EADDRINUSE') { console.log(`Something else is already using port ${port}, most likely another Jarvis window. Close the other one, then run npm start again.`); process.exit(2); }
   throw e;
 }).listen(port, '127.0.0.1', async () => {

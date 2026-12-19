@@ -19,7 +19,7 @@ const CLAUDE_SAY = {
 };
 const HEALTH = /\b(status check|system'?s? check|are you working|is everything working|what('?s| is) working|run a (check|diagnostic)|diagnostics?)\b/i;
 
-export function createApp({ engine, root, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null }) {
+export function createApp({ engine, root, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null }) {
   async function readJson(req) {
     let body = '';
     for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
@@ -52,6 +52,39 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
     if (say && brain && from !== 'local') brain.note(q, say);
     lastSay = say || lastSay;
     return { say, from };
+  }
+  // What Claude gets to know inside Jarvis: what Jarvis is and can do, what you wrote about yourself, and what's going on right now.
+  async function claudeContext() {
+    const read = f => { try { return fs.readFileSync(path.join(root, f), 'utf8').slice(0, 6000).trim(); } catch { return ''; } };
+    const parts = [read('claude-context.md')];
+    const about = read(path.join('data', 'about-me.md')).replace(/^#.*$/gm, '').trim();
+    if (about) parts.push(`What the user wrote about themselves for you:\n${about}`);
+    const now = [];
+    now.push(`It is ${new Date().toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit', month: 'long', day: 'numeric' })} on their computer.`);
+    try {
+      if (music && music.ready && music.ready()) {
+        const n = await music.nowPlaying();
+        if (n && n.item) now.push(`Music: ${n.playing ? 'playing' : 'paused on'} ${n.item.name} by ${n.item.artists}${n.device ? ` on ${n.device}` : ''}.`);
+      }
+    } catch {}
+    if (routines) {
+      const st = routines.settings();
+      now.push(routines.describe());
+      if (st.place) now.push(`Their city for the weather: ${st.place.name}.`);
+    }
+    const st = engine.summary();
+    const facts = [answer('how is paper trading going', st), answer('prices', st)].filter(Boolean).join(' ');
+    if (facts) now.push(`Practice trading: ${facts}`);
+    parts.push(`Right now:\n${now.join('\n')}`);
+    return parts.filter(Boolean).join('\n\n');
+  }
+  // A room command from Claude. Anything that isn't music, lights, a mode or a routine is ignored.
+  async function roomAction(text) {
+    if (routines) { const r = await routines.handle(text); if (r) return r.say; }
+    const m = parseMusic(text);
+    if (m && music) return music.act(m);
+    if (lights) { const r = await lights.handle(text); if (r) return r.say; }
+    return null;
   }
   const version = readVersion(root); // the page reloads itself when this changes after an update
   return http.createServer(async (req, res) => {
@@ -88,6 +121,11 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
         const token = music ? await music.playerToken() : null;
         return send(res, 200, { token, streaming: !!token });
       }
+      if (req.method === 'GET' && url.pathname === '/api/youtube') { // video search for the player inside Jarvis
+        if (!youtube) return send(res, 200, { error: 'off', results: [] });
+        try { return send(res, 200, { results: await youtube.search(url.searchParams.get('q') || '') }); }
+        catch { return send(res, 200, { error: 'failed', results: [] }); }
+      }
       if (req.method === 'GET' && url.pathname === '/api/music/queue') return send(res, 200, music && music.ready() ? await music.queue() : []);
       if (req.method === 'GET' && url.pathname === '/api/music/lyrics') { // lyrics for the song playing now
         const n = music && music.ready() ? await music.nowPlaying() : null;
@@ -120,6 +158,7 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
         const { text, token, yes } = await readJson(req);
         if (token) return send(res, 200, computer ? await computer.confirm(String(token), !!yes) : { say: 'That expired.' });
         const q = String(text || ''), m = parseMusic(q);
+        if (computer && computer.openNote && /^\W*(open|edit|show|change)( my| the)? about me( file| note)?\W*$/i.test(q)) return send(res, 200, await computer.openNote(path.join(root, 'data', 'about-me.md')));
         if (m && music) return send(res, 200, { say: await music.act(m) });
         const r = computer ? await computer.handle(q) : null;
         return send(res, 200, r || { notComputer: true });
@@ -154,8 +193,14 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
         if (fresh) { claude.newChat(); return send(res, 200, { say: 'Okay, new chat. Claude has forgotten this conversation.' }); }
         if (claude.off()) return send(res, 200, { error: 'off', say: CLAUDE_SAY.off });
         if (!(await claude.check())) return send(res, 200, { error: 'missing', say: CLAUDE_SAY.missing });
-        const r = await claude.chat(String(text || '').slice(0, 1800), { model: String(model || 'sonnet'), notes: notes ? notes.forTheAI() : '' });
-        return send(res, 200, r.say ? r : { error: r.error, say: CLAUDE_SAY[r.error] || CLAUDE_SAY.failed });
+        const r = await claude.chat(String(text || '').slice(0, 1800), { model: String(model || 'sonnet'), notes: notes ? notes.forTheAI() : '', context: await claudeContext() });
+        if (!r.say) return send(res, 200, { error: r.error, say: CLAUDE_SAY[r.error] || CLAUDE_SAY.failed });
+        // Claude asked Jarvis to do something: only room things (music, lights, modes, routines), at most three.
+        const acts = [...r.say.matchAll(/^\s*ACTION:\s*(.{2,120})$/gim)].map(m => m[1].trim()).slice(0, 3);
+        const said = r.say.replace(/^\s*ACTION:.*$/gim, '').trim();
+        const done = [];
+        for (const a of acts) { const d = await roomAction(a); if (d) done.push(d); }
+        return send(res, 200, { ...r, say: said || done.join(' ') || 'Done.', done, music: acts.length > 0 });
       }
       if (req.method === 'POST' && url.pathname === '/api/ask') { // everyday questions, answered from what Jarvis knows
         const { text, stream } = await readJson(req);

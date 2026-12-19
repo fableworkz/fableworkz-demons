@@ -11,7 +11,7 @@ import path from 'node:path';
 const ARGS = ['-p', '--model', 'haiku', '--output-format', 'text', '--max-turns', '1',
   '--disallowedTools', '*', '--no-session-persistence', '--strict-mcp-config'];
 
-export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, platform = process.platform } = {}) {
+export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, platform = process.platform, chatFile = null } = {}) {
   // On Windows, Claude Code is often claude.cmd, which needs the shell. There the command goes as one fixed line
   // (every part of it is written here, nothing you say), which also keeps Node from warning about it.
   const run = (args, opts) => platform === 'win32'
@@ -54,18 +54,23 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
   }
   // Talk to Claude directly, with the model you picked. Same safety as above: words only, no tools, no files.
   const MODELS = { haiku: 'haiku', sonnet: 'sonnet', opus: 'opus' };
+  // The conversation is kept in data/claude-chat.json, so Claude remembers it after Jarvis restarts, until you say "new chat".
   let chatLog = [];
-  function chat(text, { model = 'sonnet', notes = '' } = {}) {
+  try { if (chatFile && fs.existsSync(chatFile)) chatLog = JSON.parse(fs.readFileSync(chatFile, 'utf8')).slice(-40); } catch { chatLog = []; }
+  const saveChat = () => { if (chatFile) try { fs.mkdirSync(path.dirname(chatFile), { recursive: true }); fs.writeFileSync(chatFile, JSON.stringify(chatLog)); } catch {} };
+  function chat(text, { model = 'sonnet', notes = '', context = '' } = {}) {
     if (off) return Promise.resolve({ error: 'off' });
     if (missing) return Promise.resolve({ error: 'missing' });
     const m = MODELS[model] || 'sonnet';
     const dir = path.join(os.tmpdir(), 'jarvis-claude');
     try { fs.mkdirSync(dir, { recursive: true }); } catch {}
-    const past = chatLog.slice(-16).map(x => `${x.role === 'user' ? 'User' : 'Claude'}: ${x.content}`).join('\n\n');
+    const past = chatLog.slice(-20).map(x => `${x.role === 'user' ? 'User' : 'Claude'}: ${x.content}`).join('\n\n');
     const prompt = [
       'You are Claude, made by Anthropic, chatting with the user inside Jarvis, their own assistant app on their Windows computer.',
       'Help the way you would in a normal Claude chat. Write in plain text: short paragraphs, and simple lists starting with "- " when they help. No tables, no headings, no markdown symbols like ** or #.',
-      'Keep it as short as the question allows; the first sentence may be read out loud. You have no tools here: you cannot browse, see files or change anything on the computer, so say so if asked.',
+      'Keep it as short as the question allows; the first sentence may be read out loud. You cannot browse the web or see files, and you cannot change Jarvis\'s code (new features are built for the user in their Claude app).',
+      'You can ask Jarvis to do room things for the user: music, lights, modes and routines. When the user asks for one, answer briefly and put each command on its own last line as "ACTION: " followed by a plain Jarvis command, for example "ACTION: make the lights red", "ACTION: play Blinding Lights by The Weeknd", "ACTION: focus for 25 minutes", "ACTION: wake me up at 6:30". At most three, and only when the user asked. Jarvis never runs computer, money or trading commands from you.',
+      context,
       notes ? `Things the user asked Jarvis to remember: ${notes}.` : '',
       past ? `Conversation so far:\n\n${past}` : '',
       `User: ${text}`, 'Claude:',
@@ -84,7 +89,7 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
         const said = out.replace(/\*\*|__|`/g, '').replace(/^#+\s*/gm, '').trim();
         if (code !== 0 || !said) return finish({ error: 'failed' });
         chatLog.push({ role: 'user', content: text }, { role: 'assistant', content: said });
-        chatLog = chatLog.slice(-24);
+        chatLog = chatLog.slice(-40); saveChat();
         finish({ say: said, model: m });
       });
       child.stdin.on('error', () => {});
@@ -106,5 +111,5 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
       child.on('close', code => finish(code === 0));
     });
   }
-  return { ask, chat, newChat() { chatLog = []; }, check, off: () => off, missing: () => missing };
+  return { ask, chat, newChat() { chatLog = []; saveChat(); }, check, off: () => off, missing: () => missing };
 }
