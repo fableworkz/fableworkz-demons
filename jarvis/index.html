@@ -1079,7 +1079,9 @@
   function lightsFollow(bright, fadeMs) {
     if (!lightSync || !coverRgb || !coverReady || !music || !music.playing) return;
     const newColour = coverRgb.join(',') !== lastRgb; lastRgb = coverRgb.join(',');
-    lightActive = true; lightsMusic({ rgb: coverRgb, brightness: bright, fadeMs: fadeMs || (newColour ? 1600 : 700) }); // a new song fades in slowly, lyric pulses quicker
+    // The lights get the colour at full strength (brightest channel at the top), so the room isn't dim even for a dark cover.
+    const top = Math.max(1, ...coverRgb), vivid = coverRgb.map(v => Math.round(v * 255 / top));
+    lightActive = true; lightsMusic({ rgb: vivid, brightness: bright, fadeMs: fadeMs || (newColour ? 1600 : 700) }); // a new song fades in slowly, lyric pulses quicker
   }
   function lightsTick() {
     const m = music;
@@ -1091,7 +1093,7 @@
     if (i === lightIdx) return;
     lightIdx = i;
     const line = lyr.lines[i];
-    lightsFollow(!line || !line.text ? 55 : i % 2 ? 78 : 100); // breaks are dimmer, lines gently alternate brighter and softer
+    lightsFollow(!line || !line.text ? 80 : i % 2 ? 90 : 100); // bright throughout: breaks a little softer, lines gently alternate
   }
   setInterval(lightsTick, 150);
   function setLightSync(on) {
@@ -1329,9 +1331,9 @@
         coverRgb = best.map(v => Math.min(255, Math.round(v * lift)));
         pageBody.style.setProperty('--cover', `rgb(${coverRgb.join(',')})`);
       } catch { coverRgb = hueRgb(url); }
-      coverReady = true; lightsFollow(88);
+      coverReady = true; lightsFollow(100);
     };
-    img.onerror = () => { coverReady = true; lightsFollow(88); };
+    img.onerror = () => { coverReady = true; lightsFollow(100); };
     img.src = url;
   }
 
