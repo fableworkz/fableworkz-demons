@@ -83,7 +83,8 @@ const PLAIN_ERRORS = {
 export function lightController({ root, env = process.env, spawnFn = spawn, stepMs = Number(env.LIGHTS_STEP_MS || 90), sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
   let proc = null, buf = '', waiting = [], state = { on: true, rgb: [255, 255, 255], brightness: 100 };
   let musicBefore = null, target = null, fading = false;
-  const ease = x => x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; // gentle start and finish
+  // Moves most of the way at once, then settles gently. (A slow start stalled when a new lyric line cut in every couple of seconds.)
+  const ease = x => 1 - Math.pow(1 - x, 3);
   const script = path.join(root, 'lights', 'keepsmile.py');
   const candidates = env.LIGHTS_PYTHON ? [[env.LIGHTS_PYTHON, []]]
     : process.platform === 'win32' ? [['py', ['-3']], ['python', []]] : [['python3', []], ['python', []]];
@@ -152,18 +153,20 @@ export function lightController({ root, env = process.env, spawnFn = spawn, step
         while (target) {
           const t = target; target = null;
           const from = { rgb: [...state.rgb], brightness: state.brightness };
+          if (!state.on) { const r0 = await send({ on: true }); if (r0.ok) state = { ...state, on: true }; } // only switch on once, not every step
           const steps = Math.max(1, Math.round(t.fadeMs / stepMs));
           for (let k = 1; k <= steps && !target; k++) {
             const f = ease(k / steps), began = Date.now();
             const c = { rgb: from.rgb.map((v, i) => Math.round(v + (t.rgb[i] - v) * f)), brightness: Math.round(from.brightness + (t.brightness - from.brightness) * f) };
-            r = await send({ on: true, rgb: c.rgb, brightness: c.brightness, effect: null });
+            r = await send({ rgb: c.rgb, brightness: c.brightness, effect: null }); // colour only: re-sending "on" each step made the lights flick
             if (!r.ok) { target = null; break; }
             state = { on: true, ...c };
             if (k < steps) await sleep(Math.max(0, stepMs - (Date.now() - began)));
           }
         }
       } finally { fading = false; }
-      return r.ok ? { ok: true } : { ok: false, error: r.error };
+      if (!r.ok) console.log(`Lights: couldn't follow the music (${r.error}). ${PLAIN_ERRORS[r.error] || ''}`);
+      return r.ok ? { ok: true } : { ok: false, error: r.error, say: PLAIN_ERRORS[r.error] || PLAIN_ERRORS.failed };
     },
     // Back to how the lights were before the music took over, with a slow fade.
     async musicStop() {

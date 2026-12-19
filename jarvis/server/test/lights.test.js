@@ -93,7 +93,7 @@ test('music sync fades smoothly in steps, a newer colour takes over mid-fade, an
   await l.music({ rgb: [255, 0, 0], brightness: 100, fadeMs: 400 });
   assert.equal(sent.length, 4, 'four small steps, not one jump');
   assert.deepEqual(sent.at(-1).rgb, [255, 0, 0]);
-  assert.ok(sent[1].rgb[0] > 0 && sent[1].rgb[0] < 255 && sent[1].rgb[2] > 0, 'in between colours on the way');
+  assert.ok(sent[0].rgb[0] > 100 && sent[0].rgb[0] < 255 && sent[0].rgb[2] > 0, 'the first step already moves a good part of the way, then settles');
   sent.length = 0;
   const a = l.music({ rgb: [0, 255, 0], brightness: 80, fadeMs: 1000 });
   l.music({ rgb: [0, 0, 255], brightness: 60, fadeMs: 200 });
@@ -101,5 +101,6 @@ test('music sync fades smoothly in steps, a newer colour takes over mid-fade, an
   assert.deepEqual(sent.at(-1).rgb, [0, 0, 255], 'ends on the newest colour');
   assert.ok(sent.length < 10 + 2, 'the older fade was cut short');
   await l.musicStop();
-  assert.deepEqual(sent.at(-1), { on: true, rgb: [0, 0, 255], brightness: 100, effect: null }, 'back to blue at full brightness');
+  assert.deepEqual(sent.at(-1), { rgb: [0, 0, 255], brightness: 100, effect: null }, 'back to blue at full brightness');
+  assert.ok(sent.every(c => c.on === undefined), 'fade steps never re-send "on", which made the lights flick');
 });

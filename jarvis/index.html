@@ -1065,10 +1065,15 @@
     const h = [...String(seed)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % 360, f = n => { const k = (n + h / 30) % 12; return Math.round(255 * (.5 - .5 * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
     return [f(0), f(8), f(4)];
   }
+  // If the lights can't be reached, say why once and try again a minute later, instead of giving up for good.
+  let lightFailUntil = 0, lightToldError = false, lastLightKey = '';
   async function lightsMusic(body) {
-    if (lightFail && !body.stop) return;
-    try { const r = await fetch('/api/lights/music', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); const j = await r.json(); if (j && j.ok === false && !body.stop) lightFail = true; }
-    catch { if (!body.stop) lightFail = true; }
+    if (!body.stop && Date.now() < lightFailUntil) return;
+    const key = JSON.stringify(body); if (!body.stop && key === lastLightKey) return; lastLightKey = body.stop ? '' : key;
+    try {
+      const r = await fetch('/api/lights/music', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: key }); const j = await r.json();
+      if (j && j.ok === false && !body.stop) { lightFailUntil = Date.now() + 60000; lastLightKey = ''; if (!lightToldError && j.error !== 'no_lights') { lightToldError = true; say(j.say || "I couldn't reach your lights to follow the music."); } }
+    } catch { if (!body.stop) { lightFailUntil = Date.now() + 60000; lastLightKey = ''; } }
   }
   let coverReady = false, lastRgb = '';
   function lightsFollow(bright, fadeMs) {
@@ -1090,7 +1095,7 @@
   }
   setInterval(lightsTick, 150);
   function setLightSync(on) {
-    lightSync = on; lightFail = false;
+    lightSync = on; lightFailUntil = 0; lightToldError = false; lastLightKey = '';
     try { localStorage.setItem('jarvis_lightsync', on ? 'on' : 'off'); } catch {}
     if (on) lightsFollow(85); else if (lightActive) { lightActive = false; lightsMusic({ stop: true }); }
   }
