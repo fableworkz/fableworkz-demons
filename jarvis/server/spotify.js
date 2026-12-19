@@ -5,7 +5,8 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 
-const SCOPES = 'user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private';
+// streaming, user-read-email and user-read-private let the Jarvis page itself be a Spotify player.
+const SCOPES = 'user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private streaming user-read-email user-read-private';
 const API = 'https://api.spotify.com/v1';
 const b64url = buf => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
@@ -64,7 +65,7 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
     });
     if (!r.ok) throw new Error('Spotify sign-in did not work. Try connecting again.');
     const j = await r.json();
-    tokens = { access: j.access_token, refresh: j.refresh_token || (tokens && tokens.refresh), expires: now() + (j.expires_in - 60) * 1000 };
+    tokens = { access: j.access_token, refresh: j.refresh_token || (tokens && tokens.refresh), expires: now() + (j.expires_in - 60) * 1000, scope: j.scope || (tokens && tokens.scope) || '' };
     save();
   }
 
@@ -88,11 +89,14 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
 
   // A device to play on: the active one, else this computer's Spotify app, else any.
   const isWeb = d => /web player/i.test(d.name || '');
-  const desktopOf = list => list.find(d => d.type === 'Computer' && !isWeb(d));
+  const desktopOf = list => list.find(d => d.type === 'Computer' && !isWeb(d) && !isJarvis(d));
+  const isJarvis = d => (d.name || '') === 'Jarvis';
+  const jarvisOf = list => list.find(isJarvis);
+  const canStream = () => !!(tokens && /\bstreaming\b/.test(tokens.scope || ''));
   async function deviceList() { const r = await call('GET', '/me/player/devices'); return (r.json && r.json.devices) || []; }
   async function device() {
     const list = await deviceList();
-    return list.find(d => d.is_active) || desktopOf(list) || list.find(d => d.type === 'Computer') || list[0] || null;
+    return list.find(d => d.is_active) || jarvisOf(list) || desktopOf(list) || list.find(d => d.type === 'Computer') || list[0] || null;
   }
 
   // The Spotify app on this computer: opens it quietly when nothing is open, so you don't need a browser tab to play music.
@@ -106,12 +110,14 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
   async function withDevice(method, path, body) {
     // Starting new music while it would land in a browser tab: use the Spotify app on this computer when it's there.
     if (method === 'PUT' && path.startsWith('/me/player/play') && body) {
-      const list = await deviceList(), active = list.find(d => d.is_active), desk = desktopOf(list);
-      if (active && isWeb(active) && desk) return call(method, `${path}${path.includes('?') ? '&' : '?'}device_id=${encodeURIComponent(desk.id)}`, body);
+      // New music goes to the player inside Jarvis when it's ready, unless you picked another device (a phone, a speaker, the app).
+      const list = await deviceList(), active = list.find(d => d.is_active), here = jarvisOf(list), desk = desktopOf(list);
+      const to = (!active || isWeb(active)) ? (here || desk) : null;
+      if (to && (!active || to.id !== active.id)) return call(method, `${path}${path.includes('?') ? '&' : '?'}device_id=${encodeURIComponent(to.id)}`, body);
     }
     let r = await call(method, path, body);
     if (r.status === 404) { // no active device: pick one, opening the Spotify app if needed, and try again
-      const d = (await device()) || (await desktopDevice());
+      const d = (await device()) || (await desktopDevice()); // the Spotify app is only opened when the player inside Jarvis isn't there
       if (!d) return { status: 404, noDevice: true };
       const sep = path.includes('?') ? '&' : '?';
       r = await call(method, `${path}${sep}device_id=${encodeURIComponent(d.id)}`, body);
@@ -128,10 +134,10 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
     if (!ready()) return { connected: false, setup: !!clientId };
     const r = await call('GET', '/me/player?additional_types=track,episode');
     if (r.status === 401) return { connected: false, setup: !!clientId };
-    if (r.status === 204 || !r.json || !r.json.item) return { connected: true, playing: false, item: null };
+    if (r.status === 204 || !r.json || !r.json.item) return { connected: true, streaming: canStream(), playing: false, item: null };
     const it = r.json.item, imgs = (it.album && it.album.images) || it.images || [];
     return {
-      connected: true, playing: !!r.json.is_playing, shuffle: !!r.json.shuffle_state,
+      connected: true, streaming: canStream(), playing: !!r.json.is_playing, shuffle: !!r.json.shuffle_state,
       volume: r.json.device ? r.json.device.volume_percent : null, device: r.json.device ? r.json.device.name : null,
       progressMs: r.json.progress_ms || 0, durationMs: it.duration_ms || 0, at: now(), repeat: r.json.repeat_state || 'off',
       canVolume: !!(r.json.device && r.json.device.supports_volume !== false),
@@ -286,7 +292,9 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
   }
 
   return {
-    ready, setupSay, nowPlaying, act, devices, queue, playlists, playlistTracks,
+    ready, setupSay, nowPlaying, act, devices, queue, playlists, playlistTracks, canStream,
+    // A short-lived key for the player inside the Jarvis page. Only the page on this computer asks for it.
+    async playerToken() { return canStream() ? access() : null; },
     configured: () => !!clientId,
     // Step 1 of sign-in: send the browser to Spotify.
     loginUrl() {

@@ -456,6 +456,9 @@
   @keyframes stIn { from { opacity: 0; transform: translateY(18px) scale(.96); } to { opacity: 1; } }
   #stLines p.past, #stLines p.now, #stLines p.next { opacity: 1; }
   @media (prefers-reduced-motion: reduce) { #stLines, #stLines p { transition: none; animation: none; opacity: 1; } #stLines p.now { animation: none; background-position: 0 0; } }
+
+  #pRelink { grid-column: 1 / -1; grid-row: 3; font-size: 12.5px; color: var(--cover, #9fd8ff); text-decoration: none; text-align: center; padding: 6px; border-radius: 10px; background: rgba(255,255,255,.06); }
+  #pRelink:hover { background: rgba(255,255,255,.12); }
 </style>
 </head>
 <body data-state="idle">
@@ -526,6 +529,7 @@
     </div>
     <div id="pDevices" hidden></div>
     <a id="pConnect" class="repbtn" href="/spotify/login" hidden>Connect Spotify</a>
+    <a id="pRelink" href="/spotify/login" hidden>Connect Spotify once more so music can play right inside Jarvis</a>
   </section>
   <div id="chartPanel" class="panel" role="dialog" aria-label="Live chart">
     <div id="chartBar"><span>Live chart</span><span id="chartTabs"></span><span class="sp"></span><button id="chartClose">Close</button></div>
@@ -888,6 +892,38 @@
     } catch { return null; }
   }
 
+
+  // The Spotify player inside Jarvis: this page shows up in Spotify as a speaker called "Jarvis" and plays the music itself,
+  // so no Spotify app or extra tab has to be open. Needs Spotify Premium. If it can't start, Jarvis falls back to the Spotify app.
+  let sdkPlayer = null, sdkState = 'off', sdkTold = false;
+  function startPlayer() {
+    if (sdkState !== 'off') return;
+    sdkState = 'loading';
+    const fail = why => { if (sdkState === 'failed') return; sdkState = 'failed'; console.warn('Spotify player inside Jarvis did not start:', why);
+      if (!sdkTold) { sdkTold = true; say("I couldn't start the player inside Jarvis, so music will play through the Spotify app instead."); } };
+    window.onSpotifyWebPlaybackSDKReady = () => {
+      try {
+        sdkPlayer = new Spotify.Player({
+          name: 'Jarvis', volume: 0.8,
+          getOAuthToken: async cb => { try { const j = await (await fetch('/api/music/token', { headers: { 'X-Jarvis': '1' } })).json(); cb(j.token || ''); } catch { cb(''); } },
+        });
+        sdkPlayer.addListener('ready', () => { sdkState = 'ready'; refreshMusic(400); });
+        sdkPlayer.addListener('not_ready', () => { if (sdkState === 'ready') sdkState = 'loading'; });
+        sdkPlayer.addListener('initialization_error', e => fail(e && e.message));
+        sdkPlayer.addListener('authentication_error', e => fail(e && e.message));
+        sdkPlayer.addListener('account_error', e => fail(e && e.message));
+        sdkPlayer.addListener('autoplay_failed', () => say('Click anywhere on this page once, so the music is allowed to play here.'));
+        sdkPlayer.addListener('player_state_changed', () => refreshMusic(300));
+        setTimeout(() => { if (sdkState === 'loading') fail('timed out'); }, 20000);
+        Promise.resolve(sdkPlayer.connect()).then(ok => { if (ok === false) fail('connect refused'); }, e => fail(e && e.message));
+      } catch (e) { fail(e && e.message); }
+    };
+    const sc = document.createElement('script'); sc.src = 'https://sdk.scdn.co/spotify-player.js'; sc.async = true; sc.onerror = () => fail('could not load'); document.head.appendChild(sc);
+  }
+  // Browsers only let a page play sound after you've clicked or pressed a key on it once.
+  const unlockAudio = () => { if (sdkPlayer && sdkPlayer.activateElement) try { sdkPlayer.activateElement(); } catch {} };
+  addEventListener('pointerdown', unlockAudio, true); addEventListener('keydown', unlockAudio, true);
+
   // The music player: shows what Spotify is playing, with play, pause and skip.
   let music = null, musicTimer = null;
   function renderMusic() {
@@ -896,10 +932,12 @@
       player.classList.add('off'); $('pArt').hidden = true; $('pArtBlank').hidden = false; $('pFill').style.width = '0';
       $('pTitle').textContent = 'Music';
       $('pArtist').textContent = m && m.setup ? 'Connect Spotify once to use the player.' : m ? 'Spotify is not set up yet. See the README.' : 'Start the black window to use the player.';
-      $('pConnect').hidden = !(m && m.setup);
+      $('pConnect').hidden = !(m && m.setup); $('pRelink').hidden = true;
       return;
     }
     player.classList.remove('off'); $('pConnect').hidden = true;
+    $('pRelink').hidden = m.streaming !== false;
+    if (m.streaming) startPlayer();
     if (!m.item) { $('pTitle').textContent = 'Nothing playing'; $('pArtist').textContent = 'Say "play" and a song, artist or playlist.'; $('pArt').hidden = true; $('pArtBlank').hidden = false; $('pFill').style.width = '0'; }
     else {
       $('pTitle').textContent = m.item.name; $('pArtist').textContent = m.item.artists + (m.device ? ` on ${m.device}` : '');
@@ -1024,9 +1062,11 @@
     try { const r = await fetch('/api/lights/music', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); const j = await r.json(); if (j && j.ok === false && !body.stop) lightFail = true; }
     catch { if (!body.stop) lightFail = true; }
   }
-  function lightsFollow(bright) {
-    if (!lightSync || !coverRgb || !music || !music.playing) return;
-    lightActive = true; lightsMusic({ rgb: coverRgb, brightness: bright });
+  let coverReady = false, lastRgb = '';
+  function lightsFollow(bright, fadeMs) {
+    if (!lightSync || !coverRgb || !coverReady || !music || !music.playing) return;
+    const newColour = coverRgb.join(',') !== lastRgb; lastRgb = coverRgb.join(',');
+    lightActive = true; lightsMusic({ rgb: coverRgb, brightness: bright, fadeMs: fadeMs || (newColour ? 1600 : 700) }); // a new song fades in slowly, lyric pulses quicker
   }
   function lightsTick() {
     const m = music;
@@ -1038,7 +1078,7 @@
     if (i === lightIdx) return;
     lightIdx = i;
     const line = lyr.lines[i];
-    lightsFollow(!line || !line.text ? 45 : i % 2 ? 70 : 100); // breaks are dim, lines alternate bright and softer
+    lightsFollow(!line || !line.text ? 55 : i % 2 ? 78 : 100); // breaks are dimmer, lines gently alternate brighter and softer
   }
   setInterval(lightsTick, 150);
   function setLightSync(on) {
@@ -1263,7 +1303,7 @@
   let tintFor = null;
   function tintFromCover(url) {
     if (!url || url === tintFor) return;
-    tintFor = url; coverRgb = hueRgb(url); // a stand-in until the cover is read
+    tintFor = url; coverRgb = hueRgb(url); coverReady = false; // a stand-in until the cover is read
     const img = new Image(); img.crossOrigin = 'anonymous';
     img.onload = () => {
       try {
@@ -1276,9 +1316,9 @@
         coverRgb = best.map(v => Math.min(255, Math.round(v * lift)));
         pageBody.style.setProperty('--cover', `rgb(${coverRgb.join(',')})`);
       } catch { coverRgb = hueRgb(url); }
-      lightsFollow(85);
+      coverReady = true; lightsFollow(88);
     };
-    img.onerror = () => lightsFollow(85);
+    img.onerror = () => { coverReady = true; lightsFollow(88); };
     img.src = url;
   }
 

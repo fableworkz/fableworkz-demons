@@ -194,3 +194,40 @@ test('music goes to the Spotify app on this computer, opening it when nothing is
   await sp.act({ act: 'play', type: 'track', q: 'luv' });
   assert.ok(calls.includes('PUT /me/player/play?device_id=app'), calls.join(' | '));
 });
+
+test('new music plays inside Jarvis when its player is ready, and the key only goes to the Jarvis page', async () => {
+  let devices = [{ id: 'jv', name: 'Jarvis', type: 'Computer', is_active: false }, { id: 'app', name: 'DESKTOP-PC', type: 'Computer', is_active: false }];
+  const calls = [];
+  let launched = 0;
+  const fetchFn = async (url, o = {}) => {
+    if (url.includes('/api/token')) return { ok: true, json: async () => ({ access_token: 'T', refresh_token: 'R', expires_in: 3600, scope: 'streaming user-modify-playback-state' }) };
+    calls.push(`${o.method || 'GET'} ${url.replace('https://api.spotify.com/v1', '')}`);
+    const j = b => ({ ok: true, status: 200, json: async () => b });
+    if (url.endsWith('/me/player/devices')) return j({ devices });
+    if (url.includes('/search')) return j({ tracks: { items: [{ uri: 'spotify:track:1', name: 'Luv', artists: [{ name: 'fakemink archive' }] }] } });
+    return { ok: true, status: 204 };
+  };
+  const sp = spotify({ env: { SPOTIFY_CLIENT_ID: 'abc' }, fetchFn, now: () => 0, launchApp: () => (launched++, true), wait: async () => {} });
+  await sp.finish('c', new URL(sp.loginUrl()).searchParams.get('state'));
+  assert.equal(sp.canStream(), true);
+  await sp.act({ act: 'play', type: 'track', q: 'luv' });
+  assert.ok(calls.includes('PUT /me/player/play?device_id=jv'), calls.join(' | '));
+  assert.equal(launched, 0, "the Spotify app isn't opened");
+  assert.equal(await sp.playerToken(), 'T');
+  // a phone you picked keeps playing there
+  devices = [{ id: 'ph', name: 'Phone', type: 'Smartphone', is_active: true }, ...devices];
+  calls.length = 0;
+  await sp.act({ act: 'play', type: 'track', q: 'luv' });
+  assert.ok(calls.includes('PUT /me/player/play'), calls.join(' | '));
+
+  const { createApp } = await import('../app.js');
+  const server = createApp({ engine: { summary: () => ({}) }, root: '.', music: sp }).listen(0, '127.0.0.1');
+  await new Promise(r => server.once('listening', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  assert.equal((await fetch(base + '/api/music/token')).status, 403, 'no header: refused');
+  const http = await import('node:http');
+  const viaHost = await new Promise(r => http.get({ host: '127.0.0.1', port: server.address().port, path: '/api/music/token', headers: { 'X-Jarvis': '1', Host: 'evil.example' } }, res => { res.resume(); r(res.statusCode); }));
+  assert.equal(viaHost, 403, 'another host name: refused');
+  assert.deepEqual(await (await fetch(base + '/api/music/token', { headers: { 'X-Jarvis': '1' } })).json(), { token: 'T', streaming: true });
+  server.close();
+});

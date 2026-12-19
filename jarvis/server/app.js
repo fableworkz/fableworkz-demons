@@ -52,6 +52,12 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
         if (!/^[A-Za-z0-9]+$/.test(id)) return send(res, 400, { error: 'Bad playlist.' });
         return send(res, 200, music && music.ready() ? await music.playlistTracks(id) : { canList: false, tracks: [] });
       }
+      if (req.method === 'GET' && url.pathname === '/api/music/token') { // for the Spotify player inside the page
+        // Only the Jarvis page: the custom header can't be sent by other websites, and the host must be this computer.
+        if (req.headers['x-jarvis'] !== '1' || !/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host || '')) return send(res, 403, { error: 'Refused.' });
+        const token = music ? await music.playerToken() : null;
+        return send(res, 200, { token, streaming: !!token });
+      }
       if (req.method === 'GET' && url.pathname === '/api/music/queue') return send(res, 200, music && music.ready() ? await music.queue() : []);
       if (req.method === 'GET' && url.pathname === '/api/music/lyrics') { // lyrics for the song playing now
         const n = music && music.ready() ? await music.nowPlaying() : null;
@@ -95,12 +101,12 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
         setTimeout(onUpdate, 300); return;
       }
       if (req.method === 'POST' && url.pathname === '/api/lights/music') { // the lights follow the song
-        const { rgb, brightness, stop } = await readJson(req);
+        const { rgb, brightness, stop, fadeMs } = await readJson(req);
         if (!lights || !lights.music) return send(res, 200, { ok: false, error: 'no_lights' });
         if (stop) return send(res, 200, await lights.musicStop());
         const c = Array.isArray(rgb) && rgb.length === 3 ? rgb.map(v => Math.max(0, Math.min(255, Math.round(Number(v) || 0)))) : null;
         if (!c) return send(res, 400, { error: 'Bad colour.' });
-        return send(res, 200, await lights.music({ rgb: c, brightness: Math.max(1, Math.min(100, Math.round(Number(brightness) || 80))) }));
+        return send(res, 200, await lights.music({ rgb: c, brightness: Math.max(1, Math.min(100, Math.round(Number(brightness) || 80))), fadeMs: Math.max(0, Math.min(5000, Math.round(Number(fadeMs) || 900))) }));
       }
       if (req.method === 'POST' && url.pathname === '/api/lights') {
         let body = '';

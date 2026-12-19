@@ -80,9 +80,10 @@ const PLAIN_ERRORS = {
 };
 
 // Runs the Python helper once and keeps it open, so the Bluetooth connection stays up between commands.
-export function lightController({ root, env = process.env, spawnFn = spawn }) {
+export function lightController({ root, env = process.env, spawnFn = spawn, stepMs = Number(env.LIGHTS_STEP_MS || 90), sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
   let proc = null, buf = '', waiting = [], state = { on: true, rgb: [255, 255, 255], brightness: 100 };
-  let musicBefore = null, pending = null, busy = false;
+  let musicBefore = null, target = null, fading = false;
+  const ease = x => x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; // gentle start and finish
   const script = path.join(root, 'lights', 'keepsmile.py');
   const candidates = env.LIGHTS_PYTHON ? [[env.LIGHTS_PYTHON, []]]
     : process.platform === 'win32' ? [['py', ['-3']], ['python', []]] : [['python3', []], ['python', []]];
@@ -140,24 +141,38 @@ export function lightController({ root, env = process.env, spawnFn = spawn }) {
       return { ok: false, error: r.error, say: PLAIN_ERRORS[r.error] || PLAIN_ERRORS.failed };
     },
     // Music sync: the page sends the song's colour and a brightness that moves with the lyrics.
-    // Only the newest request is kept while one is on its way, so the lights never fall behind the song.
-    async music({ rgb, brightness }) {
+    // Changes fade smoothly in small steps instead of cutting. A newer request takes over from wherever the fade is.
+    async music({ rgb, brightness, fadeMs = 900 }) {
       if (!musicBefore) musicBefore = { ...state };
-      pending = { on: true, rgb, brightness, effect: null };
-      if (busy) return { ok: true, queued: true };
-      busy = true;
+      target = { rgb, brightness, fadeMs };
+      if (fading) return { ok: true, queued: true };
+      fading = true;
       let r = { ok: true };
-      while (pending) { const c = pending; pending = null; r = await send(c); if (r.ok) state = { on: true, rgb: c.rgb, brightness: c.brightness }; else break; }
-      busy = false; pending = null;
+      try {
+        while (target) {
+          const t = target; target = null;
+          const from = { rgb: [...state.rgb], brightness: state.brightness };
+          const steps = Math.max(1, Math.round(t.fadeMs / stepMs));
+          for (let k = 1; k <= steps && !target; k++) {
+            const f = ease(k / steps), began = Date.now();
+            const c = { rgb: from.rgb.map((v, i) => Math.round(v + (t.rgb[i] - v) * f)), brightness: Math.round(from.brightness + (t.brightness - from.brightness) * f) };
+            r = await send({ on: true, rgb: c.rgb, brightness: c.brightness, effect: null });
+            if (!r.ok) { target = null; break; }
+            state = { on: true, ...c };
+            if (k < steps) await sleep(Math.max(0, stepMs - (Date.now() - began)));
+          }
+        }
+      } finally { fading = false; }
       return r.ok ? { ok: true } : { ok: false, error: r.error };
     },
-    // Back to how the lights were before the music took over.
+    // Back to how the lights were before the music took over, with a slow fade.
     async musicStop() {
       if (!musicBefore) return { ok: true };
-      const b = musicBefore; musicBefore = null; pending = null;
-      const r = await send({ on: b.on, rgb: b.rgb, brightness: b.brightness, effect: null });
-      if (r.ok) state = b;
-      return { ok: r.ok };
+      const b = musicBefore;
+      const r = await this.music({ rgb: b.rgb, brightness: b.brightness, fadeMs: 1500 });
+      musicBefore = null;
+      if (b.on === false) { const off = await send({ on: false }); if (off.ok) state = { ...state, on: false }; }
+      return { ok: r.ok !== false };
     },
     stop() { if (proc) proc.kill(); },
   };

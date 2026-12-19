@@ -84,16 +84,22 @@ test('brighter and dimmer always do something', () => {
   assert.equal(parseLights('max brightness', { ...full, brightness: 30 }).change.brightness, 100);
 });
 
-test('music sync sends only the newest colour while one is on its way, then puts the lights back', async () => {
+test('music sync fades smoothly in steps, a newer colour takes over mid-fade, and stopping fades back', async () => {
   const sent = [];
-  const spawnFn = fakeSpawn((cmd, c, p) => { sent.push(c); setTimeout(() => p.stdout.emit('data', JSON.stringify({ ok: true }) + '\n'), 5); });
-  const l = lightController({ root: '/j', env: {}, spawnFn });
+  const spawnFn = fakeSpawn((cmd, c, p) => { sent.push(c); setTimeout(() => p.stdout.emit('data', JSON.stringify({ ok: true }) + '\n'), 1); });
+  const l = lightController({ root: '/j', env: {}, spawnFn, stepMs: 100, sleep: async () => {} });
   await l.handle('make my room blue');
-  const a = l.music({ rgb: [255, 0, 0], brightness: 100 });
-  l.music({ rgb: [0, 255, 0], brightness: 70 });
-  l.music({ rgb: [0, 0, 255], brightness: 45 });
+  sent.length = 0;
+  await l.music({ rgb: [255, 0, 0], brightness: 100, fadeMs: 400 });
+  assert.equal(sent.length, 4, 'four small steps, not one jump');
+  assert.deepEqual(sent.at(-1).rgb, [255, 0, 0]);
+  assert.ok(sent[1].rgb[0] > 0 && sent[1].rgb[0] < 255 && sent[1].rgb[2] > 0, 'in between colours on the way');
+  sent.length = 0;
+  const a = l.music({ rgb: [0, 255, 0], brightness: 80, fadeMs: 1000 });
+  l.music({ rgb: [0, 0, 255], brightness: 60, fadeMs: 200 });
   await a;
-  assert.deepEqual(sent.slice(1).map(c => c.rgb), [[255, 0, 0], [0, 0, 255]], 'the middle one was skipped');
+  assert.deepEqual(sent.at(-1).rgb, [0, 0, 255], 'ends on the newest colour');
+  assert.ok(sent.length < 10 + 2, 'the older fade was cut short');
   await l.musicStop();
-  assert.deepEqual(sent.at(-1), { on: true, rgb: [0, 0, 255], brightness: 100, effect: null });
+  assert.deepEqual(sent.at(-1), { on: true, rgb: [0, 0, 255], brightness: 100, effect: null }, 'back to blue at full brightness');
 });
