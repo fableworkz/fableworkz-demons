@@ -68,7 +68,7 @@ Jarvis runs these by itself at set times, using this computer's clock. Keep Jarv
 
 **Wake-up mode (7 AM).** Ten minutes before, your lights come on very dim and warm and slowly brighten to full daylight. At wake-up time Jarvis plays music in the Spotify app at a gentle volume and reads your morning briefing: the time, the weather, your stock prices and the latest news about them.
 
-**Night mode (9 PM).** The lights fade to a dim orange, soft music plays quietly, and Jarvis reminds you to put your phone away and do your skin routine. **Lights out (10 PM):** the lights fade off and the music stops. While a routine has the lights, the music doesn't change their colour; changing the lights yourself hands them back.
+**Night mode (10 PM).** The lights fade to a dim orange, soft music plays quietly, and Jarvis reminds you to put your phone away and do your skin routine. **Lights out (1:30 AM):** the lights fade off and the music stops. While a routine has the lights, the music doesn't change their colour; changing the lights yourself hands them back.
 
 **By voice:**
 - "my city is Chicago" (needed for the weather), "what's the weather", "what's the news", "good morning" (the briefing any time)

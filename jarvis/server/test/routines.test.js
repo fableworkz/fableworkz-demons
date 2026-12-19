@@ -42,14 +42,14 @@ test('routines: schedule runs each step once, at the right time', async () => {
   assert.ok(music.calls.some(c => c.act === 'play' && c.app && c.q === 'good morning'));
   assert.match(r.latest().say, /Good morning, sir\. It's 7:01 AM/);
   assert.match(r.latest().say, /Tell me your city/);
-  now = at(21, 0); await r.tick();
-  assert.match(r.latest().say, /Night mode is on.*skin routine.*Lights out at 10 PM/);
+  now = at(22, 0); await r.tick();
+  assert.match(r.latest().say, /Night mode is on.*skin routine.*Lights out at 1:30 AM/);
   assert.equal(lights.calls.at(-1).brightness, 25);
-  now = at(22, 2); await r.tick();
+  now = new Date(2026, 11, 20, 1, 32); await r.tick();
   assert.equal(r.latest().say, 'Lights out. Good night, sir.');
   assert.equal(lights.calls.at(-1).off, true);
   assert.ok(music.calls.some(c => c.act === 'pause'));
-  now = at(22, 9); const before = lights.calls.length; await r.tick(); assert.equal(lights.calls.length, before, 'too late to run again');
+  now = new Date(2026, 11, 20, 1, 39); const before = lights.calls.length; await r.tick(); assert.equal(lights.calls.length, before, 'too late to run again');
 });
 
 test('routines: voice settings, weather and briefing', async () => {

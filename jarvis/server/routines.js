@@ -6,7 +6,7 @@ import { answer } from './ask.js';
 
 const DEFAULTS = {
   wake: { on: true, time: '07:00' },
-  night: { on: true, time: '21:00', out: '22:00' },
+  night: { on: true, time: '22:00', out: '01:30' },
   place: null, // { name, lat, lon }
   wakeMusic: 'good morning', // a playlist to search for, or one of yours by name
   nightMusic: 'chill',
@@ -39,7 +39,10 @@ export function parseTime(text, night = false) {
 
 export function routines({ file, lights = null, music = null, engine = null, broker = null, symbols = [], fetchFn = fetch, now = () => new Date() }) {
   let s = structuredClone(DEFAULTS), last = {}, hold = null, latest = null, seq = 0;
-  try { if (file && fs.existsSync(file)) { const j = JSON.parse(fs.readFileSync(file, 'utf8')); s = { ...s, ...j.settings, wake: { ...s.wake, ...(j.settings || {}).wake }, night: { ...s.night, ...(j.settings || {}).night } }; last = j.last || {}; } } catch {}
+  try { if (file && fs.existsSync(file)) { const j = JSON.parse(fs.readFileSync(file, 'utf8')); s = { ...s, ...j.settings, wake: { ...s.wake, ...(j.settings || {}).wake }, night: { ...s.night, ...(j.settings || {}).night } };
+    if (s.night.time === '21:00' && s.night.out === '22:00') s.night = { ...s.night, time: '22:00', out: '01:30' }; // the first default times, moved later as you asked
+    last = j.last || {};
+  } } catch {}
   const save = () => { if (file) try { fs.writeFileSync(file, JSON.stringify({ settings: s, last })); } catch {} };
 
   // Something for the Jarvis page to say out loud. The page picks up the newest one.
