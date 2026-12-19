@@ -467,6 +467,22 @@
   #stTitle { font: 700 19px/1.2 var(--read); }
   #stArtist { font-size: 14px; }
   #stView { margin-top: 46px; }
+  /* The song's cover, big, in the space beside the lyrics. Hidden while a video plays or when there's no room. */
+  body.stage-on #stage { position: relative; --artW: clamp(170px, min(40vh, 34%), 440px); }
+  #stArt { display: none; }
+  body.stage-on.has-art:not(.video-on) #stArt { display: block; position: absolute; right: 6px; top: calc(50% + 20px); width: var(--artW); aspect-ratio: 1; object-fit: cover;
+    border-radius: 20px; z-index: 1; transform: translateY(-50%); background: rgba(255,255,255,.06);
+    box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 70px color-mix(in srgb, var(--cover, #5ac8fa) 35%, transparent), inset 0 0 0 1px rgba(255,255,255,.08);
+    animation: artIn .9s cubic-bezier(.2,.9,.25,1) both; transition: opacity .38s, filter .38s; }
+  body.stage-on.has-art:not(.video-on) #stView { margin-right: calc(var(--artW) + 36px); }
+  @media (min-width: 1101px) { body.stage-on.has-art:not(.video-on) #stLines p { font-size: clamp(22px, 2.5vw, 40px); } }
+  body.music-on #stArt { animation: artIn .9s cubic-bezier(.2,.9,.25,1) both, artFloat 7s ease-in-out .9s infinite alternate; }
+  body:not(.music-on) #stArt { filter: saturate(.75) brightness(.8); }
+  #stArt.fading { opacity: 0; }
+  @keyframes artIn { from { opacity: 0; transform: translateY(-46%) scale(.9); } to { opacity: 1; transform: translateY(-50%) scale(1); } }
+  @keyframes artFloat { from { transform: translateY(-50%) scale(1); } to { transform: translateY(-51.5%) scale(1.02); } }
+  @media (max-width: 1100px) { body.stage-on.has-art:not(.video-on) #stArt { display: none; } body.stage-on.has-art:not(.video-on) #stView { margin-right: 0; } }
+  body.lite #stArt { animation: none !important; }
 /* Who answers (model picker) and the Apps launcher: frosted glass, Inter, rounded icon tiles */
 #bar{position:relative;z-index:30} /* always above the lyrics and YouTube views, so its buttons keep working */
 #bar #modelBtn{width:auto;height:46px;padding:0 12px 0 13px;border-radius:23px;display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.12);color:#fff}
@@ -645,7 +661,7 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
   </div>
   <div id="status">STANDBY</div>
   <div id="statusNice" aria-live="polite">Ready</div>
-  <div id="stage"><div id="stSong"><b id="stTitle"></b><span id="stArtist"></span></div><div id="stView"><div id="stLines"></div></div><div id="stVideo" hidden><div id="stVideoBox"><div id="ytPlayerEl"></div></div><div id="stVideoBar"><span id="ytMsg" hidden></span><a id="ytOpen" target="_blank" rel="noopener noreferrer">Open on YouTube</a><button id="stVideoClose" type="button">Close video</button></div></div></div>
+  <div id="stage"><img id="stArt" alt="" aria-hidden="true"><div id="stSong"><b id="stTitle"></b><span id="stArtist"></span></div><div id="stView"><div id="stLines"></div></div><div id="stVideo" hidden><div id="stVideoBox"><div id="ytPlayerEl"></div></div><div id="stVideoBar"><span id="ytMsg" hidden></span><a id="ytOpen" target="_blank" rel="noopener noreferrer">Open on YouTube</a><button id="stVideoClose" type="button">Close video</button></div></div></div>
   <section id="player" class="panel" aria-label="Music player">
     <div id="pArtWrap"><img id="pArt" alt="" hidden><span id="pArtBlank" aria-hidden="true"></span></div>
     <div id="pInfo">
@@ -1416,10 +1432,11 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
     pageBody.classList.toggle('music-on', !!(art && m.playing));
     if (art && $('ambient').dataset.art !== art) { // fade the background and cover over to the new song
       $('ambient').dataset.art = art;
-      const imgs = [...document.querySelectorAll('#ambient img'), $('lyCover'), $('pArt')];
+      const imgs = [...document.querySelectorAll('#ambient img'), $('lyCover'), $('pArt'), $('stArt')];
       imgs.forEach(i => i.classList.add('fading'));
       setTimeout(() => { for (const i of imgs) { if (i.id !== 'lyCover' && i.id !== 'pArt') i.src = art; i.classList.remove('fading'); } if ($('lyCover').getAttribute('src') !== art) $('lyCover').src = art; }, 380);
     }
+    pageBody.classList.toggle('has-art', !!art); // the big cover beside the lyrics on the main page
     tintFromCover(art);
     updateStage(m);
     if (!lyricsOpen()) return;
