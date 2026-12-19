@@ -1733,7 +1733,31 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
   // Voice input. Saying "Hey Jarvis" wakes it up with no click. The MIC button still works too.
   // Say "stop listening" to turn the wake word off; click MIC to turn it back on.
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const WAKE = /\b(?:(?:hey|hi|hay|hate|a|ok(?:ay)?|yo)\s+)?(?:jarvis|jervis|jarvas|jarvus|jarviss|jarvie|javis|garvis|charvis|jervais|service jarvis)\b[\s,.!?:-]*/i;
+  // Finding "Hey Jarvis" in what Chrome heard. Chrome often mishears the name, so this accepts close spellings,
+  // and, right after "hey", "hi" or "okay", sound-alikes such as "Travis" or "service".
+  const WAKE_NAMES = new Set(['jarvis', 'jervis', 'jarvas', 'jarvus', 'jarviss', 'jarvie', 'jarvi', 'jarves', 'jarvish', 'jarbis', 'jarvies', 'javis', 'javi', 'garvis', 'charvis', 'jervais', 'jervase']);
+  const WAKE_LOOSE = new Set(['travis', 'harvis', 'service', 'nervous', 'harvest', 'davis', 'marvis', 'carvis', 'darvis', 'jarred', 'jaime', 'javier']);
+  const GREET = /^(hey|hay|hi|hate|ok|okay|yo|a|say|eh)$/, GREET_STRONG = /^(hey|hay|hi|hate|ok|okay|yo)$/;
+  function lev(a, b) {
+    const d = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) { let prev = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; } }
+    return d[b.length];
+  }
+  function findWake(text) {
+    const toks = [...String(text).matchAll(/[a-z']+/gi)];
+    for (let i = 0; i < toks.length; i++) {
+      const w = toks[i][0].toLowerCase().replace(/'s?$/, ''), prev = i ? toks[i - 1][0].toLowerCase() : '';
+      const greeted = GREET.test(prev);
+      const strong = WAKE_NAMES.has(w) || (w.length >= 5 && w.length <= 7 && w[0] !== 's' && !WAKE_LOOSE.has(w) && lev(w, 'jarvis') <= 1);
+      const loose = GREET_STRONG.test(prev) && (WAKE_LOOSE.has(w) || (w.length >= 4 && w.length <= 8 && lev(w, 'jarvis') <= 2));
+      if (strong || loose) {
+        const end = toks[i].index + toks[i][0].length;
+        return { index: greeted ? toks[i - 1].index : toks[i].index, rest: String(text).slice(end).replace(/^[\s,.!?:;'-]+/, '').trim() };
+      }
+    }
+    return null;
+  }
+  window.jarvisFindWake = findWake;
   const words = t => String(t).toLowerCase().match(/[a-z0-9']+/g) || [];
   function isEcho(heard) { // the mic picked up Jarvis's own voice
     if (speaking || Date.now() - talkEnd < 1500) return true;
@@ -1742,8 +1766,10 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
   }
   if (SR) {
     const rec = new SR();
-    rec.continuous = true; rec.interimResults = false; rec.lang = 'en-US';
-    let wakeOn = localStorage.getItem('jarvis_wake') !== 'off', running = false, blocked = false, commandUntil = 0, retry = 250;
+    // Half-heard words (interim results) let Jarvis notice "Hey Jarvis" the moment it's said, and Chrome's
+    // other guesses (alternatives) catch the name when its first guess is wrong.
+    rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 5; rec.lang = 'en-US';
+    let wakeOn = localStorage.getItem('jarvis_wake') !== 'off', running = false, blocked = false, commandUntil = 0, wokeAt = 0, retry = 250, interimWoke = -1, lastHeardAt = Date.now();
     const listening = () => Date.now() < commandUntil;
     function show() {
       micBtn.classList.toggle('on', listening());
@@ -1759,7 +1785,9 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
         o.start(); o.stop(a.currentTime + 0.12); o.onended = () => a.close();
       } catch { /* no sound, still listening */ }
     }
-    function wake() { commandUntil = Date.now() + 8000; beep(); show(); setTimeout(show, 8100); }
+    function wake() { const was = listening(); if (!was) wokeAt = Date.now(); commandUntil = Date.now() + 10000; if (!was) beep(); show(); setTimeout(show, 10100); }
+    const alts = r => Array.from({ length: r.length || 0 }, (_, k) => (r[k] && r[k].transcript || '').trim()).filter(Boolean);
+    function wakeIn(r) { for (const t of alts(r)) { const m = findWake(t); if (m) return { text: t, m }; } return null; }
     function heardCommand(text) {
       commandUntil = 0; show();
       if (/\b(stop listening|go to sleep|sleep mode|stop the wake word)\b/i.test(text)) {
@@ -1769,19 +1797,27 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
       respond(text);
     }
     rec.onresult = e => {
+      lastHeardAt = Date.now();
       for (let i = e.resultIndex; i < e.results.length; i++) {
-        if (!e.results[i].isFinal) continue;
-        const heard = e.results[i][0].transcript.trim();
+        if (!e.results[i].isFinal) {
+          // Half-heard: wake up right away, and keep listening while they're still talking.
+          const part = (e.results[i][0] && e.results[i][0].transcript || '').trim();
+          if (!part || speaking || isEcho(part)) continue;
+          if (interimWoke !== i && wakeIn(e.results[i])) { interimWoke = i; if (!listening()) wake(); }
+          else if (listening() && Date.now() - wokeAt < 25000) commandUntil = Math.max(commandUntil, Date.now() + 4000);
+          continue;
+        }
+        if (interimWoke === i) interimWoke = -1;
+        const found = wakeIn(e.results[i]);
+        const heard = found ? found.text : (e.results[i][0].transcript || '').trim();
         if (!heard) continue;
         // "Jarvis, stop" cuts it off mid-sentence. It needs the name, so Jarvis saying "stop" won't stop itself.
         if (speaking && /\b(jarvis|jervis|javis|garvis)\b/i.test(heard) && /\b(stop|quiet|shut up|enough|pause|cancel|nevermind|never mind)\b/i.test(heard) && !/\bjarvis\b/i.test(lastSaid)) {
           answerId++; speechSynthesis.cancel(); speaking = false; talkEnd = Date.now() - 1500; statusEl.textContent = 'STANDBY'; show(); continue;
         }
         if (isEcho(heard)) continue;
-        const m = heard.match(WAKE);
-        if (m) {
-          const rest = heard.slice(m.index + m[0].length).replace(/^\W+/, '').trim();
-          if (rest) heardCommand(rest); else wake();
+        if (found) {
+          if (found.m.rest) heardCommand(found.m.rest); else wake();
         } else if (listening()) heardCommand(heard);
         retry = 250;
       }
@@ -1799,6 +1835,13 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
       startRec(); wake();
     };
     if (wakeOn) startRec();
+    // Chrome sometimes stops the mic without saying so. Check every few seconds and start it again.
+    setInterval(() => {
+      if (!wakeOn || blocked) return;
+      if (!running) return startRec();
+      if (Date.now() - lastHeardAt > 45000 && !speaking && !listening()) { lastHeardAt = Date.now(); try { rec.stop(); } catch {} }
+    }, 5000);
+    document.addEventListener('visibilitychange', () => { if (wakeOn && !blocked && !running) startRec(); });
   } else {
     micBtn.disabled = true; micBtn.title = 'Voice input needs Chrome or Edge';
   }
