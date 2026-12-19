@@ -127,3 +127,18 @@ test('star projector: check it, then it follows the room lights; projector comma
   const fresh = lightController({ root: dir, env: {}, spawnFn, projectorFile: path.join(dir, 'none.json') });
   const u = await fresh.handle('check my projector'); assert.match(u.say, /doesn't use any light commands I know/); assert.match(u.details, /0000ffe1 \(write, notify\)/);
 });
+
+test('star projector test: try each light language, then keep the one that worked', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'projt-')); const file = path.join(dir, 'projector.json');
+  const sent = [];
+  const spawnFn = fakeSpawn((cmd, c, p) => { sent.push(c); p.stdout.emit('data', JSON.stringify(c.try ? { ok: true, n: c.try, total: 11, name: 'ELK 7E 00', heard: ['aa01'] } : { ok: true }) + '\n'); });
+  const l = lightController({ root: dir, env: {}, spawnFn, projectorFile: file });
+  const t = await l.handle('projector test 2'); assert.deepEqual(sent.at(-1), { try: 2 }); assert.equal(t.test.total, 11); assert.deepEqual(t.test.heard, ['aa01']);
+  const k = await l.handle('test 4 worked');
+  assert.deepEqual(sent.at(-1), { on: true, rgb: [170, 0, 255], brightness: 100, target: 'projector', proto: 4 }); assert.match(k.say, /test 4/);
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).proto, 4);
+  await l.handle('make the lights red'); assert.equal(sent.at(-1).target, 'all'); assert.equal(sent.at(-1).proto, 4);
+  await l.handle('projector off'); assert.equal(sent.at(-1).proto, 4);
+  const n = await l.handle('none of them worked on the projector'); assert.match(n.say, /check my projector/);
+  assert.match((await l.handle('it was test 7')).say, /test 7/);
+});

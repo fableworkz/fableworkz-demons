@@ -25,6 +25,48 @@ FAMILIES = [("afd0", "afd1", "new", "Keepsmile style"), ("fff0", "fff3", "old", 
 PROJECTOR = os.environ.get("LIGHTS_PROJECTOR_NAME", "").strip()
 
 
+def _pad_xor(head):  # 20 bytes, last one is the XOR of the rest
+    b = list(head) + [0] * (19 - len(head))
+    x = 0
+    for v in b:
+        x ^= v
+    return bytes(b + [x])
+
+
+def _sum_cs(head):
+    return bytes(list(head) + [sum(head) & 0xFF])
+
+
+# Light languages to try on a light that doesn't say which it speaks (your star projector has the
+# common FFE0/FFE1 and AE30/AE01 Bluetooth services). Each: (name, characteristic, colour(r, g, b), on, off).
+CANDIDATES = [
+    ("ELK 7E 00", "ffe1", lambda r, g, b: bytes([0x7E, 0x00, 0x05, 0x03, r, g, b, 0x00, 0xEF]), bytes.fromhex("7e0004f00001ff00ef"), bytes.fromhex("7e0004000000ff00ef")),
+    ("ELK 7E 07", "ffe1", lambda r, g, b: bytes([0x7E, 0x07, 0x05, 0x03, r, g, b, 0x10, 0xEF]), bytes.fromhex("7e0404f00101ff00ef"), bytes.fromhex("7e0404100100ff00ef")),
+    ("Triones 56", "ffe1", lambda r, g, b: bytes([0x56, r, g, b, 0x00, 0xF0, 0xAA]), bytes([0xCC, 0x23, 0x33]), bytes([0xCC, 0x24, 0x33])),
+    ("Keepsmile 5A", "ffe1", lambda r, g, b: bytes([0x5A, 0x00, 0x01, pct(r), pct(g), pct(b), 0x00, 100, 0x00, 0xA5]), bytes([0x5B, 0xF0, 0x00, 0xB5]), bytes([0x5B, 0x0F, 0x00, 0xB5])),
+    ("SP110E", "ffe1", lambda r, g, b: bytes([r, g, b, 0x1E]), bytes([0, 0, 0, 0xAA]), bytes([0, 0, 0, 0xAB])),
+    ("Magic Home 31", "ffe1", lambda r, g, b: _sum_cs([0x31, r, g, b, 0x00, 0x00, 0x0F]), bytes([0x71, 0x23, 0x0F, 0xA3]), bytes([0x71, 0x24, 0x0F, 0xA4])),
+    ("Mohuan 69 96", "ffe1", lambda r, g, b: bytes([0x69, 0x96, 0x05, 0x02, r, g, b]), bytes([0x69, 0x96, 0x02, 0x01, 0x01]), bytes([0x69, 0x96, 0x02, 0x01, 0x00])),
+    ("Govee 33", "ffe1", lambda r, g, b: _pad_xor([0x33, 0x05, 0x02, r, g, b]), _pad_xor([0x33, 0x01, 0x01]), _pad_xor([0x33, 0x01, 0x00])),
+    ("ELK 7E 00 on AE01", "ae01", lambda r, g, b: bytes([0x7E, 0x00, 0x05, 0x03, r, g, b, 0x00, 0xEF]), bytes.fromhex("7e0004f00001ff00ef"), bytes.fromhex("7e0004000000ff00ef")),
+    ("Triones 56 on AE01", "ae01", lambda r, g, b: bytes([0x56, r, g, b, 0x00, 0xF0, 0xAA]), bytes([0xCC, 0x23, 0x33]), bytes([0xCC, 0x24, 0x33])),
+    ("Keepsmile 5A on AE01", "ae01", lambda r, g, b: bytes([0x5A, 0x00, 0x01, pct(r), pct(g), pct(b), 0x00, 100, 0x00, 0xA5]), bytes([0x5B, 0xF0, 0x00, 0xB5]), bytes([0x5B, 0x0F, 0x00, 0xB5])),
+]
+
+
+def candidate_commands(n, c):
+    name, char, colour, on_b, off_b = CANDIDATES[n - 1]
+    out, b = [], max(1, min(100, int(c.get("brightness") or 100)))
+    if c.get("on") is not None:
+        out.append(on_b if c["on"] else off_b)
+    if c.get("on") is False:
+        return out
+    rgb = c.get("rgb") or ([255, 255, 255] if c.get("effect") else None)
+    if rgb:
+        out.append(colour(*(max(0, min(255, round(int(x) * b / 100))) for x in rgb)))
+    return out
+
+
 def is_projector(name):
     if not name:
         return False
@@ -38,6 +80,8 @@ def pct(v):  # 0-255 color value to the 0-100 the lights use
 
 
 def commands(style, c):
+    if str(style).startswith("cand:"):
+        return candidate_commands(int(style[5:]), c)
     out, b = [], max(1, min(100, int(c.get("brightness") or 100)))
     on, rgb, fx = c.get("on"), c.get("rgb"), c.get("effect")
     if style == "new":
@@ -110,6 +154,8 @@ class Light:
         self.match = match
         self.missed = 0.0  # when the light was last not found
         self.unknown = False  # connected once, but it speaks no light language Jarvis knows
+        self.forced = None  # a light language you picked with the projector test (its number)
+        self.heard = []  # what the light said back during a test, for working out its language
 
     async def connect(self, keep_unknown=False):
         if self.client and self.client.is_connected and (self.char or keep_unknown):
@@ -125,6 +171,9 @@ class Light:
         await self.client.connect(timeout=15.0)
         prof = matches(dev.name)
         found = detect(self.client)
+        if self.forced:
+            ch = self.find_char(CANDIDATES[self.forced - 1][1])
+            found = (ch, f"cand:{self.forced}", f"test {self.forced}") if ch else found
         if prof and not found:
             raise RuntimeError("this light is not a kind I know")
         if found:
@@ -139,6 +188,44 @@ class Light:
                 self.client = None
                 return False
         return True
+
+    def find_char(self, short):
+        for s in self.client.services:
+            for ch in s.characteristics:
+                if ch.uuid[4:8] == short:
+                    return ch
+        return None
+
+    async def listen(self):
+        for short in ("ffe2", "ae02"):
+            ch = self.find_char(short)
+            if ch and short not in getattr(self, "_listening", set()):
+                try:
+                    await self.client.start_notify(ch, lambda _c, data: self.heard.append(bytes(data).hex()))
+                    self._listening = getattr(self, "_listening", set()) | {short}
+                except Exception:
+                    pass
+
+    async def try_candidate(self, n):
+        """Projector test n: switch on, red, then blue, in light language n. You watch which one works."""
+        if not 1 <= n <= len(CANDIDATES):
+            return {"ok": False, "error": "bad_command"}
+        self.missed = 0.0
+        if not (self.client and self.client.is_connected) and not await self.connect(keep_unknown=True):
+            return {"ok": False, "error": "not_found"}
+        name, short, colour, on_b, off_b = CANDIDATES[n - 1]
+        ch = self.find_char(short)
+        if not ch:
+            return {"ok": True, "n": n, "total": len(CANDIDATES), "name": name, "skipped": True}
+        await self.listen()
+        before = len(self.heard)
+        for data in (on_b, colour(255, 0, 0)):
+            await self.client.write_gatt_char(ch, data, response=False)
+            await asyncio.sleep(0.15)
+        await asyncio.sleep(2.0)
+        await self.client.write_gatt_char(ch, colour(0, 0, 255), response=False)
+        await asyncio.sleep(1.5)
+        return {"ok": True, "n": n, "total": len(CANDIDATES), "name": name, "heard": self.heard[before:][:6]}
 
     async def probe(self, test=False):
         """Connect, list what the device offers and, if it speaks a known light language, flash red, blue, white."""
@@ -205,8 +292,21 @@ async def serve():
         try:
             c = json.loads(line)
             target = c.pop("target", "room")
+            if "proto" in c:  # the light language picked with the projector test
+                proto = c.pop("proto")
+                if proto != projector.forced:
+                    projector.forced = proto
+                    if projector.client:
+                        try:
+                            await projector.client.disconnect()
+                        except Exception:
+                            pass
+                    projector.client = projector.char = None
+                    projector.missed = 0.0
             if c.get("scan"):
                 reply = await nearby()
+            elif c.get("try"):
+                reply = await projector.try_candidate(int(c["try"]))
             elif c.get("probe"):
                 reply = await projector.probe(test=bool(c.get("test")))
             elif target == "projector":

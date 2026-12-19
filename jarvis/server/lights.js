@@ -54,7 +54,11 @@ export function parseLights(text, now = { on: true, rgb: [255, 255, 255], bright
 export const SCAN_WORDS = /\b(scan|search)\b.*\b(bluetooth|devices?|mirror|lights?|lamps?|projectors?)\b|\blook\b.*\b(bluetooth|devices?|mirror)\b|\bfind\b.*\b(new |other |my )?(lamp|projector)s?\b|\b(find|where'?s|wheres)\b.*\b(my )?mirror\b|\bbluetooth\b.*\b(scan|devices?|nearby|around|see)\b|\bwhat bluetooth\b/i;
 
 // Your star projector (a Rossetta RS-KLD10 shows up as RS-KLD10-APP).
-export const PROBE_WORDS = /\b(check|test|try|connect|set ?up|add|hook up)\b.*\b(projector|star ?light|galaxy ?light)\b/i;
+export const PROBE_WORDS = /\b(check|connect|set ?up|add|hook up)\b.*\b(projector|star ?light|galaxy ?light)\b/i;
+// "Projector test 3": try light language 3 on it. "Test 3 worked": use it from now on.
+export const PROJECTOR_TRY = /\bprojector test (\d{1,2})\b/i;
+export const PROJECTOR_PICK = /\b(?:it was |use |uses |pick |picked )?(?:test|number) (\d{1,2})\b.*\b(work(?:ed|s)?|it was|right|one)\b|\b(?:it was|use|projector uses) (?:test |number )?(\d{1,2})\b/i;
+export const PROJECTOR_NONE = /\bnone of (them|the tests)\b.*\b(work|worked|changed)\b|\bnothing (worked|changed)\b/i;
 export const PROJECTOR_WORDS = /\b(projector|star ?light|galaxy ?light)\b/i;
 export function describeServices(services = []) {
   return services.map(s => `${s.uuid}: ` + (s.chars || []).map(c => `${c.uuid} (${(c.props || []).join(', ')})`).join('; ')).join('\n');
@@ -129,7 +133,8 @@ export function lightController({ root, env = process.env, spawnFn = spawn, step
   function finishAll(reply) { for (const w of waiting.splice(0)) { clearTimeout(w.timer); w.resolve(reply); } }
 
   function send(change) {
-    if (projector && !change.target && !change.scan && !change.probe) change = { ...change, target: 'all' };
+    if (projector && !change.target && !change.scan && !change.probe && !change.try) change = { ...change, target: 'all' };
+    if (projector && projector.proto && ['all', 'projector'].includes(change.target)) change = { ...change, proto: projector.proto };
     return new Promise(resolve => {
       if (!proc) start();
       const line = JSON.stringify(change) + '\n';
@@ -147,6 +152,25 @@ export function lightController({ root, env = process.env, spawnFn = spawn, step
         const r = await send({ scan: true });
         if (r.ok) return { ok: true, say: describeScan(r.devices), devices: r.devices };
         return { ok: false, error: r.error, say: r.error === 'failed' ? "I couldn't scan for Bluetooth. Make sure Bluetooth is turned on, then try again." : (PLAIN_ERRORS[r.error] || PLAIN_ERRORS.failed).replace('control your lights', 'scan for Bluetooth') };
+      }
+      const tryN = PROJECTOR_TRY.exec(String(text));
+      if (tryN) {
+        const r = await send({ try: Number(tryN[1]) });
+        if (!r.ok) return { ok: false, error: r.error, say: r.error === 'not_found' ? "I couldn't find your projector. Make sure it's plugged in, and close its app on your phone." : (PLAIN_ERRORS[r.error] || PLAIN_ERRORS.failed) };
+        return { ok: true, say: r.skipped ? '' : `Test ${r.n}.`, test: { n: r.n, total: r.total, name: r.name, skipped: !!r.skipped, heard: r.heard || [] } };
+      }
+      if (/\bprojector\b|\btest\b/i.test(String(text)) && PROJECTOR_NONE.test(String(text))) {
+        return { ok: true, say: "Okay. Then your projector uses its own light language. Run: check my projector, once more, and send what it shows to Claude, together with the words: none of the tests worked." };
+      }
+      const pick = /\btest|number|projector\b/i.test(String(text)) && !PROBE_WORDS.test(String(text)) ? PROJECTOR_PICK.exec(String(text)) : null;
+      if (pick && Number(pick[1] || pick[3]) >= 1) {
+        const n = Number(pick[1] || pick[3]);
+        const keep = { name: (projector && projector.name) || 'RS-KLD10-APP', proto: n, family: `test ${n}`, at: Date.now() };
+        const r = await send({ on: true, rgb: [170, 0, 255], brightness: 100, target: 'projector', proto: n });
+        if (!r.ok) return { ok: false, error: r.error, say: r.error === 'not_found' ? "I couldn't find your projector. Make sure it's plugged in, and close its app on your phone." : (PLAIN_ERRORS[r.error] || PLAIN_ERRORS.failed) };
+        projector = keep;
+        try { fs.mkdirSync(path.dirname(projectorFile), { recursive: true }); fs.writeFileSync(projectorFile, JSON.stringify(projector)); } catch {}
+        return { ok: true, say: `Got it, your projector speaks test ${n}. I just made it purple. From now on it follows your room lights and the music, and you can say things like: projector blue, or projector off.` };
       }
       if (PROBE_WORDS.test(String(text))) {
         const r = await send({ probe: true, test: true });

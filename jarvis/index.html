@@ -1088,6 +1088,10 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
         if (j.say) { routineSaid = j.say; return say(j.say); }
       } catch {}
     }
+    // Projector test: try each light language on the star projector while you watch which one works.
+    if (/\b(test|try)\b.*\bprojector\b|\bprojector (test|tests)\b(?! \d)/.test(q) && !/\b(test|number) \d/.test(q)) return projectorTest();
+    if (/\b(test|number) \d{1,2}\b/.test(q) && /\b(work(ed|s)?|it was|use|right one|that one)\b/.test(q) && await lights(raw)) return;
+    if (/\bnone of (them|the tests)\b/.test(q) && await lights(raw)) return;
     if (!memoryAsk && (/\b(lights?|lamp|leds?|room|bluetooth|mirror|projector|brighter|dimmer|brightness|brightest|dimmest)\b/.test(q) || /\bscan\b/.test(q)) && await lights(raw)) return;
     if (/\b(chart|graph)\b/.test(q)) {
       const syms = tstate ? tstate.symbols : ['ANT', 'NVDA'];
@@ -2225,6 +2229,22 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
       else say(j.say || "Something went wrong with your lights.");
     } catch { say("The main part of me isn't running, so I can't reach your lights. Type npm start in the black window."); }
     return true;
+  }
+
+  async function projectorTest() {
+    const post = text => fetch('/api/lights', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }).then(r => r.json());
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    say("Watch your projector. I'll try each light language I know, one at a time. Each one tries red, then blue. Remember the number of the test that changes it.");
+    await wait(8000);
+    const heard = []; let total = 11;
+    for (let n = 1; n <= total; n++) {
+      say(`Test ${n}.`); await wait(900);
+      let j; try { j = await post(`projector test ${n}`); } catch { j = null; }
+      if (!j || !j.ok) { say((j && j.say) || "The main part of me isn't running, so I can't reach your projector."); return; }
+      if (j.test) { total = j.test.total; if (j.test.heard.length) heard.push(`test ${n} (${j.test.name}): ${j.test.heard.join(' ')}`); }
+    }
+    const ask = "That's all of them. Which test number changed it? Say, for example: test 3 worked. Or say: none of them worked.";
+    say(heard.length ? `${ask}\n\nYour projector answered back during these tests:\n${heard.join('\n')}` : ask, 'ai', ask);
   }
 
   async function readReport() {
