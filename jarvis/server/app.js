@@ -5,6 +5,8 @@ import path from 'node:path';
 import { readVersion } from './update.js';
 import { answer, smallTalk } from './ask.js';
 import { parseMusic } from './spotify.js';
+import { parseComputer } from './computer.js';
+import { isLoopback, isIpHost } from './phone.js';
 
 const send = (res, code, body, type = 'application/json') => {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
@@ -13,7 +15,7 @@ const send = (res, code, body, type = 'application/json') => {
 
 const HEALTH = /\b(status check|system'?s? check|are you working|is everything working|what('?s| is) working|run a (check|diagnostic)|diagnostics?)\b/i;
 
-export function createApp({ engine, root, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null }) {
+export function createApp({ engine, root, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, phone = null, remoteAddr = req => req.socket.remoteAddress }) {
   async function readJson(req) {
     let body = '';
     for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
@@ -29,10 +31,58 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
     else parts.push('Asking Claude is turned off.');
     return `All good, sir. ${parts.join(' ')}`;
   }
+  // Everyday questions: Jarvis's own replies first, then a free AI model on this computer, and Claude only as the last resort.
+  async function ask(q, onPart = null) {
+    const st = engine.summary();
+    const noted = notes ? notes.handle(q) : null;
+    if (noted) { lastSay = noted; return { say: noted, from: 'jarvis' }; }
+    if (HEALTH.test(q)) return { say: await health(st), from: 'jarvis' };
+    // Trading facts come from Jarvis itself, so the numbers are always right.
+    const exact = answer(q, st);
+    if (exact) { lastSay = exact; if (brain) brain.note(q, exact); return { say: exact, from: 'jarvis' }; }
+    const facts = [answer('how is paper trading going', st), answer('prices', st)].filter(Boolean).join(' ');
+    let say = smallTalk(q, lastSay), from = 'jarvis';
+    const known = notes ? notes.forTheAI() : '';
+    if (!say && brain) { say = await brain.reply(q, facts, known, onPart); from = 'local'; }
+    if (!say && claude) { say = await claude.ask(q, { facts, notes: known, history: brain ? brain.history() : [] }); from = 'claude'; }
+    if (say && brain && from !== 'local') brain.note(q, say);
+    lastSay = say || lastSay;
+    return { say, from };
+  }
+  // A command from the phone remote. Same as typing on the computer, except nothing that needs a yes on the computer.
+  async function remote(text) {
+    const q = String(text || '').slice(0, 300).trim();
+    if (!q) return "Type something, or tap your keyboard's microphone and talk.";
+    if (/\b(approve|accept|reject)\b/i.test(q)) return 'Trades can only be approved on the computer, sir.';
+    if (routines) { const r = await routines.handle(q); if (r) return r.say; }
+    const m = parseMusic(q);
+    if (m && music) return music.act(m);
+    if (lights) { const r = await lights.handle(q); if (r) { if (routines) routines.release(); return r.say; } }
+    const c = parseComputer(q);
+    if (c && c.confirm) return "I'll only do that from the computer itself, sir, since it could close unsaved work.";
+    if (c && computer) { const r = await computer.handle(q); if (r) return r.say; }
+    const a = await ask(q);
+    return a.say || "Sorry, I didn't get that.";
+  }
   const version = readVersion(root); // the page reloads itself when this changes after an update
   return http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
+      // From another device (your phone): only the remote page and its commands, only with phone control on.
+      if (!isLoopback(remoteAddr(req))) {
+        if (!phone || !phone.on() || !isIpHost(req.headers.host)) return send(res, 403, { error: 'Refused.' });
+        if (req.method === 'GET' && url.pathname === '/remote') return send(res, 200, fs.readFileSync(path.join(root, 'remote.html')), 'text/html; charset=utf-8');
+        if (!(req.method === 'POST' && url.pathname === '/api/remote')) return send(res, 403, { error: 'Refused.' });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/remote') {
+        if (!phone || !phone.on()) return send(res, 403, { error: 'Phone control is off.' });
+        if (req.headers.origin !== `http://${req.headers.host}`) return send(res, 403, { error: 'Refused.' }); // only the remote page itself
+        const ok = phone.check(req.headers['x-jarvis-code'], remoteAddr(req));
+        if (!ok.ok) return send(res, 401, { error: ok.locked ? 'Too many wrong codes. Wait ten minutes.' : 'Wrong code.' });
+        const { text } = await readJson(req);
+        return send(res, 200, { say: await remote(text) });
+      }
+      if (req.method === 'GET' && url.pathname === '/remote') return send(res, 200, fs.readFileSync(path.join(root, 'remote.html')), 'text/html; charset=utf-8');
       // Approving places orders, so only this page may POST. Browsers always send Origin on POST;
       // a request from another website open in your browser carries that site's origin and is refused.
       if (req.method === 'POST' && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.origin || '')) {
@@ -41,7 +91,30 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
         return send(res, 200, fs.readFileSync(path.join(root, 'index.html')), 'text/html; charset=utf-8');
       }
-      if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...engine.summary(), version });
+      if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...engine.summary(), version, routine: routines ? routines.latest() : null });
+      // Wake-up mode, night mode, the weather and the morning briefing, by voice or typing.
+      if (req.method === 'POST' && url.pathname === '/api/routines') {
+        const { text } = await readJson(req);
+        const r = routines ? await routines.handle(String(text || '')) : null;
+        return send(res, 200, r || { notRoutine: true });
+      }
+      // Phone control: the address and code for your phone (only this computer's page can read them), and turning it on or off.
+      if (url.pathname === '/api/phone') {
+        if (req.headers['x-jarvis'] !== '1' || !/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host || '')) return send(res, 403, { error: 'Refused.' });
+        if (!phone) return send(res, 200, { on: false });
+        if (req.method === 'POST') {
+          const { on, newCode } = await readJson(req);
+          if (newCode) phone.newCode();
+          if (on != null) {
+            const was = phone.on(); phone.setOn(!!on);
+            if (was !== phone.on()) { // the server listens differently with phone control on, so it starts again
+              if (!onUpdate) return send(res, 200, { on: phone.on(), restart: false, code: phone.code(), urls: phone.urls(Number((req.headers.host || '').split(':')[1]) || 8787) });
+              send(res, 200, { on: phone.on(), restart: true, code: phone.code(), urls: phone.urls(Number((req.headers.host || '').split(':')[1]) || 8787) }); setTimeout(onUpdate, 300); return;
+            }
+          }
+        }
+        return send(res, 200, { on: phone.on(), code: phone.code(), urls: phone.urls(Number(req.headers.host.split(':')[1]) || 8787) });
+      }
       if (req.method === 'GET' && url.pathname === '/api/report') return send(res, 200, engine.report());
       // Music: what's playing, and the player's buttons.
       if (req.method === 'GET' && url.pathname === '/api/music') return send(res, 200, music ? await music.nowPlaying() : { connected: false, setup: false });
@@ -103,6 +176,7 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
       if (req.method === 'POST' && url.pathname === '/api/lights/music') { // the lights follow the song
         const { rgb, brightness, stop, fadeMs } = await readJson(req);
         if (!lights || !lights.music) return send(res, 200, { ok: false, error: 'no_lights' });
+        if (routines && routines.holdsLights() && !stop) return send(res, 200, { ok: true, held: true }); // wake-up or night mode has the lights
         if (stop) return send(res, 200, await lights.musicStop());
         const c = Array.isArray(rgb) && rgb.length === 3 ? rgb.map(v => Math.max(0, Math.min(255, Math.round(Number(v) || 0)))) : null;
         if (!c) return send(res, 400, { error: 'Bad colour.' });
@@ -113,33 +187,18 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
         for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
         const { text } = JSON.parse(body || '{}');
         const r = lights ? await lights.handle(String(text || '')) : null;
+        if (r && routines) routines.release(); // you changed the lights yourself, so the music may follow again
         return send(res, 200, r || { ok: false, notLights: true });
       }
       if (req.method === 'POST' && url.pathname === '/api/ask') { // everyday questions, answered from what Jarvis knows
-        let body = '';
-        for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
-        const { text, stream } = JSON.parse(body || '{}');
-        const q = String(text || ''), st = engine.summary();
-        // Trading facts come from Jarvis itself, so the numbers are always right; anything else goes to the AI model if there is one.
-        const noted = notes ? notes.handle(q) : null;
-        if (noted) { lastSay = noted; return send(res, 200, { say: noted, from: 'jarvis' }); }
-        if (HEALTH.test(q)) return send(res, 200, { say: await health(st), from: 'jarvis' });
-        const exact = answer(q, st);
-        if (exact) { lastSay = exact; if (brain) brain.note(q, exact); return send(res, 200, { say: exact }); }
-        // Order: Jarvis's own replies first, then a free AI model on this computer, and Claude only as the last resort.
-        const facts = [answer('how is paper trading going', st), answer('prices', st)].filter(Boolean).join(' ');
-        let say = smallTalk(q, lastSay), from = 'jarvis';
-        const known = notes ? notes.forTheAI() : '';
+        const { text, stream } = await readJson(req);
         // With stream, each sentence from the AI is sent as soon as it's ready, so the page can start talking right away.
         let streaming = false;
         const onPart = stream ? part => {
           if (!streaming) { streaming = true; res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' }); }
           res.write(JSON.stringify({ part }) + '\n');
         } : null;
-        if (!say && brain) { say = await brain.reply(q, facts, known, onPart); from = 'local'; }
-        if (!say && claude) { say = await claude.ask(q, { facts, notes: known, history: brain ? brain.history() : [] }); from = 'claude'; }
-        if (say && brain && from !== 'local') brain.note(q, say);
-        lastSay = say || lastSay;
+        const { say, from } = await ask(String(text || ''), onPart);
         if (streaming) { res.end(JSON.stringify({ done: true, say, from }) + '\n'); return; }
         return send(res, 200, { say, from: say ? from : null });
       }

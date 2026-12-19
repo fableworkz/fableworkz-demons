@@ -126,8 +126,10 @@ export function lightController({ root, env = process.env, spawnFn = spawn, step
     });
   }
 
+  let gen = 0; // a newer fade, or you changing the lights yourself, stops the one running
   return {
     async handle(text) {
+      gen++;
       if (SCAN_WORDS.test(String(text))) {
         const r = await send({ scan: true });
         if (r.ok) return { ok: true, say: describeScan(r.devices), devices: r.devices };
@@ -176,6 +178,30 @@ export function lightController({ root, env = process.env, spawnFn = spawn, step
       musicBefore = null;
       if (b.on === false) { const off = await send({ on: false }); if (off.ok) state = { ...state, on: false }; }
       return { ok: r.ok !== false };
+    },
+    // A slow fade for the wake-up and night routines: minutes long, one small step every few seconds.
+    // Turns the light on first if it was off (starting dim), and can end with it off.
+    async fade({ rgb, brightness, ms = 60000, everyMs = 3000, off = false, startRgb = null, startBrightness = null }) {
+      const me = ++gen;
+      musicBefore = null;
+      if (!state.on) {
+        const r0 = await send({ on: true, rgb: startRgb || rgb, brightness: startBrightness || 1, effect: null });
+        if (!r0.ok) return { ok: false, error: r0.error, say: PLAIN_ERRORS[r0.error] || PLAIN_ERRORS.failed };
+        state = { on: true, rgb: startRgb || rgb, brightness: startBrightness || 1 };
+      }
+      const from = { rgb: [...state.rgb], brightness: state.brightness };
+      const steps = Math.max(1, Math.round(ms / everyMs));
+      for (let k = 1; k <= steps; k++) {
+        if (me !== gen) return { ok: true, stopped: true };
+        const f = k / steps;
+        const c = { rgb: from.rgb.map((v, i) => Math.round(v + (rgb[i] - v) * f)), brightness: Math.max(1, Math.round(from.brightness + (brightness - from.brightness) * f)) };
+        const r = await send({ rgb: c.rgb, brightness: c.brightness, effect: null });
+        if (!r.ok) return { ok: false, error: r.error, say: PLAIN_ERRORS[r.error] || PLAIN_ERRORS.failed };
+        state = { on: true, ...c };
+        if (k < steps) await sleep(everyMs);
+      }
+      if (off && me === gen) { const r = await send({ on: false }); if (r.ok) state = { ...state, on: false }; }
+      return { ok: true };
     },
     stop() { if (proc) proc.kill(); },
   };

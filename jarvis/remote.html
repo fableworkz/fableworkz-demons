@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Jarvis">
+<meta name="theme-color" content="#050b14">
+<title>Jarvis remote</title>
+<style>
+:root{color-scheme:dark;--c:#5fd7ff;--ink:#e8f6ff;--soft:rgba(232,246,255,.62);--glass:rgba(20,40,64,.55);--line:rgba(95,215,255,.22)}
+*{box-sizing:border-box;margin:0;padding:0;min-width:0}
+html,body{height:100%}
+body{background:radial-gradient(ellipse at 50% 0%,#12355a 0%,#050b14 60%);color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif;
+  display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 12px)}
+h1{font-size:15px;font-weight:600;letter-spacing:.18em;color:var(--c);text-align:center;margin-bottom:12px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c);box-shadow:0 0 12px var(--c);margin-right:8px;vertical-align:1px}
+#pair{margin:auto 0;display:flex;flex-direction:column;gap:12px;text-align:center}
+#pair p{color:var(--soft);font-size:15px}
+input{width:100%;font:inherit;color:var(--ink);background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:13px 15px;outline:none}
+input:focus{border-color:var(--c)}
+#code{text-align:center;letter-spacing:.25em;text-transform:uppercase;font-size:20px}
+button{font:inherit;color:var(--ink);background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:12px 8px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:active{transform:scale(.97);border-color:var(--c)}
+.go{background:linear-gradient(180deg,#2aa6d8,#1677a8);border-color:transparent;font-weight:600}
+#main{display:none;flex:1;flex-direction:column;gap:12px;min-height:0}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.label{font-size:12px;letter-spacing:.14em;color:var(--soft);margin:2px 2px -4px}
+#log{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:4px 2px;min-height:80px}
+.msg{max-width:88%;padding:9px 13px;border-radius:16px;background:var(--glass);border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
+.me{align-self:flex-end;background:rgba(95,215,255,.18)}
+#bar{display:flex;gap:8px}
+#bar input{flex:1}
+#bar button{padding:0 18px}
+.tip{font-size:13px;color:var(--soft);text-align:center}
+.err{color:#ffb4a8}
+</style>
+</head>
+<body>
+<h1><span class="dot"></span>JARVIS REMOTE</h1>
+
+<div id="pair">
+  <p>Enter the code shown on your computer.<br>On the computer, say "connect my phone" to see it.</p>
+  <input id="code" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH">
+  <button class="go" id="pairGo">Connect</button>
+  <p id="pairErr" class="err"></p>
+</div>
+
+<div id="main">
+  <div class="label">MUSIC</div>
+  <div class="grid">
+    <button data-say="previous song">Back</button>
+    <button data-say="pause">Pause</button>
+    <button data-say="resume">Play</button>
+    <button data-say="next song">Skip</button>
+    <button data-say="turn the music down">Quieter</button>
+    <button data-say="turn the music up">Louder</button>
+  </div>
+  <div class="label">LIGHTS</div>
+  <div class="grid">
+    <button data-say="lights on">On</button>
+    <button data-say="lights off">Off</button>
+    <button data-say="lights brighter">Brighter</button>
+    <button data-say="make the lights red">Red</button>
+    <button data-say="make the lights blue">Blue</button>
+    <button data-say="make the lights purple">Purple</button>
+  </div>
+  <div class="label">ROUTINES</div>
+  <div class="grid">
+    <button data-say="good morning">Briefing</button>
+    <button data-say="night mode">Night mode</button>
+    <button data-say="good night">Lights out</button>
+  </div>
+  <div id="log"></div>
+  <form id="bar"><input id="text" placeholder="Tell Jarvis anything" autocomplete="off" enterkeyhint="send"><button class="go" type="submit">Send</button></form>
+  <p class="tip">Tap the microphone on your keyboard to talk instead of typing.</p>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let code = '';
+  try { code = localStorage.getItem('jarvis_code') || ''; } catch {}
+  const show = paired => { $('pair').style.display = paired ? 'none' : 'flex'; $('main').style.display = paired ? 'flex' : 'none'; };
+  function add(text, me) {
+    const p = document.createElement('div'); p.className = 'msg' + (me ? ' me' : ''); p.textContent = text;
+    $('log').appendChild(p); $('log').scrollTop = $('log').scrollHeight;
+  }
+  async function send(text) {
+    const r = await fetch('/api/remote', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Jarvis-Code': code }, body: JSON.stringify({ text }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401) { show(false); $('pairErr').textContent = j.error || 'Wrong code.'; return null; }
+    if (!r.ok) throw new Error(j.error || 'Jarvis said no.');
+    return j.say || '';
+  }
+  async function say(text) {
+    add(text, true);
+    try { const a = await send(text); if (a != null) add(a || 'Done.'); }
+    catch { add("I can't reach Jarvis. Make sure your phone is on the same Wi-Fi and Jarvis is running."); }
+  }
+  $('pairGo').onclick = async () => {
+    code = $('code').value.trim().toUpperCase(); $('pairErr').textContent = '';
+    try {
+      const a = await send('status check');
+      if (a == null) return;
+      try { localStorage.setItem('jarvis_code', code); } catch {}
+      show(true); add('Connected. ' + a);
+    } catch { $('pairErr').textContent = "I can't reach Jarvis. Make sure your phone is on the same Wi-Fi."; }
+  };
+  $('code').addEventListener('keydown', e => { if (e.key === 'Enter') $('pairGo').click(); });
+  document.querySelectorAll('[data-say]').forEach(b => b.onclick = () => say(b.dataset.say));
+  $('bar').onsubmit = e => { e.preventDefault(); const t = $('text').value.trim(); if (!t) return; $('text').value = ''; $('text').blur(); say(t); };
+  show(!!code);
+  if (code) add('Ready, sir.');
+})();
+</script>
+</body>
+</html>

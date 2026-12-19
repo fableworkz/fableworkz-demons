@@ -62,6 +62,33 @@ One-time setup, about two minutes:
 
 There is no secret to paste: Jarvis uses Spotify's sign-in made for apps on your own computer. The sign-in is saved in `data/spotify.json` on this computer only. Keep the Spotify app open on your PC (or phone) so there is somewhere to play.
 
+## Wake-up mode and night mode
+
+Jarvis runs these by itself at set times, using this computer's clock. Keep Jarvis running (the black window) and the Jarvis page open so it can talk. If the page was just reloaded, click it once so the browser lets it speak.
+
+**Wake-up mode (7 AM).** Ten minutes before, your lights come on very dim and warm and slowly brighten to full daylight. At wake-up time Jarvis plays music in the Spotify app at a gentle volume and reads your morning briefing: the time, the weather, your stock prices and the latest news about them.
+
+**Night mode (9 PM).** The lights fade to a dim orange, soft music plays quietly, and Jarvis reminds you to put your phone away and do your skin routine. **Lights out (10 PM):** the lights fade off and the music stops. While a routine has the lights, the music doesn't change their colour; changing the lights yourself hands them back.
+
+**By voice:**
+- "my city is Chicago" (needed for the weather), "what's the weather", "what's the news", "good morning" (the briefing any time)
+- "wake me up at 6:30", "set bedtime to 9:30", "lights out at 10:30", "when do you wake me"
+- "turn off wake up mode", "turn on night mode", "turn off my routines"
+- "start wake up mode" or "night mode" (try it now), "good night" (lights out now)
+- "set my wake up playlist to Gym Hits", "set my night music to rain sounds"
+
+The weather comes from Open-Meteo (free, no account). The news comes from Alpaca's free news feed with the keys you already have.
+
+## Phone control
+
+Control Jarvis from your phone while you're home: music, lights, routines, questions, anything you'd type on the computer. It works on your home Wi-Fi only; nothing is opened to the internet.
+
+1. On the computer, say "turn on phone control". Jarvis restarts for a few seconds. If Windows asks whether Node.js may use the network, tick **Private networks** only and click **Allow**.
+2. Say "connect my phone". Jarvis shows an address like `http://192.168.1.23:8787/remote` and a code.
+3. On your phone, on the same Wi-Fi, open that address in Safari and type the code. Tap Share, then **Add to Home Screen**, to keep it like an app. Tap the microphone on your keyboard to talk instead of typing.
+
+The phone can't approve trades or do anything that would close unsaved work (shutting down, restarting, closing apps); those stay on the computer. Ten wrong codes lock that device out for ten minutes. Say "new phone code" to change the code, or "turn off phone control" to stop it. It doesn't work away from home: that would need something like Tailscale on both devices.
+
 ## Mini Jarvis
 
 Click **Mini Jarvis** at the top, or type "mini mode", and a small Jarvis opens that stays on top in the corner of your screen, even after you minimise the Jarvis tab. It shows what Jarvis is doing and its last answer, has a box to type in, a MIC button, and play, pause and skip for the song that's playing. Drag it wherever you like, and close it with its X. It needs Chrome or Edge 116 or newer. Saying "mini mode" out loud can't open it, because the browser only allows it after a click or a key press. Keep the Jarvis tab open (minimised is fine) while you use it.

@@ -52,6 +52,12 @@ export function alpaca({ keyId, secret, live }) {
       } while (token);
       return out;
     },
+    // The latest headlines about these stocks (Alpaca's free news feed, same keys): [{ headline, source, at }].
+    async news(symbols, limit = 3) {
+      const q = new URLSearchParams({ symbols: symbols.join(','), limit: String(limit), sort: 'desc' });
+      const res = await call(data, `/v1beta1/news?${q}`);
+      return ((res && res.news) || []).map(n => ({ headline: String(n.headline || ''), source: String(n.source || ''), at: Date.parse(n.created_at) || 0 }));
+    },
     // Returns { SYMBOL: qty } for shares held in the account.
     async positions() {
       const list = await call(trading, '/v2/positions');

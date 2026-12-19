@@ -107,7 +107,12 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
     return d || null;
   }
 
+  let toApp = false; // the wake-up and night routines play on the Spotify app, which needs no click on the page first
   async function withDevice(method, path, body) {
+    if (toApp && method === 'PUT' && path.startsWith('/me/player/play') && body) {
+      const d = await desktopDevice();
+      if (d) return call(method, `${path}${path.includes('?') ? '&' : '?'}device_id=${encodeURIComponent(d.id)}`, body);
+    }
     // Starting new music while it would land in a browser tab: use the Spotify app on this computer when it's there.
     if (method === 'PUT' && path.startsWith('/me/player/play') && body) {
       // New music goes to the player inside Jarvis when it's ready, unless you picked another device (a phone, a speaker, the app).
@@ -151,6 +156,7 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
 
   async function act(a) {
     if (!ready()) return setupSay();
+    if (a.app) { toApp = true; try { return await act({ ...a, app: false }); } finally { toApp = false; } }
     if (a.act === 'now') {
       const n = await nowPlaying();
       if (!n.item) return 'Nothing is playing right now.';

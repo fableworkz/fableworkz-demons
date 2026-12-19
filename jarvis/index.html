@@ -845,6 +845,16 @@
     if (nudge) { const v = Math.max(-2000, Math.min(3000, lyricOffset() + nudge * (/\ba lot\b/.test(q) ? 600 : 250))); try { localStorage.setItem('jarvis_lyric_offset', String(v)); } catch {} lyrIdx = -2; stIdx = -2; return say(nudge > 0 ? 'Okay, the lyrics will come a little later.' : 'Okay, the lyrics will come a little sooner.'); }
     if (/\b(sync|match|link)( my| the)? lights?( up)? (to|with) (the )?(music|song)|\b(lights?|room) (follow|dance to|match|react to|move with)( the)? (music|song|beat)|\bmusic lights? on\b/.test(q)) { setLightSync(true); return say(music && music.playing ? 'Your lights now follow the music.' : 'Your lights will follow the music when a song plays.'); }
     if (/\b(stop|turn off|unsync|don'?t) (syncing |sync )?(my |the )?lights?( with the music| following the music)?\b.*\b(music|sync|song)|\bstop syncing (my |the )?lights\b|\bmusic lights? off\b|\blights back to normal\b/.test(q)) { setLightSync(false); return say('Okay, your lights are back to normal and will stay put.'); }
+    // Phone control: the remote page for your phone, on your home Wi-Fi.
+    if (/\b(phone (control|remote|code)|(connect|pair|link|hook up) (my |the )?phone|control (you|jarvis) from my phone)\b/.test(q)) return phoneReply(q);
+    // Wake-up mode, night mode, the weather, the news and the morning briefing.
+    if (!memoryAsk && ROUTINE_WORDS.test(q)) {
+      try {
+        const r = await fetch('/api/routines', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw }) });
+        const j = await r.json();
+        if (j.say) { routineSaid = j.say; return say(j.say); }
+      } catch {}
+    }
     if (!memoryAsk && (/\b(lights?|lamp|leds?|room|bluetooth|mirror|brighter|dimmer|brightness|brightest|dimmest)\b/.test(q) || /\bscan\b/.test(q)) && await lights(raw)) return;
     if (/\b(chart|graph)\b/.test(q)) {
       const syms = tstate ? tstate.symbols : ['ANT', 'NVDA'];
@@ -862,7 +872,6 @@
     if (/joke/.test(q)) return say(jokes[Math.floor(Math.random()*jokes.length)]);
     if (/^\W*(ok(ay)?\W+)?(thank|thanks|thx|ty)\b/.test(q)) return say('Always a pleasure, sir.');
     if (/^\W*(((hey|hi|hello|ok(ay)?|yo)\s*)?(jarvis)?)?\W*((what'?s up|you there|sup|good (afternoon|evening))\W*)?$/.test(q)) return say('Good to hear from you. How may I help?');
-    if (/\bnews\b/.test(q)) return say('I can\'t read the news on the computer yet. The phone version can do a morning briefing with headlines.');
     if (/^\W*(hey\s+)?(jarvis\W+)?(please\s+)?(update yourself|update jarvis|check for (an )?updates?|get (the )?(newest|latest) version|install (the )?update)\W*$/.test(q)) {
       try { const r = await fetch('/api/update', { method: 'POST' }); const j = await r.json(); return say(j.say); } catch { return say("I couldn't reach the black window."); }
     }
@@ -1613,6 +1622,42 @@
     if (left.length !== list.length) saveAlerts(left);
   }
 
+  // Words that go to the wake-up and night routines on the server.
+  const ROUTINE_WORDS = /\b(good ?morning|good ?night|night night|briefing|brief me|wake ?up|wake me|alarm|bedtime|bed time|night mode|wind ?down|lights out|my city|i live in|weather|forecast|temperature outside|how (cold|hot|warm) is it|is it (cold|hot|raining|snowing)|need an? (jacket|coat|umbrella)|news|routines?|going to (sleep|bed))\b/;
+  let routineSaid = '';
+  // A routine (wake-up, night mode, lights out) has something to say: say it once, even after a reload.
+  function sayRoutine(r) {
+    if (!r || !r.id) return;
+    let seen = ''; try { seen = localStorage.getItem('jarvis_routine_seen') || ''; } catch {}
+    if (seen === r.id) return;
+    try { localStorage.setItem('jarvis_routine_seen', r.id); } catch {}
+    if (Date.now() - r.at > 10 * 60000 || r.say === routineSaid) return; // too old, or already said in answer to you
+    say(r.say);
+  }
+  async function phoneReply(q) {
+    const call = (body) => fetch('/api/phone', body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Jarvis': '1' }, body: JSON.stringify(body) } : { headers: { 'X-Jarvis': '1' } }).then(r => r.json());
+    try {
+      if (/\b(turn off|disable|stop|no more)\b/.test(q)) {
+        const j = await call({ on: false });
+        return say(j.restart ? 'Turning off phone control. I will be back in a few seconds.' : 'Phone control is off now. Close the black window and run npm start again to finish.');
+      }
+      if (/\b(new|change|reset) (the |my )?(phone )?code\b/.test(q)) {
+        const j = await call({ newCode: true });
+        return say(`Your new phone code is ${j.code}. Your phone will ask for it again.`);
+      }
+      if (/\b(turn on|enable|start|set up)\b/.test(q)) {
+        const j = await call({ on: true });
+        if (j.restart) return say("Turning on phone control. I'll restart for a few seconds. If Windows asks whether Node.js may use the network, tick Private networks only and click Allow. Then say connect my phone.");
+        if (j.on && !j.urls) return say('Phone control is on.');
+        return say('Phone control is on. Close the black window and run npm start again so it takes effect, then say connect my phone.');
+      }
+      const j = await call();
+      if (!j.on) return say("Phone control is off. Say turn on phone control and I'll set it up. It works when your phone is on the same Wi-Fi as this computer.");
+      if (!j.urls || !j.urls.length) return say("Phone control is on, but this computer isn't on a home Wi-Fi network right now.");
+      return say(`On your phone, connected to the same Wi-Fi, open ${j.urls[0]} and type the code ${j.code}. In Safari you can tap Share, then Add to Home Screen, to keep it like an app.`);
+    } catch { return say("I couldn't reach the black window."); }
+  }
+
   async function pollServer() {
     try {
       const r = await fetch('/api/state', { cache: 'no-store' });
@@ -1622,6 +1667,7 @@
       seenVersion = tstate.version || seenVersion;
       renderTrading();
       checkAlerts(tstate);
+      sayRoutine(tstate.routine);
     } catch {
       tstate = null;
       $('mode').textContent = 'SERVER OFFLINE'; $('mode').className = 'mode';
