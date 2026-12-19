@@ -841,6 +841,8 @@
     const memoryAsk = /^\W*(hey\s+)?(jarvis\W+)?(please\s+)?(remember|don'?t forget|keep in mind|forget|what do you (remember|know))\b/.test(q) && !/\bremind\b/.test(q);
     if (memoryAsk) { const said = await ask(raw); return say(said || "I couldn't do that just now. If the black window is closed, type npm start in the jarvis folder."); }
     if (/\b(report|summary|recap)\b|how did (the|my) strateg/.test(q)) return readReport();
+    const nudge = /\blyrics?( are| is)?( a (little|bit|lot))? (ahead|early|too early|too fast|before)\b/.test(q) ? 1 : /\blyrics?( are| is)?( a (little|bit|lot))? (behind|late|too late|too slow|delayed)\b/.test(q) ? -1 : 0;
+    if (nudge) { const v = Math.max(-2000, Math.min(3000, lyricOffset() + nudge * (/\ba lot\b/.test(q) ? 600 : 250))); try { localStorage.setItem('jarvis_lyric_offset', String(v)); } catch {} lyrIdx = -2; stIdx = -2; return say(nudge > 0 ? 'Okay, the lyrics will come a little later.' : 'Okay, the lyrics will come a little sooner.'); }
     if (/\b(sync|match|link)( my| the)? lights?( up)? (to|with) (the )?(music|song)|\b(lights?|room) (follow|dance to|match|react to|move with)( the)? (music|song|beat)|\bmusic lights? on\b/.test(q)) { setLightSync(true); return say(music && music.playing ? 'Your lights now follow the music.' : 'Your lights will follow the music when a song plays.'); }
     if (/\b(stop|turn off|unsync|don'?t) (syncing |sync )?(my |the )?lights?( with the music| following the music)?\b.*\b(music|sync|song)|\bstop syncing (my |the )?lights\b|\bmusic lights? off\b|\blights back to normal\b/.test(q)) { setLightSync(false); return say('Okay, your lights are back to normal and will stay put.'); }
     if (!memoryAsk && (/\b(lights?|lamp|leds?|room|bluetooth|mirror|brighter|dimmer|brightness|brightest|dimmest)\b/.test(q) || /\bscan\b/.test(q)) && await lights(raw)) return;
@@ -965,6 +967,10 @@
     $('pCur').textContent = clock(pos); $('pDur').textContent = clock(m.durationMs);
   }
   const clock = ms => { const sec = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
+  // Where the song is for the lyrics: a little behind Spotify's own position, because the sound reaches you a moment
+  // after Spotify reports it. You can nudge it by voice ("the lyrics are ahead" / "the lyrics are behind").
+  const lyricOffset = () => { try { const v = Number(localStorage.getItem('jarvis_lyric_offset')); return Number.isFinite(v) && localStorage.getItem('jarvis_lyric_offset') !== null ? v : 450; } catch { return 450; } };
+  const lyricPos = () => musicPos() - lyricOffset();
   const musicPos = () => { const m = music; return !m || !m.item ? 0 : Math.min(m.durationMs || 0, m.progressMs + (m.playing ? Date.now() - m.seenAt : 0)); };
   async function pollMusic() {
     try { const t0 = Date.now(), r = await fetch('/api/music'), j = await r.json(); music = j; music.seenAt = (t0 + Date.now()) / 2; } // midpoint: closer to when Spotify read the position
@@ -1088,8 +1094,8 @@
     if (lightActive && (!m || !m.item || (!m.playing && Date.now() - lastPlaying > 20000))) { lightActive = false; lightsMusic({ stop: true }); return; }
     if (!lightSync || !m || !m.playing || !m.item || lyr.kind !== 'synced' || lyr.id !== m.item.id) return;
     if (lightSong !== m.item.id) { lightSong = m.item.id; lightIdx = -2; }
-    const pos = musicPos();
-    let i = -1; for (let k = 0; k < lyr.lines.length; k++) { if (lyr.lines[k].t <= pos + 150) i = k; else break; }
+    const pos = lyricPos();
+    let i = -1; for (let k = 0; k < lyr.lines.length; k++) { if (lyr.lines[k].t <= pos) i = k; else break; }
     if (i === lightIdx) return;
     lightIdx = i;
     const line = lyr.lines[i];
@@ -1137,8 +1143,8 @@
   }
   function stageTick() {
     if (!stageOn || !music || !music.item || lyr.kind !== 'synced' || lyr.id !== music.item.id) return;
-    const pos = musicPos();
-    let i = -1; for (let k = 0; k < lyr.lines.length; k++) { if (lyr.lines[k].t <= pos + 250) i = k; else break; }
+    const pos = lyricPos();
+    let i = -1; for (let k = 0; k < lyr.lines.length; k++) { if (lyr.lines[k].t <= pos) i = k; else break; }
     if (i === -1 && lyr.lines.length && !lyr.lines[0].text) i = 0;
     if (i === stIdx) return;
     stIdx = i;
@@ -1180,9 +1186,10 @@
     const m = music, pos = musicPos();
     if (m.durationMs && !$('lyBar').classList.contains('drag')) { const f = (pos / m.durationMs * 100).toFixed(2) + '%'; $('lyFill').style.width = f; $('lyKnob').style.left = f; }
     $('lyCur').textContent = clock(pos); $('lyLeft').textContent = '-' + clock((m.durationMs || 0) - pos);
-    if (lyr.kind === 'synced' && lyr.id === m.item.id) gapDots(pos);
+    if (lyr.kind === 'synced' && lyr.id === m.item.id) gapDots(lyricPos());
     if (lyr.kind !== 'synced' || lyr.id !== m.item.id) return;
-    let i = -1; for (let k = 0; k < lyr.lines.length; k++) { if (lyr.lines[k].t <= pos + 250) i = k; else break; }
+    const lp = lyricPos();
+    let i = -1; for (let k = 0; k < lyr.lines.length; k++) { if (lyr.lines[k].t <= lp) i = k; else break; }
     if (i === -1 && lyr.lines.length && !lyr.lines[0].text) i = 0;
     if (i === lyrIdx) return;
     lyrIdx = i;
