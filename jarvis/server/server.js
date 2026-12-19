@@ -81,7 +81,8 @@ try {
 } catch {}
 const lights = lightController({ root, env });
 const calendar = makeCalendar({ file: path.join(root, 'data', 'calendar.json') });
-const gmail = makeGmail({ env, file: path.join(root, 'data', 'google.json'), port });
+// Gmail is off for now (Sahand chose to skip the setup). The code stays; JARVIS_GMAIL=1 in .env turns the server side back on.
+const gmail = env.JARVIS_GMAIL === '1' ? makeGmail({ env, file: path.join(root, 'data', 'google.json'), port }) : null;
 const routines = makeRoutines({ file: path.join(root, 'data', 'routines.json'), lights, music, engine, broker, symbols: cfg.symbols, analysts, calendar, gmail });
 setInterval(() => routines.tick().catch(e => console.error('Routines:', e.message)), 20000);
 createApp({ engine, root, lights, routines, analysts, chess: chesscom({ file: path.join(root, 'data', 'chesscom.json') }), calendar, gmail, youtube: youtube({ env }), brain, claude, notes: notesStore({ file: path.join(root, 'data', 'notes.json') }), music, computer: computerControl(), lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
