@@ -20,7 +20,7 @@ const CLAUDE_SAY = {
 };
 const HEALTH = /\b(status check|system'?s? check|are you working|is everything working|what('?s| is) working|run a (check|diagnostic)|diagnostics?)\b/i;
 
-export function createApp({ engine, root, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null }) {
+export function createApp({ engine, root, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null }) {
   async function readJson(req) {
     let body = '';
     for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
@@ -106,6 +106,8 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
       const url = new URL(req.url, 'http://localhost');
       // Approving places orders, so only this page may POST. Browsers always send Origin on POST;
       // a request from another website open in your browser carries that site's origin and is refused.
+      // Only this computer's own address: stops a website from reaching Jarvis through a made-up name.
+      if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host || '')) return send(res, 403, { error: 'Refused.' });
       if (req.method === 'POST' && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.origin || '')) {
         return send(res, 403, { error: 'Request refused: not from the Jarvis page.' });
       }
@@ -113,6 +115,50 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
         return send(res, 200, fs.readFileSync(path.join(root, 'index.html')), 'text/html; charset=utf-8');
       }
       if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...engine.summary(), version, routine: routines ? routines.latest() : null });
+      // Chess.com, Calendar and Gmail apps.
+      if (url.pathname === '/api/chess') {
+        if (!chess) return send(res, 200, { user: null });
+        try {
+          if (req.method === 'POST') { const { user } = await readJson(req); return send(res, 200, await chess.setUser(user)); }
+          return send(res, 200, await chess.overview());
+        } catch { return send(res, 200, { error: "I couldn't reach Chess.com just now." }); }
+      }
+      if (url.pathname === '/api/calendar') {
+        if (!calendar) return send(res, 200, { linked: false, events: [] });
+        try {
+          if (req.method === 'POST') { const { url: link, unlink } = await readJson(req); if (unlink) { calendar.unlink(); return send(res, 200, { ok: true }); } return send(res, 200, await calendar.setLink(link)); }
+          return send(res, 200, await calendar.upcoming(7));
+        } catch { return send(res, 200, { linked: true, error: "I couldn't load your calendar just now.", events: [] }); }
+      }
+      if (req.method === 'GET' && url.pathname === '/api/gmail') {
+        if (!gmail) return send(res, 200, { connected: false, setup: false, messages: [] });
+        try { return send(res, 200, await gmail.inbox(20)); } catch { return send(res, 200, { connected: true, error: "I couldn't reach Gmail just now.", messages: [] }); }
+      }
+      if (req.method === 'GET' && url.pathname === '/api/gmail/message') {
+        const m = gmail ? await gmail.message(url.searchParams.get('id') || '').catch(() => null) : null;
+        return send(res, 200, m || { error: "I couldn't open that email." });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/gmail/disconnect') { if (gmail) gmail.disconnect(); return send(res, 200, { ok: true }); }
+      if (req.method === 'GET' && url.pathname === '/google/login') {
+        if (!gmail || !gmail.configured()) return send(res, 200, 'Put GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in the .env file first. The README, under Gmail, has the steps.', 'text/plain; charset=utf-8');
+        res.writeHead(302, { Location: gmail.loginUrl(), 'Cache-Control': 'no-store' }); return res.end();
+      }
+      if (req.method === 'GET' && url.pathname === '/google/callback') {
+        try {
+          if (!gmail || !url.searchParams.get('code')) throw new Error(url.searchParams.get('error') === 'access_denied' ? 'You said no on the Google page, so nothing was connected.' : 'Google did not send a sign-in code.');
+          await gmail.finish(url.searchParams.get('code'), url.searchParams.get('state'));
+          res.writeHead(302, { Location: '/?gmail=connected', 'Cache-Control': 'no-store' }); return res.end();
+        } catch (e) { return send(res, 200, `${e.message} Go back to Jarvis at http://127.0.0.1:${(req.headers.host || '').split(':')[1] || 8787}/`, 'text/plain; charset=utf-8'); }
+      }
+      // "What's on my calendar", "any new emails", "what's my chess rating".
+      if (req.method === 'POST' && url.pathname === '/api/info') {
+        const { text } = await readJson(req);
+        for (const src of [calendar, gmail, chess]) {
+          if (!src) continue;
+          try { const say = await src.say(String(text || '')); if (say) return send(res, 200, { say }); } catch { return send(res, 200, { say: "I couldn't get that just now." }); }
+        }
+        return send(res, 200, { notInfo: true });
+      }
       if (req.method === 'GET' && url.pathname === '/api/weather') { // the Weather screen
         if (!routines) return send(res, 200, { place: null });
         try { return send(res, 200, await routines.weatherData()); } catch { return send(res, 200, { error: 'failed' }); }

@@ -38,7 +38,7 @@ export function parseTime(text, night = false) {
   return `${pad(h)}:${pad(min)}`;
 }
 
-export function routines({ file, lights = null, music = null, engine = null, broker = null, symbols = [], analysts = null, fetchFn = fetch, now = () => new Date(), timers = globalThis }) {
+export function routines({ file, lights = null, music = null, engine = null, broker = null, symbols = [], analysts = null, calendar = null, gmail = null, fetchFn = fetch, now = () => new Date(), timers = globalThis }) {
   let s = structuredClone(DEFAULTS), last = {}, hold = null, latest = null, seq = 0;
   try { if (file && fs.existsSync(file)) { const j = JSON.parse(fs.readFileSync(file, 'utf8')); s = { ...s, ...j.settings, wake: { ...s.wake, ...(j.settings || {}).wake }, night: { ...s.night, ...(j.settings || {}).night } };
     if (s.night.time === '21:00' && s.night.out === '22:00') s.night = { ...s.night, time: '22:00', out: '01:30' }; // the first default times, moved later as you asked
@@ -108,6 +108,8 @@ export function routines({ file, lights = null, music = null, engine = null, bro
     const greet = d.getHours() < 12 ? 'Good morning' : d.getHours() < 18 ? 'Good afternoon' : 'Good evening';
     const parts = [`${greet}, sir. It's ${spoken(hm)} on ${day}.`];
     if (s.place) parts.push(await weather());
+    if (calendar && calendar.linked && calendar.linked()) { try { const c = await calendar.todaySay(); if (c) parts.push(c); } catch {} }
+    if (gmail && gmail.ready && gmail.ready()) { try { const { messages } = await gmail.inbox(15); const n = messages.filter(m => m.unread).length; parts.push(n ? `You have ${n} unread email${n > 1 ? 's' : ''}.` : 'No new emails.'); } catch {} }
     const prices = engine ? answer('prices', engine.summary()) : null;
     if (prices) parts.push(prices);
     if (analysts) { // a short read on Anthropic, the stock you own

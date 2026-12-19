@@ -111,11 +111,37 @@ It works through Claude Code on this computer, with your own Claude sign-in, so 
 
 The grid button at the left of the message box opens **Apps**: the screens Jarvis can open, in two groups.
 - **Music & video:** Spotify (the full player: lyrics, up next and your playlists, in tabs), YouTube
-- **Info:** Weather (now, the next 12 hours and 5 days; it asks for your city the first time), Charts
+- **Everyday:** Weather (now, the next 12 hours and 5 days; it asks for your city the first time), Calendar, Gmail, Charts
+- **Games:** Chess.com
 
 Things you switch on or set, like modes, timers, the sleep timer, Mini Jarvis ("mini mode"), up next ("what's next") and your About me note ("edit about me"), stay as things you say or type. Say "show my apps" to open Apps by voice, or "show me the weather" for the Weather screen.
 
 **Sleep timer.** "Sleep timer 30 minutes", "stop the music in an hour", "how long is left on the sleep timer", "cancel the sleep timer". The music stops by itself when it's up.
+
+## Calendar
+
+Shows today and the next 7 days from your Google Calendar, read-only, and the morning briefing reads out today's events. Say "what's on my calendar" or "what do I have tomorrow".
+
+Setup, once: in Google Calendar on the computer, click the gear, then **Settings**, click your calendar under "Settings for my calendars", scroll to **Secret address in iCal format** and copy it. Open **Calendar** in Apps and paste it. The address stays in `data/calendar.json` on your computer. Anyone with that address can see your calendar, so don't share it; if it ever leaks, click **Reset** next to it in Google Calendar and paste the new one.
+
+## Gmail
+
+Shows your newest inbox emails from the last week (not promotions or social), with unread ones marked. Click one to read it, and **Read it to me** reads it out. The morning briefing says how many are unread. Say "any new emails?". Jarvis only asks Google to *read* your email; it can never send, delete or change anything.
+
+Setup, once (free, about 10 minutes, with your normal Google account):
+1. Go to console.cloud.google.com and make a new project called Jarvis. No billing needed.
+2. In **APIs & Services**, then **Library**, search for **Gmail API** and click **Enable**.
+3. Open **Google Auth Platform** (it may be called OAuth consent screen) and click **Get started**: app name Jarvis, your email, audience **External**, then create it.
+4. Under **Audience**, add your own Gmail address as a **test user**.
+5. Under **Clients**, click **Create client**, pick **Desktop app**, name it Jarvis, and create it. Copy the **Client ID** and **Client secret**.
+6. In the jarvis folder's `.env` file add `GOOGLE_CLIENT_ID=` and `GOOGLE_CLIENT_SECRET=` with those two, then close the black window and run `npm start`.
+7. Open **Gmail** in Apps, click **Connect Gmail**, and pick your account. Google warns that it hasn't verified the app: that's your own Jarvis, so click **Continue** and allow reading your email.
+
+While the app is in Google's "Testing" mode, Google signs Jarvis out after 7 days; just click Connect Gmail again.
+
+## Chess.com
+
+Your ratings, your last 10 games (tap one to see it on Chess.com) and the daily puzzle, from Chess.com's free public data, plus a button to play on chess.com. The first time, type your Chess.com username; it's kept in `data/chesscom.json`. Say "what's my chess rating" or "how did my last games go".
 
 ## YouTube
 
