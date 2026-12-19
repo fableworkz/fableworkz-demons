@@ -613,7 +613,7 @@ body.video-on #stView{display:none}
 #stVideoBox{position:relative;flex:1;min-height:0;aspect-ratio:16/9;max-width:100%;border-radius:16px;overflow:hidden;background:#000;box-shadow:0 30px 80px rgba(0,0,0,.55)}
 #stVideoBox iframe,#ytPlayerEl{position:absolute;inset:0;width:100%;height:100%;border:0}
 #stVideoBar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
-#ytOpen,#stVideoClose{color:#fff;text-decoration:none;border:none;cursor:pointer;font:500 13px var(--read,"Segoe UI"),system-ui,sans-serif;padding:7px 14px;border-radius:16px;background:rgba(255,255,255,.12)}
+#ytOpen,#stVideoClose,#stVideoLights{color:#fff;text-decoration:none;border:none;cursor:pointer;font:500 13px var(--read,"Segoe UI"),system-ui,sans-serif;padding:7px 14px;border-radius:16px;background:rgba(255,255,255,.12)}
 #ytOpen:hover,#stVideoClose:hover{background:rgba(255,255,255,.22)}
 #ytMsg{font-size:13.5px;padding:7px 12px;border-radius:12px;background:rgba(255,255,255,.1)}
 .ytNote{grid-column:1/-1;text-align:center;color:rgba(255,255,255,.6);padding:40px 0}
@@ -671,16 +671,42 @@ button:focus-visible,.asInput:focus-visible{outline:2px solid rgba(100,210,255,.
 /* Apps menu: smoother hover */
 #bar #apps .app{transition:background .15s ease}
 .app:active .appIcon{transform:scale(.94)}
+#stVideoLights.on{background:rgba(48,209,88,.4)!important}
+/* Script helper */
+.scLen{display:flex;gap:4px;background:rgba(0,0,0,.25);border-radius:12px;padding:3px;flex:none}
+.scLen button{border:none;border-radius:9px;padding:0 12px;background:none;color:rgba(255,255,255,.7);font:600 13px Inter,system-ui,sans-serif;cursor:pointer}
+.scLen button.on{background:rgba(255,255,255,.18);color:#fff}
+.scTop{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+#scText{white-space:pre-wrap;font:14.5px/1.55 Inter,system-ui,sans-serif;color:rgba(255,255,255,.92);margin:0}
+.scItem{display:flex;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.05);margin-bottom:6px;cursor:pointer;font-size:14px}
+.scItem:hover{background:rgba(255,255,255,.1)}.scItem span{color:rgba(255,255,255,.5);font-size:12.5px;white-space:nowrap}
+/* Song guessing game */
+#quiz{position:fixed;left:50%;top:50%;transform:translate(-50%,-55%);z-index:40;width:min(420px,92vw);padding:20px;border-radius:28px;background:rgba(20,22,32,.82);backdrop-filter:blur(30px) saturate(1.4);-webkit-backdrop-filter:blur(30px) saturate(1.4);box-shadow:0 30px 80px rgba(0,0,0,.5),var(--glass-hi);color:#fff;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:12px;animation:qzIn .3s cubic-bezier(.2,.8,.2,1)}
+@keyframes qzIn{from{opacity:0;transform:translate(-50%,-52%) scale(.97)}to{opacity:1;transform:translate(-50%,-55%)}}
+#quiz[hidden]{display:none}
+.qzTop{display:flex;justify-content:space-between;font-size:13px;color:rgba(255,255,255,.7);font-weight:600}
+#qzArtWrap{position:relative;width:100%;aspect-ratio:1;border-radius:20px;overflow:hidden;background:linear-gradient(135deg,#5e5ce6,#ff375f)}
+#qzArt{width:100%;height:100%;object-fit:cover;filter:blur(30px) saturate(1.4);transform:scale(1.2);transition:filter .6s,transform .6s}
+#quiz.reveal #qzArt{filter:none;transform:none}
+#qzQ{position:absolute;inset:0;display:grid;place-items:center;font-size:96px;font-weight:800;color:rgba(255,255,255,.9);text-shadow:0 6px 30px rgba(0,0,0,.4);transition:opacity .4s}
+#quiz.reveal #qzQ{opacity:0}
+#qzMsg{font-size:17px;font-weight:600;text-align:center;min-height:24px}
+.qzBar{height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden}#qzTime{height:100%;width:100%;background:linear-gradient(90deg,#30d158,#64d2ff);transition:width .25s linear}
+.qzRow{display:flex;gap:8px}
+body.quiz #pArtWrap,body.quiz #pTitle,body.quiz #pArtist,body.quiz #stArt,body.quiz #stSong,body.quiz #stView,body.quiz #mSong,body.quiz #mArt{visibility:hidden}
+body.quiz #lyrics{display:none!important}
 /* Chess: a cleaner Play button */
 .cxApp .cxBig{box-shadow:0 6px 18px rgba(48,209,88,.22),inset 0 1px 0 rgba(255,255,255,.28)}
 .cxApp .cxCard,.cxApp .cxCoach{box-shadow:var(--glass-hi)}
 .cxApp .cxMoves:empty{display:grid;place-items:center}.cxApp .cxMoves:empty::before{content:"Your moves show up here";color:rgba(255,255,255,.38);font-size:13.5px}
 /* Light mode for slow computers, and "reduce motion" in Windows: no extra movement */
-body.lite .appScreen,body.lite #wx,body.lite .mnCard{animation:none}
+body.lite .appScreen,body.lite #wx,body.lite .mnCard,body.lite #quiz{animation:none}
+.cxApp [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){.appScreen:not([hidden]),#wx:not([hidden]),.mnCard{animation:none}}
 </style>
 </head>
 <body data-state="idle">
+<div id="quiz" hidden role="dialog" aria-label="Song guessing game"><div class="qzTop"><span id="qzRound"></span><span id="qzScore"></span></div><div id="qzArtWrap"><img id="qzArt" alt=""><div id="qzQ">?</div></div><div id="qzMsg">Guess the song!</div><div class="qzBar"><div id="qzTime"></div></div><div class="qzRow"><input id="qzIn" class="asInput" placeholder="Type or say your guess" autocomplete="off" aria-label="Your guess"><button id="qzSkip" class="asBtn" type="button">Skip</button><button id="qzStop" class="asBtn" type="button">Stop</button></div></div>
 <div id="idleCover" aria-hidden="true"><b id="idleTime"></b><span>Clap twice to wake me</span></div>
 <div class="grid"></div>
 <div id="ambient" aria-hidden="true"><img class="b1" alt=""><img class="b2" alt=""><img class="b3" alt=""></div>
@@ -725,7 +751,7 @@ body.lite .appScreen,body.lite #wx,body.lite .mnCard{animation:none}
   </div>
   <div id="status">STANDBY</div>
   <div id="statusNice" aria-live="polite">Ready</div>
-  <div id="stage"><img id="stArt" alt="" aria-hidden="true"><div id="stSong"><b id="stTitle"></b><span id="stArtist"></span></div><div id="stView"><div id="stLines"></div></div><div id="stVideo" hidden><div id="stVideoBox"><div id="ytPlayerEl"></div></div><div id="stVideoBar"><span id="ytMsg" hidden></span><a id="ytOpen" target="_blank" rel="noopener noreferrer">Open on YouTube</a><button id="stVideoClose" type="button">Close video</button></div></div></div>
+  <div id="stage"><img id="stArt" alt="" aria-hidden="true"><div id="stSong"><b id="stTitle"></b><span id="stArtist"></span></div><div id="stView"><div id="stLines"></div></div><div id="stVideo" hidden><div id="stVideoBox"><div id="ytPlayerEl"></div></div><div id="stVideoBar"><span id="ytMsg" hidden></span><a id="ytOpen" target="_blank" rel="noopener noreferrer">Open on YouTube</a><button id="stVideoLights" type="button" title="Your lights follow the colors on screen. Chrome asks once to share this tab.">Lights: match video</button><button id="stVideoClose" type="button">Close video</button></div></div></div>
   <section id="player" class="panel" aria-label="Music player">
     <div id="pArtWrap"><img id="pArt" alt="" hidden><span id="pArtBlank" aria-hidden="true"></span></div>
     <div id="pInfo">
@@ -786,6 +812,19 @@ body.lite .appScreen,body.lite #wx,body.lite .mnCard{animation:none}
   </div>
 </section>
 <section id="chess" class="appScreen" role="dialog" aria-label="Chess" hidden></section>
+<section id="script" class="appScreen" role="dialog" aria-label="Script helper" hidden>
+  <div class="asTop"><div class="asTitle">Script helper</div><button class="asDone" type="button" data-close="script">Done</button></div>
+  <div class="asBody">
+    <p class="asNote" style="margin-top:0">Tell Jarvis what your next short video is about, and get a hook, timed beats, on-screen text, an ending, a caption and hashtags. It's a draft for you to change. Jarvis never posts anything.</p>
+    <input id="scTopic" class="asInput" placeholder="What's the video about?" maxlength="300" aria-label="Video topic">
+    <div class="asRow"><input id="scStyle" class="asInput" placeholder="Your style (optional). Example: fast cuts, funny voiceover, a twist at the end" maxlength="400" aria-label="Your style">
+      <div class="scLen" role="radiogroup" aria-label="Length"><button type="button" data-sec="30">30s</button><button type="button" data-sec="60" class="on">60s</button><button type="button" data-sec="90">90s</button></div></div>
+    <button id="scWrite" class="asBtn primary" type="button" style="align-self:flex-start">Write the script</button>
+    <p id="scMsg" class="asNote"></p>
+    <div id="scOut" class="asCard" hidden><div class="scTop"><b id="scOutTopic"></b><button id="scCopy" class="asBtn" type="button">Copy</button></div><pre id="scText"></pre></div>
+    <div id="scPast"></div>
+  </div>
+</section>
 <section id="money" class="appScreen" role="dialog" aria-label="Money ideas" hidden>
   <div class="asTop"><div class="asTitle">Money ideas</div><button class="asDone" type="button" data-close="money">Done</button></div>
   <div class="asBody">
@@ -851,7 +890,7 @@ body.lite .appScreen,body.lite #wx,body.lite .mnCard{animation:none}
 <div id="bar">
   <button id="mic" title="Talk to Jarvis" aria-label="Talk to Jarvis"><svg viewBox="0 0 24 24"><path d="M12 14a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 14zm6-3.5a1 1 0 1 1 2 0A8 8 0 0 1 13 18.4V21h2.5a1 1 0 1 1 0 2h-7a1 1 0 1 1 0-2H11v-2.6A8 8 0 0 1 4 10.5a1 1 0 1 1 2 0 6 6 0 0 0 12 0z"/></svg></button>
   <button id="appsBtn" type="button" title="Apps" aria-label="Apps" aria-haspopup="true"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="5.5" r="2.2"/><circle cx="12" cy="5.5" r="2.2"/><circle cx="18.5" cy="5.5" r="2.2"/><circle cx="5.5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="18.5" cy="12" r="2.2"/><circle cx="5.5" cy="18.5" r="2.2"/><circle cx="12" cy="18.5" r="2.2"/><circle cx="18.5" cy="18.5" r="2.2"/></svg></button>
-  <div id="apps" hidden role="menu" aria-label="Apps"><div id="appsTitle">Apps</div><div id="appsBody"><div class="appsSec"><div class="appsHead">Music &amp; video</div><div class="appsGrid"><button type="button" class="app" data-app="spotify"><span class="appIcon" style="--g1:#34c759;--g2:#1a8a3a"><svg viewBox="0 0 24 24"><path d="M19 3.5v11.8a3.2 3.2 0 1 1-2-3V7.4l-7 1.6v8.3a3.2 3.2 0 1 1-2-3V6.6a1 1 0 0 1 .8-1l9-2.1A1 1 0 0 1 19 3.5z"/></svg></span><span class="appName">Spotify</span></button><button type="button" class="app" data-app="youtube"><span class="appIcon" style="--g1:#ff3b30;--g2:#c4151c"><svg viewBox="0 0 24 24"><path d="M6 4h12a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4zm4 4.6v6.8a.6.6 0 0 0 .9.5l5.6-3.4a.6.6 0 0 0 0-1l-5.6-3.4a.6.6 0 0 0-.9.5z"/></svg></span><span class="appName">YouTube</span></button></div></div><div class="appsSec"><div class="appsHead">Everyday</div><div class="appsGrid"><button type="button" class="app" data-app="weather"><span class="appIcon" style="--g1:#64d2ff;--g2:#0a84ff"><svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 18 9.5a4.3 4.3 0 0 1-.5 8.5z"/></svg></span><span class="appName">Weather</span></button><button type="button" class="app" data-app="calendar"><span class="appIcon" style="--g1:#ff6b6b;--g2:#e5383b"><svg viewBox="0 0 24 24"><path d="M7 2a1 1 0 0 1 1 1v1h8V3a1 1 0 1 1 2 0v1h1a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h1V3a1 1 0 0 1 1-1zm13 8H4v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1zM7 12h3v3H7z"/></svg></span><span class="appName">Calendar</span></button><button type="button" class="app" data-app="charts"><span class="appIcon" style="--g1:#30d158;--g2:#0f7a35"><svg viewBox="0 0 24 24"><path d="M4 19h16a1 1 0 1 1 0 2H3a1 1 0 0 1-1-1V4a1 1 0 1 1 2 0zm2.3-4.7 4-4a1 1 0 0 1 1.4 0l2.3 2.3 4.3-4.3a1 1 0 0 1 1.4 1.4l-5 5a1 1 0 0 1-1.4 0L11 12.4l-3.3 3.3a1 1 0 0 1-1.4-1.4z"/></svg></span><span class="appName">Charts</span></button></div></div><div class="appsSec"><div class="appsHead">Games</div><div class="appsGrid"><button type="button" class="app" data-app="chess"><span class="appIcon" style="--g1:#30d158;--g2:#1d6b3a"><svg viewBox="0 0 24 24"><path d="M9 3.5c3.6-.9 7.5 1.7 8.4 6.6.4 2.4.3 5 .1 7.4H8.3c.1-1.7.8-2.9 2.1-3.9l1.3-1-1.4.3a3.3 3.3 0 0 1-3.2-1.1L6 10.5l2.7-3-.2-2.4zM7 19h11.5a1 1 0 1 1 0 2H7a1 1 0 1 1 0-2z"/></svg></span><span class="appName">Chess</span></button></div></div><div class="appsSec"><div class="appsHead">Money</div><div class="appsGrid"><button type="button" class="app" data-app="money"><span class="appIcon" style="--g1:#30d158;--g2:#0a7d3b"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm1 4h-2v1.1c-1.7.3-2.9 1.5-2.9 3 0 1.9 1.6 2.6 3.4 3l.6.2c1.2.3 1.6.6 1.6 1.2 0 .6-.6 1.1-1.7 1.1-1.1 0-1.9-.5-2.1-1.4l-2 .5c.3 1.5 1.5 2.5 3.1 2.8V18h2v-1.1c1.8-.3 2.9-1.5 2.9-3.1 0-1.9-1.5-2.6-3.3-3l-.7-.2c-1.1-.3-1.6-.5-1.6-1.1 0-.5.5-1 1.5-1s1.6.4 1.8 1.1l2-.5c-.3-1.3-1.3-2.2-2.6-2.5z"/></svg></span><span class="appName">Money ideas</span></button></div></div></div></div>
+  <div id="apps" hidden role="menu" aria-label="Apps"><div id="appsTitle">Apps</div><div id="appsBody"><div class="appsSec"><div class="appsHead">Music &amp; video</div><div class="appsGrid"><button type="button" class="app" data-app="spotify"><span class="appIcon" style="--g1:#34c759;--g2:#1a8a3a"><svg viewBox="0 0 24 24"><path d="M19 3.5v11.8a3.2 3.2 0 1 1-2-3V7.4l-7 1.6v8.3a3.2 3.2 0 1 1-2-3V6.6a1 1 0 0 1 .8-1l9-2.1A1 1 0 0 1 19 3.5z"/></svg></span><span class="appName">Spotify</span></button><button type="button" class="app" data-app="youtube"><span class="appIcon" style="--g1:#ff3b30;--g2:#c4151c"><svg viewBox="0 0 24 24"><path d="M6 4h12a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4zm4 4.6v6.8a.6.6 0 0 0 .9.5l5.6-3.4a.6.6 0 0 0 0-1l-5.6-3.4a.6.6 0 0 0-.9.5z"/></svg></span><span class="appName">YouTube</span></button></div></div><div class="appsSec"><div class="appsHead">Everyday</div><div class="appsGrid"><button type="button" class="app" data-app="weather"><span class="appIcon" style="--g1:#64d2ff;--g2:#0a84ff"><svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 18 9.5a4.3 4.3 0 0 1-.5 8.5z"/></svg></span><span class="appName">Weather</span></button><button type="button" class="app" data-app="calendar"><span class="appIcon" style="--g1:#ff6b6b;--g2:#e5383b"><svg viewBox="0 0 24 24"><path d="M7 2a1 1 0 0 1 1 1v1h8V3a1 1 0 1 1 2 0v1h1a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h1V3a1 1 0 0 1 1-1zm13 8H4v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1zM7 12h3v3H7z"/></svg></span><span class="appName">Calendar</span></button><button type="button" class="app" data-app="charts"><span class="appIcon" style="--g1:#30d158;--g2:#0f7a35"><svg viewBox="0 0 24 24"><path d="M4 19h16a1 1 0 1 1 0 2H3a1 1 0 0 1-1-1V4a1 1 0 1 1 2 0zm2.3-4.7 4-4a1 1 0 0 1 1.4 0l2.3 2.3 4.3-4.3a1 1 0 0 1 1.4 1.4l-5 5a1 1 0 0 1-1.4 0L11 12.4l-3.3 3.3a1 1 0 0 1-1.4-1.4z"/></svg></span><span class="appName">Charts</span></button></div></div><div class="appsSec"><div class="appsHead">Games</div><div class="appsGrid"><button type="button" class="app" data-app="chess"><span class="appIcon" style="--g1:#30d158;--g2:#1d6b3a"><svg viewBox="0 0 24 24"><path d="M9 3.5c3.6-.9 7.5 1.7 8.4 6.6.4 2.4.3 5 .1 7.4H8.3c.1-1.7.8-2.9 2.1-3.9l1.3-1-1.4.3a3.3 3.3 0 0 1-3.2-1.1L6 10.5l2.7-3-.2-2.4zM7 19h11.5a1 1 0 1 1 0 2H7a1 1 0 1 1 0-2z"/></svg></span><span class="appName">Chess</span></button></div></div><div class="appsSec"><div class="appsHead">Create &amp; play</div><div class="appsGrid"><button type="button" class="app" data-app="script"><span class="appIcon" style="--g1:#ff375f;--g2:#bf1a4a"><svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1.5V8h4.5zM8 12a1 1 0 1 0 0 2h8a1 1 0 1 0 0-2zm0 4a1 1 0 1 0 0 2h5a1 1 0 1 0 0-2z"/></svg></span><span class="appName">Script helper</span></button><button type="button" class="app" data-app="quiz"><span class="appIcon" style="--g1:#bf5af2;--g2:#5e5ce6"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 4.5c-2 0-3.5 1.3-3.6 3.1a1 1 0 0 0 2 .1c0-.7.7-1.2 1.6-1.2 1 0 1.6.6 1.6 1.3 0 .6-.3 1-1.2 1.5-1 .6-1.4 1.3-1.4 2.4v.3a1 1 0 0 0 2 0v-.3c0-.4.2-.6.9-1 1.2-.7 1.7-1.6 1.7-2.9 0-1.9-1.6-3.3-3.6-3.3zm0 9.5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z"/></svg></span><span class="appName">Song quiz</span></button><button type="button" class="app" data-app="puzzles"><span class="appIcon" style="--g1:#ff9f0a;--g2:#ff375f"><svg viewBox="0 0 24 24"><path d="M10 3a2 2 0 0 1 4 0v1h3a1 1 0 0 1 1 1v3h1a2 2 0 0 1 0 4h-1v3a1 1 0 0 1-1 1h-3v-1a2 2 0 0 0-4 0v1H7a1 1 0 0 1-1-1v-3h1a2 2 0 0 0 0-4H6V5a1 1 0 0 1 1-1h3z"/></svg></span><span class="appName">Chess puzzles</span></button></div></div><div class="appsSec"><div class="appsHead">Money</div><div class="appsGrid"><button type="button" class="app" data-app="money"><span class="appIcon" style="--g1:#30d158;--g2:#0a7d3b"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm1 4h-2v1.1c-1.7.3-2.9 1.5-2.9 3 0 1.9 1.6 2.6 3.4 3l.6.2c1.2.3 1.6.6 1.6 1.2 0 .6-.6 1.1-1.7 1.1-1.1 0-1.9-.5-2.1-1.4l-2 .5c.3 1.5 1.5 2.5 3.1 2.8V18h2v-1.1c1.8-.3 2.9-1.5 2.9-3.1 0-1.9-1.5-2.6-3.3-3l-.7-.2c-1.1-.3-1.6-.5-1.6-1.1 0-.5.5-1 1.5-1s1.6.4 1.8 1.1l2-.5c-.3-1.3-1.3-2.2-2.6-2.5z"/></svg></span><span class="appName">Money ideas</span></button></div></div></div></div>
   <button id="modelBtn" type="button" title="Who answers" aria-haspopup="true"></button>
   <div id="modelMenu" hidden role="menu">
     <div id="modelRow"><button type="button" class="mTile m-jarvis" data-model="jarvis" title="Jarvis" aria-label="Jarvis"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.6"/></svg></button><button type="button" class="mTile m-haiku" data-model="haiku" title="Claude Haiku" aria-label="Claude Haiku"><svg viewBox="0 0 24 24"><path d="M13.2 2.5 5 13.4h5.6L9.4 21.5l8.6-11.2h-5.7z"/></svg></button><button type="button" class="mTile m-sonnet" data-model="sonnet" title="Claude Sonnet" aria-label="Claude Sonnet"><svg viewBox="0 0 24 24"><path d="M12 2.5c.6 4.6 2.9 6.9 7.5 7.5-4.6.6-6.9 2.9-7.5 7.5-.6-4.6-2.9-6.9-7.5-7.5 4.6-.6 6.9-2.9 7.5-7.5zM18.5 15.5c.3 1.9 1.1 2.7 3 3-1.9.3-2.7 1.1-3 3-.3-1.9-1.1-2.7-3-3 1.9-.3 2.7-1.1 3-3z"/></svg></button><button type="button" class="mTile m-opus" data-model="opus" title="Claude Opus" aria-label="Claude Opus"><svg viewBox="0 0 24 24"><path d="M7.5 3.5h9l4.5 5.6L12 20.5 3 9.1zm1.1 2-2 3h3.5l1.3-3zm4.6 0 1.3 3h3.5l-2-3zm-1.2.6-1.1 2.4h2.2zM6 10.5l4.7 6-1.6-6zm5.2 0L12 16l.8-5.5zm3.7 0-1.6 6 4.7-6z"/></svg></button><span class="mSep"></span><button type="button" class="mTile m-new" data-model="new" title="New chat with Claude" aria-label="New chat"><svg viewBox="0 0 24 24"><path d="M5 4h8a1 1 0 1 1 0 2H6v12h12v-7a1 1 0 1 1 2 0v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm13.3-.7a1.6 1.6 0 0 1 2.3 2.3l-8.1 8.1-3.2.9.9-3.2z"/></svg></button></div>
@@ -1149,6 +1188,11 @@ body.lite .appScreen,body.lite #wx,body.lite .mnCard{animation:none}
     if (!q) return;
     addLog(raw, 'you');
     if (window.jarvisActive) window.jarvisActive();
+    if (window.jarvisQuiz && window.jarvisQuiz.active()) { // the song game is on: what you say is a guess
+      if (/^\W*(stop|end|quit|cancel)( the)?( game| quiz)?\W*$/.test(q)) { window.jarvisQuiz.stop(); return say('Game stopped.'); }
+      if (/^\W*(skip|next|i give up|no idea|pass|i don'?t know)\W*$/.test(q)) { $('qzSkip').click(); return; }
+      window.jarvisQuiz.guess(raw.replace(/^\W*(is it|it'?s|i think it'?s|maybe)\s+/i, '')); return;
+    }
     let reply;
     if (/\b(turn off|disable|stop|no more) (the )?(inactive|idle|away) mode\b/.test(q)) { localStorage.setItem('jarvis_idle', 'off'); return say("Okay, inactive mode is off. I won't dim things when you step away."); }
     if (/\b(turn on|enable|start) (the )?(inactive|idle|away) mode\b|\binactive mode on\b/.test(q)) { localStorage.setItem('jarvis_idle', 'on'); return say('Inactive mode is on. After 10 quiet minutes I dim the screen and your lights. Clap twice to bring them back.'); }
@@ -1180,6 +1224,10 @@ body.lite .appScreen,body.lite #wx,body.lite .mnCard{animation:none}
     if (/\b(stop|turn off|unsync|don'?t) (syncing |sync )?(my |the )?lights?( with the music| following the music)?\b.*\b(music|sync|song)|\bstop syncing (my |the )?lights\b|\bmusic lights? off\b|\blights back to normal\b/.test(q)) { setLightSync(false); return say('Okay, your lights are back to normal and will stay put.'); }
     if (/\b(find|look for|search for|get|give)( me)?( some| new| more)? (ways|ideas|ways? to|side hustles?)\b.*\b(money|cash|income|side hustle)\b|\bhow (can|could) i (make|earn) (some |more |extra )?money\b|\bmake me (some )?money\b/.test(q)) { openMoney(true); return say("I'll look for a few ideas. They'll be in Money ideas. I only suggest; you decide everything."); }
     if (/^\W*(open|show|pull up)( me)?( my| the)? money ideas\W*$|^\W*money ideas\W*$/.test(q)) { openMoney(); return; }
+    if (/\b(song|music) (quiz|game|guessing)\b|\bguess the song\b|\bplay (a |the )?(song|music) (quiz|game)\b/.test(q)) { startQuiz(); return; }
+    if (/\bchess puzzles?\b|\bpuzzle of the day\b/.test(q)) { if (window.jarvisChess) window.jarvisChess.puzzles(); return; }
+    { const sm = q.match(/\b(?:write|make|draft|give me)(?: me)?(?: a| an)? (?:tiktok|video|short|reel|youtube short)? ?script(?: for a video)?(?: about| on| for)? (.+)$/); if (sm && sm[1].trim().length > 2) { openScript(raw.slice(raw.length - sm[1].length).trim()); return say("Writing it now. It'll be in Script helper."); } }
+    if (/^\W*(open|show)( the)? script helper\W*$/.test(q)) { openScript(); return; }
     if (/^\W*(open|show|pull up)( my| the)? apps\W*$/.test(q)) { $('apps').hidden = false; return say('Here are your apps.'); }
     if (/^\W*(open|show|pull up)( me)?( the)? (weather|forecast)( app)?\W*$/.test(q)) { openWeather(); return; }
     { // YouTube by voice
@@ -1465,7 +1513,7 @@ body.lite .appScreen,body.lite #wx,body.lite .mnCard{animation:none}
     lightActive = true; lightsMusic({ rgb: vivid, brightness: bright, fadeMs: fadeMs || (newColour ? 1600 : 700) }); // a new song fades in slowly, lyric pulses quicker
   }
   function lightsTick() {
-    if (standby) return;
+    if (standby || videoOn) return; // while a video plays, the video decides the light colors
     const m = music;
     if (lightActive && (!m || !m.item || (!m.playing && Date.now() - lastPlaying > 20000))) { lightActive = false; lightsMusic({ stop: true }); return; }
     if (!lightSync || !m || !m.playing || !m.item || lyr.kind !== 'synced' || lyr.id !== m.item.id) return;
@@ -2333,6 +2381,7 @@ body.lite .appScreen,body.lite #wx,body.lite .mnCard{animation:none}
   function closeVideo() {
     if (!videoOn) return;
     videoOn = false; try { if (ytPlayer) ytPlayer.stopVideo(); } catch {}
+    stopVideoLights();
     $('stVideo').hidden = true; pageBody.classList.remove('video-on'); stageSong = null;
     updateStage(music);
   }
@@ -2379,6 +2428,7 @@ body.lite .appScreen,body.lite #wx,body.lite .mnCard{animation:none}
     document.querySelectorAll('.ytCard').forEach(c => c.classList.toggle('now', c.dataset.id === v.id));
     updateStage(music);
     if (music && music.playing) musicAct('pause'); // one thing playing at a time
+    videoLights(v.id);
     try { await loadYTApi(); } catch { $('ytMsg').hidden = false; $('ytMsg').textContent = "I couldn't load YouTube's player. Check your internet, or use Open on YouTube."; return; }
     if (ytPlayer && ytPlayer.loadVideoById) { ytPlayer.loadVideoById(v.id); return; }
     ytPlayer = new YT.Player('ytPlayerEl', { videoId: v.id, playerVars: { autoplay: 1, rel: 0, playsinline: 1, origin: location.origin },
@@ -2386,6 +2436,63 @@ body.lite .appScreen,body.lite #wx,body.lite .mnCard{animation:none}
   }
   $('ytClose').onclick = () => setYT(false);
   $('stVideoClose').onclick = closeVideo;
+  // ---- Lights that match the video ----
+  // Right away: the lights take the main colors of the video's picture and drift slowly between them.
+  // "Lights: match video" goes further: Chrome shares this tab with Jarvis (you allow it once), and the lights
+  // follow the colors actually on screen, a couple of times a second. Nothing is recorded or sent anywhere.
+  let vl = { timer: null, i: 0, colors: [], cap: null };
+  function vivid(rgb) { const top = Math.max(1, ...rgb); return rgb.map(v => Math.round(v * 255 / top)); }
+  function paletteOf(img, n = 4) {
+    const c = document.createElement('canvas'); c.width = 32; c.height = 18; const x = c.getContext('2d'); x.drawImage(img, 0, 0, 32, 18);
+    const d = x.getImageData(0, 0, 32, 18).data, bins = new Map();
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx < 50) continue;
+      const sat = (mx - mn) / mx; if (sat < 0.25) continue;
+      const h = Math.round((Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b) + Math.PI) / (2 * Math.PI) * 12) % 12;
+      const o = bins.get(h) || { n: 0, r: 0, g: 0, b: 0, w: 0 }; const w = sat * mx / 255; o.n++; o.w += w; o.r += r * w; o.g += g * w; o.b += b * w; bins.set(h, o);
+    }
+    return [...bins.values()].sort((a, b) => b.w - a.w).slice(0, n).map(o => vivid([o.r / o.w, o.g / o.w, o.b / o.w].map(Math.round)));
+  }
+  window.jarvisPalette = paletteOf;
+  function videoLights(id) {
+    stopVideoLights(true);
+    if (!lightSync || !/^[\w-]{11}$/.test(id || '')) return;
+    const img = new Image();
+    img.onload = () => {
+      try { vl.colors = paletteOf(img); } catch { vl.colors = []; }
+      if (!vl.colors.length || !videoOn || vl.cap) return;
+      const step = () => { if (!videoOn || vl.cap) return; lightsMusic({ rgb: vl.colors[vl.i++ % vl.colors.length], brightness: 90, fadeMs: 3000 }); };
+      step(); vl.timer = setInterval(step, 7000);
+    };
+    img.src = '/api/ytthumb?v=' + encodeURIComponent(id);
+  }
+  function stopVideoLights(keepCapture) {
+    clearInterval(vl.timer); vl.timer = null; vl.i = 0;
+    if (!keepCapture && vl.cap) { clearInterval(vl.cap.timer); vl.cap.stream.getTracks().forEach(t => t.stop()); vl.cap = null; $('stVideoLights').classList.remove('on'); }
+    if (!keepCapture) lightsMusic({ stop: true });
+  }
+  $('stVideoLights').onclick = async () => {
+    if (vl.cap) { stopVideoLights(); return; }
+    if (!lightSync) { setLightSync(true); }
+    let stream;
+    try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 5 }, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include' }); }
+    catch { say("Okay, I'll keep using the video's main colors instead."); return; }
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.srcObject = stream; try { await v.play(); } catch {}
+    const c = document.createElement('canvas'); c.width = 32; c.height = 18; const x = c.getContext('2d', { willReadFrequently: true });
+    clearInterval(vl.timer); vl.timer = null;
+    const timer = setInterval(() => {
+      if (!videoOn || !v.videoWidth) return;
+      const box = $('stVideoBox').getBoundingClientRect(), sx = v.videoWidth / innerWidth, sy = v.videoHeight / innerHeight;
+      try { x.drawImage(v, box.left * sx, box.top * sy, box.width * sx, box.height * sy, 0, 0, 32, 18); } catch { return; }
+      const d = x.getImageData(0, 0, 32, 18).data; let r = 0, g = 0, b = 0, w = 0;
+      for (let i = 0; i < d.length; i += 4) { const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]), k = 0.15 + (mx ? (mx - mn) / mx : 0) * mx / 255; r += d[i] * k; g += d[i + 1] * k; b += d[i + 2] * k; w += k; }
+      if (w) lightsMusic({ rgb: vivid([r / w, g / w, b / w].map(Math.round)), brightness: 90, fadeMs: 500 });
+    }, 600);
+    vl.cap = { stream, timer };
+    stream.getVideoTracks()[0].addEventListener('ended', () => { if (vl.cap) { clearInterval(vl.cap.timer); vl.cap = null; $('stVideoLights').classList.remove('on'); } });
+    $('stVideoLights').classList.add('on');
+    say('Your lights now follow the video.');
+  };
   $('ytQ').addEventListener('keydown', e => { if (e.key === 'Enter' && $('ytQ').value.trim()) ytSearch($('ytQ').value.trim()); });
   $('ytResults').addEventListener('click', e => { const c = e.target.closest('.ytCard'); if (c) ytPlay(ytList.find(v => v.id === c.dataset.id)); });
   addEventListener('keydown', e => { if (e.key === 'Escape' && e.target !== $('ytQ')) { if (ytOpen()) setYT(false); else if (videoOn) closeVideo(); } });
@@ -2427,7 +2534,7 @@ body.lite .appScreen,body.lite #wx,body.lite .mnCard{animation:none}
   addEventListener('keydown', e => { if (e.key === 'Escape' && wxOpen()) $('wx').hidden = true; });
 
   // Calendar, Gmail and Chess.com screens.
-  const screens = ['cal', 'mail', 'chess', 'money'];
+  const screens = ['cal', 'mail', 'chess', 'money', 'script'];
   function showScreen(id) { if (ytOpen()) setYT(false); if (lyricsOpen()) setLyrics(false); $('wx').hidden = true; if (id !== 'chess' && window.jarvisChess && window.jarvisChess.isOpen()) window.jarvisChess.close(); screens.forEach(x => $(x).hidden = x !== id); }
   window.jarvisScreens = showScreen;
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { $(b.dataset.close).hidden = true; });
@@ -2471,6 +2578,98 @@ body.lite .appScreen,body.lite #wx,body.lite .mnCard{animation:none}
   }
   $('mnFind').onclick = () => findMoney();
   $('mnAbout').addEventListener('change', () => moneyPost('/api/money/about', { text: $('mnAbout').value }).catch(() => {}));
+  // ---- Script helper ----
+  let scSec = 60;
+  async function openScript(topic) {
+    showScreen('script');
+    let j; try { j = await (await fetch('/api/script')).json(); } catch { j = { drafts: [] }; }
+    if (document.activeElement !== $('scStyle')) $('scStyle').value = j.style || '';
+    renderScripts(j.drafts || []);
+    if (topic) { $('scTopic').value = topic; writeScript(); } else $('scTopic').focus();
+  }
+  function showDraft(d) { $('scOut').hidden = false; $('scOutTopic').textContent = `${d.topic} (${d.seconds}s)`; $('scText').textContent = d.text; }
+  function renderScripts(list) {
+    const box = $('scPast'); box.innerHTML = '';
+    if (!list.length) return;
+    box.append(el('div', 'asHead', 'Earlier drafts'));
+    for (const d of list) { const r = el('div', 'scItem'); r.append(el('b', null, d.topic), el('span', null, new Date(d.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))); r.onclick = () => { showDraft(d); $('script').querySelector('.asBody').scrollTop = 0; }; box.append(r); }
+  }
+  async function writeScript() {
+    const topic = $('scTopic').value.trim(); if (!topic) { $('scTopic').focus(); return; }
+    $('scWrite').disabled = true; $('scMsg').textContent = 'Writing your script... this takes about half a minute.';
+    let j; try { j = await moneyPost('/api/script', { topic, seconds: scSec, style: $('scStyle').value }); } catch { j = { error: 'failed' }; }
+    $('scWrite').disabled = false;
+    if (j.draft) { $('scMsg').textContent = ''; showDraft(j.draft); try { renderScripts((await (await fetch('/api/script')).json()).drafts || []); } catch {} return; }
+    $('scMsg').textContent = j.error === 'noclaude' ? 'The script helper needs Claude Code on this computer (see the README).' : "I couldn't write that just now. Try again in a moment.";
+  }
+  $('scWrite').onclick = writeScript;
+  $('scTopic').addEventListener('keydown', e => { if (e.key === 'Enter') writeScript(); });
+  $('script').querySelectorAll('[data-sec]').forEach(b => b.onclick = () => { scSec = +b.dataset.sec; $('script').querySelectorAll('[data-sec]').forEach(x => x.classList.toggle('on', x === b)); });
+  $('scCopy').onclick = async () => { try { await navigator.clipboard.writeText($('scText').textContent); $('scCopy').textContent = 'Copied'; setTimeout(() => { $('scCopy').textContent = 'Copy'; }, 1500); } catch {} };
+
+  // ---- Song guessing game ----
+  // Five songs from playlists you made. Each plays from somewhere in the middle, with the name hidden.
+  // Guess by voice or typing: 2 points in the first 10 seconds, 1 point after, 25 seconds a song.
+  const QZ_SECS = 25;
+  const pickOne = a => a[Math.floor(Math.random() * a.length)];
+  let qz = null;
+  const normTitle = s => String(s || '').toLowerCase().replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/\s-\s.*$/, ' ').replace(/\b(feat|ft)\b.*$/, ' ').replace(/&/g, 'and').replace(/[^a-z0-9' ]/g, ' ').replace(/'/g, '').replace(/\s+/g, ' ').trim();
+  function guessOk(guess, name) {
+    const g = normTitle(guess), t = normTitle(name); if (!g || !t) return false; if (g.includes(t)) return true;
+    const tw = t.split(' ').filter(w => w.length > 1), gw = new Set(g.split(' ')); if (tw.length >= 3 && tw.filter(w => gw.has(w)).length / tw.length >= 0.7) return true;
+    const d = Array.from({ length: t.length + 1 }, (_, i) => i); for (let i = 1; i <= g.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= t.length; j++) { const x = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (g[i - 1] === t[j - 1] ? 0 : 1)); p = x; } }
+    return t.length >= 4 && d[t.length] <= Math.max(1, Math.floor(t.length * 0.2));
+  }
+  window.jarvisGuessOk = guessOk;
+  async function startQuiz() {
+    if (qz) return;
+    $('apps').hidden = true;
+    say("Let's play! I'll play five songs from your playlists. Guess the name.");
+    let j; try { j = await (await fetch('/api/music/quiz')).json(); } catch { j = { error: 'failed', rounds: [] }; }
+    if (!j.rounds || !j.rounds.length) return say(j.error === 'nospotify' ? 'The song game needs Spotify connected first.' : j.error === 'nosongs' ? 'I need a playlist you made with a few songs in it.' : "I couldn't start the game just now.");
+    qz = { rounds: j.rounds, i: -1, score: 0, timer: null, started: 0, done: false };
+    pageBody.classList.add('quiz'); $('quiz').hidden = false; $('qzIn').value = '';
+    nextRound();
+  }
+  async function nextRound() {
+    if (!qz) return;
+    clearInterval(qz.timer); qz.i++;
+    if (qz.i >= qz.rounds.length) return endQuiz();
+    const r = qz.rounds[qz.i]; qz.done = false;
+    $('quiz').classList.remove('reveal'); $('qzArt').src = r.art || ''; $('qzRound').textContent = `Song ${qz.i + 1} of ${qz.rounds.length}`; $('qzScore').textContent = `${qz.score} points`;
+    $('qzMsg').textContent = 'Listen... what song is this?'; $('qzTime').style.width = '100%';
+    try { await musicPost({ act: 'playctx', uri: r.playlistUri, offset: r.uri, shuffle: false }); } catch {}
+    setTimeout(() => { if (qz && qz.rounds[qz.i] === r) musicPost({ act: 'seek', ms: Math.round(Math.max(30000, r.durationMs * 0.35)) }).catch(() => {}); }, 1200);
+    qz.started = Date.now();
+    qz.timer = setInterval(() => { if (!qz) return; const left = QZ_SECS - (Date.now() - qz.started) / 1000; $('qzTime').style.width = Math.max(0, left / QZ_SECS * 100) + '%'; if (left <= 0) reveal(false); }, 250);
+    $('qzIn').focus();
+  }
+  function reveal(won, pts = 0) {
+    if (!qz || qz.done) return; qz.done = true; clearInterval(qz.timer);
+    const r = qz.rounds[qz.i]; $('quiz').classList.add('reveal');
+    $('qzMsg').textContent = won ? `Yes! ${r.name} by ${r.artists}. +${pts}` : `It was ${r.name} by ${r.artists}.`;
+    $('qzScore').textContent = `${qz.score} points`;
+    say(won ? pickOne([`Yes! ${r.name}.`, `Nailed it. ${r.name}.`, `Correct! ${r.name}.`]) : `It was ${r.name} by ${r.artists}.`);
+    setTimeout(nextRound, 3500);
+  }
+  function quizGuess(text) {
+    if (!qz || qz.done) return false;
+    const r = qz.rounds[qz.i];
+    if (guessOk(text, r.name)) { const pts = Date.now() - qz.started < 10000 ? 2 : 1; qz.score += pts; reveal(true, pts); }
+    else { $('qzMsg').textContent = `Not "${text}". Keep guessing!`; }
+    return true;
+  }
+  function endQuiz(stopped) {
+    if (!qz) return; clearInterval(qz.timer);
+    const score = qz.score, max = qz.rounds.length * 2; qz = null;
+    $('quiz').hidden = true; pageBody.classList.remove('quiz'); musicPost({ act: 'pause' }).catch(() => {});
+    let best = 0; try { best = +localStorage.getItem('jarvis_quiz_best') || 0; if (score > best) localStorage.setItem('jarvis_quiz_best', String(score)); } catch {}
+    if (!stopped) say(`Game over! You got ${score} out of ${max}.${score > best ? ' That is a new best!' : best ? ` Your best is ${best}.` : ''}`);
+  }
+  window.jarvisQuiz = { start: startQuiz, guess: quizGuess, active: () => !!qz, stop: () => endQuiz(true) };
+  $('qzIn').addEventListener('keydown', e => { if (e.key === 'Enter' && $('qzIn').value.trim()) { quizGuess($('qzIn').value.trim()); $('qzIn').value = ''; } });
+  $('qzSkip').onclick = () => reveal(false);
+  $('qzStop').onclick = () => { endQuiz(true); say('Game stopped.'); };
   let moneySeen = -1;
   function moneyNotice(n) { if (moneySeen >= 0 && n > moneySeen) addLog(`I found ${n - moneySeen === 1 ? 'a new money idea' : (n - moneySeen) + ' new money ideas'} for you. They're in Apps, under Money ideas.`, 'ai'); moneySeen = n; }
   function dayLabel(t) {
@@ -2567,6 +2766,9 @@ body.lite .appScreen,body.lite #wx,body.lite .mnCard{animation:none}
     if (a === 'chess') return openChess();
     if (a === 'charts') return openChart();
     if (a === 'money') return openMoney();
+    if (a === 'script') return openScript();
+    if (a === 'quiz') return startQuiz();
+    if (a === 'puzzles') return window.jarvisChess && window.jarvisChess.puzzles();
   });
   addEventListener('keydown', e => { if (e.key === 'Escape') { $('apps').hidden = true; $('modelMenu').hidden = true; } });
   $('modelMenu').addEventListener('click', e => {

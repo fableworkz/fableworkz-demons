@@ -45,3 +45,16 @@ test('game review: labels, accuracy, opening name and coach lines', () => {
   const sum = coachSummary(r, 'white');
   assert.match(sum, /accuracy/); assert.match(sum, /king/i);
 });
+
+test('your mistakes become puzzles, and the next puzzle is one you have not solved', async () => {
+  const { puzzlesFrom, nextPuzzle } = await import('../../chess-app.js');
+  const r = review('e4 e5 Nf3 Nc6 Bc4 Nd4 Nxe5 Qg5 Nxf7 Qxg2 Rf1 Qxe4+ Be2 Nf3#'.split(' '), { nodes: 30000 });
+  const ps = puzzlesFrom(r, 'white');
+  const be2 = ps.find(p => p.played === 'Be2');
+  assert.ok(be2, 'the blunder Be2 is a puzzle');
+  assert.equal(be2.label, 'blunder'); assert.notEqual(be2.best, r.moves[12].uci); assert.equal(be2.fen, r.moves[12].fen);
+  assert.ok(ps.every(p => p.best && p.fen), 'each has a position and an answer');
+  assert.ok(!puzzlesFrom(r, 'black').some(p => p.played === 'Be2'), "the other side's moves aren't yours");
+  assert.equal(nextPuzzle([{ solved: 2, at: 1 }, { solved: 0, at: 5 }, { solved: 0, at: 3 }]), 2);
+  assert.equal(nextPuzzle([]), -1);
+});

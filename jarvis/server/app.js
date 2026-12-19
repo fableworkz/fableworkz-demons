@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { readVersion } from './update.js';
 import { advise } from './analysts.js';
+import { quizRounds } from './scripts.js';
 import { answer, smallTalk } from './ask.js';
 import { parseMusic } from './spotify.js';
 
@@ -23,7 +24,7 @@ const HEALTH = /\b(status check|system'?s? check|are you working|is everything w
 const WAKE_MODEL_URL = 'https://github.com/dscripka/openWakeWord/releases/download/v0.5.1';
 const WAKE_MODELS = ['melspectrogram.onnx', 'embedding_model.onnx', 'hey_jarvis_v0.1.onnx'];
 
-export function createApp({ engine, root, fetchFn = globalThis.fetch, lights = null, money = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null }) {
+export function createApp({ engine, root, fetchFn = globalThis.fetch, lights = null, money = null, scripts = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null }) {
   async function readJson(req) {
     let body = '';
     for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
@@ -121,6 +122,17 @@ export function createApp({ engine, root, fetchFn = globalThis.fetch, lights = n
       if (req.method === 'GET' && (url.pathname === '/chess-app.js' || url.pathname === '/chess-engine.js' || url.pathname === '/wakeword.js')) {
         return send(res, 200, fs.readFileSync(path.join(root, url.pathname.slice(1))), 'text/javascript; charset=utf-8');
       }
+      // A YouTube video's picture, so the page can read its colors for the lights (the browser won't let it read YouTube's copy directly).
+      if (req.method === 'GET' && url.pathname === '/api/ytthumb') {
+        const id = url.searchParams.get('v') || '';
+        if (!/^[\w-]{11}$/.test(id)) return send(res, 400, { error: 'Bad video.' });
+        try {
+          const r = await fetchFn(`https://i.ytimg.com/vi/${id}/mqdefault.jpg`, { signal: AbortSignal.timeout(8000) });
+          if (!r.ok) return send(res, 404, { error: 'No picture.' });
+          const buf = Buffer.from(await r.arrayBuffer());
+          return send(res, 200, buf.length < 2_000_000 ? buf : Buffer.alloc(0), 'image/jpeg');
+        } catch { return send(res, 502, { error: 'No picture.' }); }
+      }
       // The "Hey Jarvis" detector's three small model files (about 3.7 MB), from the openWakeWord project.
       // Downloaded once on first use into data/models, then served from there.
       if (req.method === 'GET' && url.pathname.startsWith('/models/')) {
@@ -140,6 +152,16 @@ export function createApp({ engine, root, fetchFn = globalThis.fetch, lights = n
         return send(res, 200, fs.readFileSync(file), 'application/octet-stream');
       }
       if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...engine.summary(), tradingOffline: !!engine.offline, version, routine: routines ? routines.latest() : null, moneyWaiting: money ? money.waiting() : 0 });
+      // Script helper for short videos.
+      if (url.pathname.startsWith('/api/script')) {
+        if (!scripts) return send(res, 200, { drafts: [], error: 'off' });
+        if (req.method === 'GET') return send(res, 200, scripts.list());
+        const b = await readJson(req);
+        if (url.pathname === '/api/script/remove') return send(res, 200, scripts.remove(String(b.id || '')));
+        return send(res, 200, await scripts.write({ topic: b.topic, seconds: b.seconds, style: b.style }));
+      }
+      // Song guessing game: a few random songs from playlists you made.
+      if (req.method === 'GET' && url.pathname === '/api/music/quiz') return send(res, 200, await quizRounds(music).catch(() => ({ error: 'failed', rounds: [] })));
       // Money ideas: suggestions only. Approve makes a plan to read; nothing is signed up for, bought, posted or sent.
       if (url.pathname.startsWith('/api/money')) {
         if (!money) return send(res, 200, { off: true, ideas: [] });

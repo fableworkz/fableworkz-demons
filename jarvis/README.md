@@ -130,6 +130,22 @@ Setup, once: in Google Calendar on the computer, click the gear, then **Settings
 
 Gmail is turned off, so it isn't in Apps and the briefing doesn't mention email. The code is still here, so it can come back later with a short setup.
 
+## Chess puzzles from your games
+
+Every time you run Game Review, each blunder, mistake and miss of yours becomes a puzzle: the position before your move, and you find the move you should have played. Open it from Apps (Chess puzzles), the Chess app (Puzzles from your games), or say "chess puzzle". Coach Rex lights up the right piece after two wrong tries, and Show answer draws the move. Unsolved ones come first. They're kept in this browser.
+
+## Lights that match videos
+
+When a YouTube video plays inside Jarvis and your lights follow the music, the lights take the main colors of the video's picture and drift slowly between them. Click **Lights: match video** under the video for the real thing: Chrome asks you once to share this tab with Jarvis, and then the lights follow the colors on screen a couple of times a second. Nothing is recorded or sent anywhere. Click it again to stop.
+
+## Script helper
+
+Apps, Script helper (or say "write a TikTok script about ..."): type what your next short video is about, pick 30, 60 or 90 seconds, and optionally describe your style. Jarvis drafts a hook, timed beats with what's on screen, on-screen text, an ending, a caption and hashtags, with a Copy button. It uses Claude through Claude Code, one request per script. Jarvis never posts anything. Your drafts are kept in `data/scripts.json`.
+
+## Song quiz
+
+Say "play the song game" (or Apps, Song quiz). Jarvis plays five songs from playlists you made, starting somewhere in the middle, with the name and cover hidden. Say or type your guess: 2 points in the first 10 seconds, 1 after, 25 seconds a song. "Skip" moves on, "stop the game" ends it. Needs Spotify connected and a playlist you made.
+
 ## Money ideas
 
 Once a day after 3 PM (only while Jarvis is running, and only when fewer than six ideas are waiting), Jarvis looks for a few realistic ways you could make money and puts them in **Apps, Money ideas**. Say "how can I make some money" to look right away. Type what you're good at or into at the top so the ideas fit you. **Approve** gets you a short step-by-step plan, with any step that needs your OK marked. **Skip** removes it, and Jarvis avoids ideas like it after that. Jarvis never signs up, buys, posts, messages anyone or trades for you: it only suggests. The ideas come from Claude through Claude Code (one short request a day, plus one per Approve, counted toward your Claude plan). Without Claude Code you get a few starter ideas. Not financial advice.
