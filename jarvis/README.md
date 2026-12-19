@@ -87,7 +87,7 @@ The weather comes from Open-Meteo (free, no account). The news comes from Alpaca
 
 ## Talking to Claude
 
-Click the **Jarvis** button next to the message box and pick a Claude model, or say "talk to Claude", "use Claude Opus" or "use Claude Haiku". Your messages then go straight to Claude instead of Jarvis's own replies, and the button turns orange. Music, lights, routines, modes and timers still work as usual. Say "back to Jarvis" to switch back, or "new chat" to have Claude forget the conversation.
+Click the round icon next to the message box (it shows who answers now) and pick a model by its icon: the ring is Jarvis, the lightning bolt Claude Haiku, the sparkle Claude Sonnet and the gem Claude Opus. Hover an icon to see its name. Or say "talk to Claude", "use Claude Opus" or "use Claude Haiku". Your messages then go straight to Claude instead of Jarvis's own replies, and the button turns orange. Music, lights, routines, modes and timers still work as usual. Say "back to Jarvis" to switch back, or "new chat" to have Claude forget the conversation.
 
 - **Claude Haiku:** quick answers.
 - **Claude Sonnet:** smart everyday help.
@@ -99,9 +99,15 @@ Click the **Jarvis** button next to the message box and pick a Claude model, or 
 
 It works through Claude Code on this computer, with your own Claude sign-in, so it uses your Claude plan's usage. Claude can't browse the web, see your files or change Jarvis's code. Short answers are read out loud; for long ones Jarvis reads the first sentence and the rest stays on the screen. If Claude Code isn't installed, install it, open a terminal, type `claude` and sign in once, then restart Jarvis. Say "status check" to see whether Jarvis can reach Claude.
 
+## Apps
+
+The grid button at the left of the message box opens **Apps**, one place for everything Jarvis can open or switch on: YouTube, Lyrics, Playlists, Mini Jarvis, Focus, Party, Movie, Gaming, Night mode, Normal, Weather, Briefing, Sleep timer, Charts, About me, Performance and Update. Tapping one does the same as saying it. Say "show my apps" to open it by voice. New features will go here.
+
+**Sleep timer.** "Sleep timer 30 minutes", "stop the music in an hour", "how long is left on the sleep timer", "cancel the sleep timer". The music stops by itself when it's up.
+
 ## YouTube
 
-Click the play button next to the message box, or say "open YouTube", to search YouTube inside Jarvis. Click a video and it plays on the main page, where the lyrics usually go, with Jarvis moved into the corner. **Close video** under it (or Esc) ends it. Say "play lofi hip hop on YouTube" to start the top result right away, "search YouTube for Minecraft builds" to see results, "pause the video", and "close the video". Spotify pauses while a video plays. Videos play in YouTube's own player; some creators don't allow that, and those show an Open on YouTube button instead. Search reads YouTube's normal results page from your computer. If you ever get a free YouTube Data API key, put it in `.env` as `YOUTUBE_API_KEY` and Jarvis uses that instead.
+Open **YouTube** in Apps, or say "open YouTube", to search YouTube inside Jarvis. Click a video and it plays on the main page, where the lyrics usually go, with Jarvis moved into the corner. **Close video** under it (or Esc) ends it. Say "play lofi hip hop on YouTube" to start the top result right away, "search YouTube for Minecraft builds" to see results, "pause the video", and "close the video". Spotify pauses while a video plays. Videos play in YouTube's own player; some creators don't allow that, and those show an Open on YouTube button instead. Search reads YouTube's normal results page from your computer. If you ever get a free YouTube Data API key, put it in `.env` as `YOUTUBE_API_KEY` and Jarvis uses that instead.
 
 ## Modes
 

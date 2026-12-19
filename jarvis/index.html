@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>J.A.R.V.I.S.</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Rajdhani:wght@500;600;700&display=swap">
 <style>
   /* An original holographic look: glass panels with corner brackets, and one bright reactor in the middle.
      The reactor's colour follows what Jarvis is doing: cyan waiting, green listening, amber thinking, white-hot talking. */
@@ -467,24 +467,37 @@
   #stTitle { font: 700 19px/1.2 var(--read); }
   #stArtist { font-size: 14px; }
   #stView { margin-top: 46px; }
-/* Who answers: Jarvis or a Claude model. Styled like the rest: frosted glass, rounded, quiet. */
+/* Who answers (model picker) and the Apps launcher: frosted glass, Inter, rounded icon tiles */
 #bar{position:relative}
-#bar #modelBtn{width:auto;height:46px;padding:0 14px 0 16px;border-radius:23px;display:flex;align-items:center;gap:6px;font:500 14px var(--read,"Segoe UI"),system-ui,sans-serif;white-space:nowrap;background:rgba(255,255,255,.12);color:#fff;letter-spacing:-.01em}
-#bar #modelBtn::after{content:"";width:7px;height:7px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(45deg) translateY(-2px);opacity:.7}
-#bar #modelBtn.claude::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--cover,#2f7cf6);box-shadow:0 0 8px var(--cover,#2f7cf6)}
-#modelMenu{position:absolute;left:6px;bottom:calc(100% + 10px);z-index:50;width:min(320px,90vw);display:flex;flex-direction:column;padding:6px;border-radius:16px;
-  background:rgba(40,44,54,.72);backdrop-filter:blur(30px) saturate(1.6);-webkit-backdrop-filter:blur(30px) saturate(1.6);border:1px solid rgba(255,255,255,.14);box-shadow:0 20px 60px rgba(0,0,0,.45);
+#bar #modelBtn{width:auto;height:46px;padding:0 12px 0 13px;border-radius:23px;display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.12);color:#fff}
+#bar #modelBtn svg{width:20px;height:20px;fill:currentColor}
+#bar #modelBtn::after{content:"";width:6px;height:6px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(45deg) translateY(-2px);opacity:.65}
+#modelMenu,#apps{position:absolute;bottom:calc(100% + 10px);z-index:50;font-family:Inter,"Segoe UI",system-ui,sans-serif;
+  background:rgba(38,42,52,.74);backdrop-filter:blur(30px) saturate(1.6);-webkit-backdrop-filter:blur(30px) saturate(1.6);border:1px solid rgba(255,255,255,.14);box-shadow:0 20px 60px rgba(0,0,0,.45);
   transform-origin:bottom left;animation:menuIn .16s ease-out}
 @keyframes menuIn{from{opacity:0;transform:scale(.96) translateY(4px)}to{opacity:1;transform:none}}
-#modelMenu[hidden]{display:none}
-#bar #modelMenu button{width:100%;height:auto;display:grid;grid-template-columns:18px 1fr;column-gap:8px;text-align:left;padding:8px 10px;border-radius:10px;background:transparent;color:#fff;font:14px var(--read,"Segoe UI"),system-ui,sans-serif}
-#bar #modelMenu button::before{content:"";grid-row:1 / 3;align-self:center;width:12px;height:6px;border-left:2px solid transparent;border-bottom:2px solid transparent;transform:rotate(-45deg) translate(1px,-2px)}
-#bar #modelMenu button.now::before{border-color:#fff}
-#bar #modelMenu button:hover{background:var(--cover,#2f7cf6)}
-#modelMenu b{font-weight:500}
-#modelMenu span{font-size:12px;color:rgba(255,255,255,.6)}
-#bar #modelMenu button:hover span{color:rgba(255,255,255,.85)}
-#modelMenu hr{border:none;height:1px;background:rgba(255,255,255,.12);margin:4px 8px}
+#modelMenu[hidden],#apps[hidden]{display:none}
+#modelMenu{left:60px;padding:10px;border-radius:20px}
+#modelRow{display:flex;gap:8px;align-items:center}
+#bar #modelMenu .mTile{width:50px;height:50px;border-radius:14px;display:grid;place-items:center;padding:0;color:#fff;background:rgba(255,255,255,.08);transition:transform .12s ease,background .12s ease}
+#bar #modelMenu .mTile svg{width:24px;height:24px;fill:currentColor}
+#bar #modelMenu .mTile:hover{transform:scale(1.06);background:rgba(255,255,255,.16)}
+#bar #modelMenu .mTile.now{background:linear-gradient(160deg,var(--g1,#5ac8fa),var(--g2,#0a84ff));box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.m-jarvis{--g1:#64d2ff;--g2:#0a84ff}.m-haiku{--g1:#ffd60a;--g2:#ff9f0a}.m-sonnet{--g1:#bf5af2;--g2:#5e5ce6}.m-opus{--g1:#ff9f6b;--g2:#d9534f}.m-new{--g1:#8e8e93;--g2:#48484a}
+#bar #modelBtn.m-haiku svg,#bar #modelBtn.m-sonnet svg,#bar #modelBtn.m-opus svg,#bar #modelBtn.m-jarvis svg{fill:var(--g1)}
+.mSep{width:1px;height:30px;background:rgba(255,255,255,.14);margin:0 2px}
+#modelInfo{display:flex;flex-direction:column;padding:10px 4px 2px;min-height:40px}
+#modelName{font-weight:600;font-size:13.5px;color:#fff}
+#modelDesc{font-size:12px;color:rgba(255,255,255,.6);margin-top:1px}
+#apps{left:6px;width:min(440px,92vw);padding:14px 12px 12px;border-radius:24px}
+#appsTitle{font-weight:600;font-size:13px;color:rgba(255,255,255,.7);padding:0 6px 10px;letter-spacing:.01em}
+#appsGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 6px;max-height:min(420px,60vh);overflow-y:auto;padding:2px}
+#bar #apps .app{width:auto;height:auto;border-radius:14px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 2px;background:none;color:#fff}
+#bar #apps .app:hover{background:rgba(255,255,255,.08)}
+.appIcon{width:54px;height:54px;border-radius:15px;display:grid;place-items:center;background:linear-gradient(160deg,var(--g1),var(--g2));box-shadow:0 6px 16px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.25);transition:transform .14s ease}
+.app:hover .appIcon{transform:scale(1.06)}
+.appIcon svg{width:28px;height:28px;fill:#fff}
+.appName{font-size:12px;font-weight:500;color:rgba(255,255,255,.88);text-align:center;line-height:1.2}
 #log p.claude{white-space:pre-wrap;background:rgba(255,255,255,.13)}
 #log p.claude .who{position:static!important;width:auto!important;height:auto!important;clip:auto!important;clip-path:none!important;overflow:visible!important;display:block;font-size:11px;letter-spacing:.06em;color:rgba(255,255,255,.55);margin-bottom:2px}
 /* YouTube player: full screen like the lyrics view, frosted glass, rounded */
@@ -650,15 +663,12 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
 
 <div id="bar">
   <button id="mic" title="Talk to Jarvis" aria-label="Talk to Jarvis"><svg viewBox="0 0 24 24"><path d="M12 14a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 14zm6-3.5a1 1 0 1 1 2 0A8 8 0 0 1 13 18.4V21h2.5a1 1 0 1 1 0 2h-7a1 1 0 1 1 0-2H11v-2.6A8 8 0 0 1 4 10.5a1 1 0 1 1 2 0 6 6 0 0 0 12 0z"/></svg></button>
-  <button id="ytBtn" type="button" title="YouTube" aria-label="Open YouTube"><svg viewBox="0 0 24 24"><path d="M6 4h12a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4zm4 4.6v6.8a.6.6 0 0 0 .9.5l5.6-3.4a.6.6 0 0 0 0-1l-5.6-3.4a.6.6 0 0 0-.9.5z"/></svg></button>
-  <button id="modelBtn" type="button" title="Who answers: Jarvis or Claude" aria-haspopup="true">Jarvis</button>
+  <button id="appsBtn" type="button" title="Apps" aria-label="Apps" aria-haspopup="true"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="5.5" r="2.2"/><circle cx="12" cy="5.5" r="2.2"/><circle cx="18.5" cy="5.5" r="2.2"/><circle cx="5.5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="18.5" cy="12" r="2.2"/><circle cx="5.5" cy="18.5" r="2.2"/><circle cx="12" cy="18.5" r="2.2"/><circle cx="18.5" cy="18.5" r="2.2"/></svg></button>
+  <div id="apps" hidden role="menu" aria-label="Apps"><div id="appsTitle">Apps</div><div id="appsGrid"><button type="button" class="app" data-app="youtube"><span class="appIcon" style="--g1:#ff3b30;--g2:#c4151c"><svg viewBox="0 0 24 24"><path d="M6 4h12a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4zm4 4.6v6.8a.6.6 0 0 0 .9.5l5.6-3.4a.6.6 0 0 0 0-1l-5.6-3.4a.6.6 0 0 0-.9.5z"/></svg></span><span class="appName">YouTube</span></button><button type="button" class="app" data-app="show lyrics"><span class="appIcon" style="--g1:#ff5e8a;--g2:#c2185b"><svg viewBox="0 0 24 24"><path d="M5 6h14a1 1 0 1 1 0 2H5a1 1 0 0 1 0-2zm0 5h14a1 1 0 1 1 0 2H5a1 1 0 1 1 0-2zm0 5h9a1 1 0 1 1 0 2H5a1 1 0 1 1 0-2z"/></svg></span><span class="appName">Lyrics</span></button><button type="button" class="app" data-app="show my playlists"><span class="appIcon" style="--g1:#34c759;--g2:#1a8a3a"><svg viewBox="0 0 24 24"><path d="M4 6h11a1 1 0 1 1 0 2H4a1 1 0 0 1 0-2zm0 5h11a1 1 0 1 1 0 2H4a1 1 0 1 1 0-2zm0 5h7a1 1 0 1 1 0 2H4a1 1 0 1 1 0-2zm14-3.5V5a1 1 0 0 1 1.4-.9l2 1a1 1 0 0 1-.9 1.8l-.5-.2v8.3A2.5 2.5 0 1 1 18 12.5z"/></svg></span><span class="appName">Playlists</span></button><button type="button" class="app" data-app="mini mode"><span class="appIcon" style="--g1:#5ac8fa;--g2:#1e88e5"><svg viewBox="0 0 24 24"><path d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm0 2v10h16V7zm8 5h6v4h-6z"/></svg></span><span class="appName">Mini Jarvis</span></button><button type="button" class="app" data-app="focus mode"><span class="appIcon" style="--g1:#5e5ce6;--g2:#3634a3"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm0 3a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></span><span class="appName">Focus</span></button><button type="button" class="app" data-app="party mode"><span class="appIcon" style="--g1:#ff9f0a;--g2:#ff2d92"><svg viewBox="0 0 24 24"><path d="M4 20 8.5 8.5l7 7zM14 3l1 2.5L17.5 6.5 15 7.5 14 10l-1-2.5L10.5 6.5 13 5.5zm5 6 .7 1.6 1.8.7-1.8.7L19 14l-.7-1.6-1.8-.7 1.8-.7z"/></svg></span><span class="appName">Party</span></button><button type="button" class="app" data-app="movie mode"><span class="appIcon" style="--g1:#0a84ff;--g2:#0b3d91"><svg viewBox="0 0 24 24"><path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm1 2v2h2V7zm12 0v2h2V7zM5 11v2h2v-2zm12 0v2h2v-2zM5 15v2h2v-2zm12 0v2h2v-2zM9 7v10h6V7z"/></svg></span><span class="appName">Movie</span></button><button type="button" class="app" data-app="gaming mode"><span class="appIcon" style="--g1:#bf5af2;--g2:#7b2cbf"><svg viewBox="0 0 24 24"><path d="M7.5 7h9A5.5 5.5 0 0 1 22 12.5V15a3 3 0 0 1-5.4 1.8L15 15H9l-1.6 1.8A3 3 0 0 1 2 15v-2.5A5.5 5.5 0 0 1 7.5 7zM7 10v1.5H5.5v2H7V15h2v-1.5h1.5v-2H9V10zm9 .5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zm2.5 2.4a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z"/></svg></span><span class="appName">Gaming</span></button><button type="button" class="app" data-app="night mode"><span class="appIcon" style="--g1:#3a3a8c;--g2:#14143c"><svg viewBox="0 0 24 24"><path d="M14.5 3a8.5 8.5 0 1 0 6.5 13.9A7 7 0 0 1 14.5 3z"/></svg></span><span class="appName">Night mode</span></button><button type="button" class="app" data-app="normal mode"><span class="appIcon" style="--g1:#d1d1d6;--g2:#8e8e93"><svg viewBox="0 0 24 24"><path d="M12 2a1 1 0 0 1 1 1v1.5a1 1 0 1 1-2 0V3a1 1 0 0 1 1-1zm0 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 12.5a1 1 0 0 1 1 1V22a1 1 0 1 1-2 0v-1.5a1 1 0 0 1 1-1zM3 11h1.5a1 1 0 1 1 0 2H3a1 1 0 1 1 0-2zm16.5 0H21a1 1 0 1 1 0 2h-1.5a1 1 0 1 1 0-2z"/></svg></span><span class="appName">Normal</span></button><button type="button" class="app" data-app="what's the weather"><span class="appIcon" style="--g1:#64d2ff;--g2:#0a84ff"><svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 18 9.5a4.3 4.3 0 0 1-.5 8.5z"/></svg></span><span class="appName">Weather</span></button><button type="button" class="app" data-app="good morning"><span class="appIcon" style="--g1:#ffd60a;--g2:#ff9f0a"><svg viewBox="0 0 24 24"><path d="M12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0-5a1 1 0 0 1 1 1v1.5a1 1 0 1 1-2 0V3a1 1 0 0 1 1-1zm0 17.5a1 1 0 0 1 1 1V22a1 1 0 1 1-2 0v-1.5a1 1 0 0 1 1-1zM2 12a1 1 0 0 1 1-1h1.5a1 1 0 1 1 0 2H3a1 1 0 0 1-1-1zm17.5 0a1 1 0 0 1 1-1H22a1 1 0 1 1 0 2h-1.5a1 1 0 0 1-1-1z"/></svg></span><span class="appName">Briefing</span></button><button type="button" class="app" data-app="sleep timer 30 minutes"><span class="appIcon" style="--g1:#30b0c7;--g2:#136f85"><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16zm-1 3v5.4l3.8 2.3 1-1.7-2.8-1.7V7zM9 1h6a1 1 0 1 1 0 2H9a1 1 0 0 1 0-2z"/></svg></span><span class="appName">Sleep timer</span></button><button type="button" class="app" data-app="show me the chart"><span class="appIcon" style="--g1:#30d158;--g2:#0f7a35"><svg viewBox="0 0 24 24"><path d="M4 19h16a1 1 0 1 1 0 2H3a1 1 0 0 1-1-1V4a1 1 0 1 1 2 0zm2.3-4.7 4-4a1 1 0 0 1 1.4 0l2.3 2.3 4.3-4.3a1 1 0 0 1 1.4 1.4l-5 5a1 1 0 0 1-1.4 0L11 12.4l-3.3 3.3a1 1 0 0 1-1.4-1.4z"/></svg></span><span class="appName">Charts</span></button><button type="button" class="app" data-app="edit about me"><span class="appIcon" style="--g1:#a2845e;--g2:#6d5235"><svg viewBox="0 0 24 24"><path d="M12 3a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 11c4.4 0 8 2.2 8 5v1a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1c0-2.8 3.6-5 8-5z"/></svg></span><span class="appName">About me</span></button><button type="button" class="app" data-app="performance"><span class="appIcon" style="--g1:#636366;--g2:#2c2c2e"><svg viewBox="0 0 24 24"><path d="M12 4a10 10 0 0 1 10 10 1 1 0 0 1-1 1H3a1 1 0 0 1-1-1A10 10 0 0 1 12 4zm4.6 3.9-4 4.5a1.6 1.6 0 1 0 1.5 1.3l3.4-4.9a.6.6 0 0 0-.9-.9z"/></svg></span><span class="appName">Performance</span></button><button type="button" class="app" data-app="update yourself"><span class="appIcon" style="--g1:#0a84ff;--g2:#5e5ce6"><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 0 1 7.4 5H17a1 1 0 1 0 0 2h4a1 1 0 0 0 1-1V6a1 1 0 1 0-2 0v1.4A10 10 0 1 0 22 13a1 1 0 1 0-2-.2A8 8 0 1 1 12 4z"/></svg></span><span class="appName">Update</span></button></div></div>
+  <button id="modelBtn" type="button" title="Who answers" aria-haspopup="true"></button>
   <div id="modelMenu" hidden role="menu">
-    <button type="button" data-model="jarvis"><b>Jarvis</b><span>Fast and free. Runs your music, lights and routines.</span></button>
-    <button type="button" data-model="haiku"><b>Claude Haiku</b><span>Quick answers. Uses a little of your Claude plan.</span></button>
-    <button type="button" data-model="sonnet"><b>Claude Sonnet</b><span>Smart everyday help.</span></button>
-    <button type="button" data-model="opus"><b>Claude Opus</b><span>Smartest, slower. Uses the most of your Claude plan.</span></button>
-    <hr>
-    <button type="button" data-model="new"><b>New chat</b><span>Claude forgets this conversation.</span></button>
+    <div id="modelRow"><button type="button" class="mTile m-jarvis" data-model="jarvis" title="Jarvis" aria-label="Jarvis"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.6"/></svg></button><button type="button" class="mTile m-haiku" data-model="haiku" title="Claude Haiku" aria-label="Claude Haiku"><svg viewBox="0 0 24 24"><path d="M13.2 2.5 5 13.4h5.6L9.4 21.5l8.6-11.2h-5.7z"/></svg></button><button type="button" class="mTile m-sonnet" data-model="sonnet" title="Claude Sonnet" aria-label="Claude Sonnet"><svg viewBox="0 0 24 24"><path d="M12 2.5c.6 4.6 2.9 6.9 7.5 7.5-4.6.6-6.9 2.9-7.5 7.5-.6-4.6-2.9-6.9-7.5-7.5 4.6-.6 6.9-2.9 7.5-7.5zM18.5 15.5c.3 1.9 1.1 2.7 3 3-1.9.3-2.7 1.1-3 3-.3-1.9-1.1-2.7-3-3 1.9-.3 2.7-1.1 3-3z"/></svg></button><button type="button" class="mTile m-opus" data-model="opus" title="Claude Opus" aria-label="Claude Opus"><svg viewBox="0 0 24 24"><path d="M7.5 3.5h9l4.5 5.6L12 20.5 3 9.1zm1.1 2-2 3h3.5l1.3-3zm4.6 0 1.3 3h3.5l-2-3zm-1.2.6-1.1 2.4h2.2zM6 10.5l4.7 6-1.6-6zm5.2 0L12 16l.8-5.5zm3.7 0-1.6 6 4.7-6z"/></svg></button><span class="mSep"></span><button type="button" class="mTile m-new" data-model="new" title="New chat with Claude" aria-label="New chat"><svg viewBox="0 0 24 24"><path d="M5 4h8a1 1 0 1 1 0 2H6v12h12v-7a1 1 0 1 1 2 0v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm13.3-.7a1.6 1.6 0 0 1 2.3 2.3l-8.1 8.1-3.2.9.9-3.2z"/></svg></button></div>
+    <div id="modelInfo"><b id="modelName"></b><span id="modelDesc"></span></div>
   </div>
   <input id="text" placeholder="Ask anything, like 'how are my investments doing'" autocomplete="off" aria-label="Message to Jarvis">
   <button id="send" title="Send" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 3.5a1 1 0 0 1 .7.3l6 6a1 1 0 1 1-1.4 1.4L13 6.9V20a1 1 0 1 1-2 0V6.9l-4.3 4.3a1 1 0 0 1-1.4-1.4l6-6a1 1 0 0 1 .7-.3z"/></svg></button>
@@ -943,6 +953,7 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
     if (nudge) { const v = Math.max(-2000, Math.min(3000, lyricOffset() + nudge * (/\ba lot\b/.test(q) ? 600 : 250))); try { localStorage.setItem('jarvis_lyric_offset', String(v)); } catch {} lyrIdx = -2; stIdx = -2; return say(nudge > 0 ? 'Okay, the lyrics will come a little later.' : 'Okay, the lyrics will come a little sooner.'); }
     if (/\b(sync|match|link)( my| the)? lights?( up)? (to|with) (the )?(music|song)|\b(lights?|room) (follow|dance to|match|react to|move with)( the)? (music|song|beat)|\bmusic lights? on\b/.test(q)) { setLightSync(true); return say(music && music.playing ? 'Your lights now follow the music.' : 'Your lights will follow the music when a song plays.'); }
     if (/\b(stop|turn off|unsync|don'?t) (syncing |sync )?(my |the )?lights?( with the music| following the music)?\b.*\b(music|sync|song)|\bstop syncing (my |the )?lights\b|\bmusic lights? off\b|\blights back to normal\b/.test(q)) { setLightSync(false); return say('Okay, your lights are back to normal and will stay put.'); }
+    if (/^\W*(open|show|pull up)( my| the)? apps\W*$/.test(q)) { $('apps').hidden = false; return say('Here are your apps.'); }
     { // YouTube by voice
       const yp = q.match(/^\W*(?:hey\s+)?(?:jarvis\W+)?(?:play|watch|put on|show me)\s+(.+?)\s+on youtube\W*$/);
       if (yp) { ytSearch(yp[1], true); return say(`Playing ${yp[1]} on YouTube.`); }
@@ -1742,9 +1753,13 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
   // Who answers messages: Jarvis, or Claude with the model you picked. Remembered in this browser.
   const MODEL_NAMES = { jarvis: 'Jarvis', haiku: 'Claude Haiku', sonnet: 'Claude Sonnet', opus: 'Claude Opus' };
   const model = () => { try { const m = localStorage.getItem('jarvis_model'); return MODEL_NAMES[m] ? m : 'jarvis'; } catch { return 'jarvis'; } };
+  const MODEL_DESC = { jarvis: 'Fast and free. Runs your music, lights and routines.', haiku: 'Quick answers. Uses a little of your Claude plan.', sonnet: 'Smart everyday help.', opus: 'Smartest, slower. Uses the most of your Claude plan.', new: 'Start over: Claude forgets this conversation.' };
+  function showModelInfo(k) { $('modelName').textContent = k === 'new' ? 'New chat' : MODEL_NAMES[k]; $('modelDesc').textContent = MODEL_DESC[k]; }
   function setModel(m) {
     try { localStorage.setItem('jarvis_model', m); } catch {}
-    const b = $('modelBtn'); b.textContent = MODEL_NAMES[m]; b.classList.toggle('claude', m !== 'jarvis');
+    const b = $('modelBtn'); b.innerHTML = document.querySelector(`#modelMenu [data-model="${m}"]`).innerHTML;
+    b.className = 'm-' + m + (m !== 'jarvis' ? ' claude' : ''); b.title = `${MODEL_NAMES[m]} answers. Click to change.`; b.setAttribute('aria-label', b.title);
+    showModelInfo(m);
     $('text').placeholder = m === 'jarvis' ? "Ask anything, like 'how are my investments doing'" : `Message ${MODEL_NAMES[m]}. Music and lights commands still work.`;
     document.querySelectorAll('#modelMenu [data-model]').forEach(x => x.classList.toggle('now', x.dataset.model === m));
   }
@@ -1765,7 +1780,7 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
   }
 
   // Words that go to the wake-up and night routines on the server.
-  const ROUTINE_WORDS = /\b(good ?morning|good ?night|night night|briefing|brief me|wake ?up|wake me|alarm|bedtime|bed time|night mode|wind ?down|lights out|my city|i live in|weather|forecast|temperature outside|how (cold|hot|warm) is it|is it (cold|hot|raining|snowing)|need an? (jacket|coat|umbrella)|news|routines?|going to (sleep|bed)|focus|study mode|lock in|(gaming|game|movie|film|party) (mode|time)|movie night|let'?s party|i'?m (back )?home|normal mode|mode off|time to game)\b/;
+  const ROUTINE_WORDS = /\b(good ?morning|good ?night|night night|briefing|brief me|wake ?up|wake me|alarm|bedtime|bed time|night mode|wind ?down|lights out|my city|i live in|weather|forecast|temperature outside|how (cold|hot|warm) is it|is it (cold|hot|raining|snowing)|need an? (jacket|coat|umbrella)|news|routines?|going to (sleep|bed)|focus|study mode|lock in|(gaming|game|movie|film|party) (mode|time)|movie night|let'?s party|i'?m (back )?home|normal mode|mode off|time to game|sleep timer|(music|song|spotify) in \d)\b/;
   let routineSaid = '';
   // A routine (wake-up, night mode, lights out) has something to say: say it once, even after a reload.
   function sayRoutine(r) {
@@ -1839,15 +1854,30 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
     ytPlayer = new YT.Player('ytPlayerEl', { videoId: v.id, playerVars: { autoplay: 1, rel: 0, playsinline: 1, origin: location.origin },
       events: { onError: e => { $('ytMsg').hidden = false; $('ytMsg').textContent = [101, 150, 153].includes(e.data) ? "This video can't be played inside Jarvis. Use Open on YouTube to watch it there." : "This video didn't load. Try another one."; } } });
   }
-  $('ytBtn').onclick = () => { setYT(!ytOpen()); if (ytOpen()) $('ytQ').focus(); };
   $('ytClose').onclick = () => setYT(false);
   $('stVideoClose').onclick = closeVideo;
   $('ytQ').addEventListener('keydown', e => { if (e.key === 'Enter' && $('ytQ').value.trim()) ytSearch($('ytQ').value.trim()); });
   $('ytResults').addEventListener('click', e => { const c = e.target.closest('.ytCard'); if (c) ytPlay(ytList.find(v => v.id === c.dataset.id)); });
   addEventListener('keydown', e => { if (e.key === 'Escape' && e.target !== $('ytQ')) { if (ytOpen()) setYT(false); else if (videoOn) closeVideo(); } });
 
-  $('modelBtn').onclick = e => { e.stopPropagation(); $('modelMenu').hidden = !$('modelMenu').hidden; };
-  document.addEventListener('click', e => { if (!$('modelMenu').hidden && !$('modelMenu').contains(e.target)) $('modelMenu').hidden = true; });
+  $('modelBtn').onclick = e => { e.stopPropagation(); $('apps').hidden = true; $('modelMenu').hidden = !$('modelMenu').hidden; };
+  document.addEventListener('click', e => {
+    if (!$('modelMenu').hidden && !$('modelMenu').contains(e.target)) $('modelMenu').hidden = true;
+    if (!$('apps').hidden && !$('apps').contains(e.target)) $('apps').hidden = true;
+  });
+  $('modelMenu').addEventListener('mouseover', e => { const b = e.target.closest('[data-model]'); if (b) showModelInfo(b.dataset.model); });
+  $('modelMenu').addEventListener('mouseleave', () => showModelInfo(model()));
+  // Apps: one place for everything Jarvis can open or switch on. A tap runs the same thing as saying it.
+  $('appsBtn').onclick = e => { e.stopPropagation(); $('modelMenu').hidden = true; $('apps').hidden = !$('apps').hidden; };
+  $('apps').addEventListener('click', e => {
+    const b = e.target.closest('[data-app]'); if (!b) return;
+    $('apps').hidden = true;
+    const a = b.dataset.app;
+    if (a === 'youtube') { setYT(true); $('ytQ').focus(); return; }
+    if (a === 'performance') return respond(document.body.classList.contains('lite') ? 'turn off performance mode' : 'performance mode');
+    respond(a);
+  });
+  addEventListener('keydown', e => { if (e.key === 'Escape') { $('apps').hidden = true; $('modelMenu').hidden = true; } });
   $('modelMenu').addEventListener('click', e => {
     const b = e.target.closest('[data-model]'); if (!b) return;
     $('modelMenu').hidden = true;

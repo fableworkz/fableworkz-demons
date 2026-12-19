@@ -161,6 +161,17 @@ export function routines({ file, lights = null, music = null, engine = null, bro
     }
     return null;
   }
+  // Sleep timer: the music stops by itself after a while.
+  let sleepTimer = null, sleepEnd = 0;
+  function sleepIn(mins) {
+    timers.clearTimeout(sleepTimer); sleepEnd = now().getTime() + mins * 60000;
+    sleepTimer = timers.setTimeout(() => {
+      sleepTimer = null; sleepEnd = 0;
+      if (music && music.ready && music.ready()) music.act({ act: 'pause' }).catch(() => {});
+      post('Sleep timer done. I stopped the music. Good night, sir.');
+    }, mins * 60000);
+    return `Okay, the music stops in ${mins} minute${mins === 1 ? '' : 's'}.`;
+  }
   function normal() { stopMode(); hold = null; glow([255, 255, 255], 100); return 'Back to normal, sir.'; }
 
   // Called every 20 seconds or so. Runs each step once a day, within a few minutes of its time.
@@ -219,6 +230,14 @@ export function routines({ file, lights = null, music = null, engine = null, bro
       return { say: await focus(mins) };
     }
     if (/^(how (long|much time) (is )?left|time left)( on (my |the )?focus)?$/.test(t) && focusEnd) return { say: `${Math.max(1, Math.round((focusEnd - now().getTime()) / 60000))} minutes of focus left, sir.` };
+    const sl = t.match(/^(?:set (?:a |the )?|start (?:a |the )?)?sleep timer(?: for)?(?: (\d{1,3}|an?|half an?) ?(minutes?|mins?|hours?))?$|^(?:stop|turn off|pause|end) (?:the |my )?(?:music|song|spotify) in (\d{1,3}|an?|half an?) ?(minutes?|mins?|hours?)$/);
+    if (sl) {
+      const n = sl[1] || sl[3], unit = sl[2] || sl[4] || 'min';
+      const mins = Math.max(1, Math.min(240, !n ? 30 : /^half/.test(n) ? 30 : /^an?$/.test(n) ? (/hour/.test(unit) ? 60 : 1) : +n * (/hour/.test(unit) ? 60 : 1)));
+      return { say: sleepIn(mins) };
+    }
+    if (/^(cancel|stop|turn off|clear)( the| my)? sleep timer$/.test(t)) { const had = !!sleepTimer; timers.clearTimeout(sleepTimer); sleepTimer = null; sleepEnd = 0; return { say: had ? 'Sleep timer cancelled.' : "There's no sleep timer on." }; }
+    if (/^(how long|how much time)( is)? left on( the| my)? sleep timer$/.test(t)) return { say: sleepEnd ? `The music stops in ${Math.max(1, Math.round((sleepEnd - now().getTime()) / 60000))} minutes.` : "There's no sleep timer on." };
     const sc = t.match(/^(?:start |turn on |begin |go to |switch to )?(gaming|game|movie|film|party) (mode|time)( now)?$|^(i'?m home|i'?m back home|welcome me home)$|^(let'?s party|movie night|time to game)$/);
     if (sc) return { say: await scene(sc[4] ? 'home' : /party/.test(sc[1] || sc[5]) ? 'party' : /movie|film/.test(sc[1] || sc[5]) ? 'movie' : 'gaming') };
     if (/^(normal mode|stop (focus|focusing|studying|party|gaming|movie) mode|stop (focusing|studying)|end (the )?(focus|party|movie|gaming)( mode)?|(party|movie|focus)'?s over|mode off|exit .* mode)$/.test(t)) return { say: normal() };

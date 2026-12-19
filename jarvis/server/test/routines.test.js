@@ -103,6 +103,13 @@ test('modes: focus with a break, party colours, movie, back to normal', async ()
   assert.equal((await r.handle("i'm home")).say, 'Welcome home, sir.');
   assert.equal((await r.handle('set my focus music to lofi beats')).say, "Okay, I'll play lofi beats for focus mode.");
   assert.equal(await r.handle('what should i focus on today'), null);
+  const before = queue.length;
+  assert.equal((await r.handle('sleep timer 20 minutes')).say, 'Okay, the music stops in 20 minutes.');
+  assert.equal(queue[before].ms, 20 * 60000);
+  assert.equal((await r.handle('stop the music in an hour')).say, 'Okay, the music stops in 60 minutes.');
+  assert.equal((await r.handle('how long is left on the sleep timer')).say, 'The music stops in 60 minutes.');
+  queue.at(-1).f(); assert.ok(music.calls.at(-1).act === 'pause'); assert.match(r.latest().say, /^Sleep timer done/);
+  assert.equal((await r.handle('cancel the sleep timer')).say, "There's no sleep timer on.");
 });
 
 test('lights: slow fade steps, can end off, and a manual change stops it', async () => {
