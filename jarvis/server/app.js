@@ -20,7 +20,10 @@ const CLAUDE_SAY = {
 };
 const HEALTH = /\b(status check|system'?s? check|are you working|is everything working|what('?s| is) working|run a (check|diagnostic)|diagnostics?)\b/i;
 
-export function createApp({ engine, root, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null }) {
+const WAKE_MODEL_URL = 'https://github.com/dscripka/openWakeWord/releases/download/v0.5.1';
+const WAKE_MODELS = ['melspectrogram.onnx', 'embedding_model.onnx', 'hey_jarvis_v0.1.onnx'];
+
+export function createApp({ engine, root, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null }) {
   async function readJson(req) {
     let body = '';
     for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
@@ -115,8 +118,26 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
         return send(res, 200, fs.readFileSync(path.join(root, 'index.html')), 'text/html; charset=utf-8');
       }
       // The Chess app and its engine (Jarvis's own code, nothing downloaded).
-      if (req.method === 'GET' && (url.pathname === '/chess-app.js' || url.pathname === '/chess-engine.js')) {
+      if (req.method === 'GET' && (url.pathname === '/chess-app.js' || url.pathname === '/chess-engine.js' || url.pathname === '/wakeword.js')) {
         return send(res, 200, fs.readFileSync(path.join(root, url.pathname.slice(1))), 'text/javascript; charset=utf-8');
+      }
+      // The "Hey Jarvis" detector's three small model files (about 3.7 MB), from the openWakeWord project.
+      // Downloaded once on first use into data/models, then served from there.
+      if (req.method === 'GET' && url.pathname.startsWith('/models/')) {
+        const name = url.pathname.slice('/models/'.length);
+        if (!WAKE_MODELS.includes(name)) return send(res, 404, { error: 'Not found.' });
+        const file = path.join(root, 'data', 'models', name);
+        if (!fs.existsSync(file)) {
+          try {
+            const r = await fetchFn(`${WAKE_MODEL_URL}/${name}`, { signal: AbortSignal.timeout(60000) });
+            if (!r.ok) throw new Error(String(r.status));
+            const buf = Buffer.from(await r.arrayBuffer());
+            if (buf.length < 100000) throw new Error('too small');
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file + '.part', buf); fs.renameSync(file + '.part', file);
+          } catch (e) { return send(res, 502, { error: `Couldn't download the wake word model (${e.message}).` }); }
+        }
+        return send(res, 200, fs.readFileSync(file), 'application/octet-stream');
       }
       if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...engine.summary(), version, routine: routines ? routines.latest() : null });
       // Chess.com, Calendar and Gmail apps.

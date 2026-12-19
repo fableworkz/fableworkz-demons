@@ -1,0 +1,63 @@
+// "Hey Jarvis" detector that runs on this computer, so the name is noticed even when Chrome's speech
+// recognition misses it. It follows the openWakeWord pipeline (github.com/dscripka/openWakeWord):
+// 16 kHz audio in 80 ms chunks -> mel spectrogram -> speech embedding -> "hey jarvis" score from 0 to 1.
+// Works with onnxruntime in the browser (onnxruntime-web) or in Node (onnxruntime-node) for the tests.
+
+export const CHUNK = 1280; // 80 ms at 16 kHz
+const MEL_KEEP = 970, FEAT_KEEP = 120;
+
+export async function createWakeWord(ort, { mel, embedding, model }, { threads = 1 } = {}) {
+  const opt = { executionProviders: ['wasm'], intraOpNumThreads: threads, interOpNumThreads: 1 };
+  const make = async b => { try { return await ort.InferenceSession.create(b, opt); } catch { return ort.InferenceSession.create(b); } };
+  const [melS, embS, wwS] = await Promise.all([make(mel), make(embedding), make(model)]);
+  const wwIn = wwS.inputNames[0];
+  const nFeat = 16;
+
+  async function melspec(samples) { // samples: Float32Array of int16-scale values
+    const out = await melS.run({ input: new ort.Tensor('float32', samples, [1, samples.length]) });
+    const t = out[melS.outputNames[0]], d = t.data, frames = d.length / 32, rows = [];
+    for (let f = 0; f < frames; f++) { const r = new Float32Array(32); for (let k = 0; k < 32; k++) r[k] = d[f * 32 + k] / 10 + 2; rows.push(r); }
+    return rows;
+  }
+  async function embed(windows) { // windows: arrays of 76 mel rows
+    const n = windows.length, buf = new Float32Array(n * 76 * 32);
+    windows.forEach((w, i) => w.forEach((r, j) => buf.set(r, (i * 76 + j) * 32)));
+    const out = await embS.run({ input_1: new ort.Tensor('float32', buf, [n, 76, 32, 1]) });
+    const d = out[embS.outputNames[0]].data, rows = [];
+    for (let i = 0; i < n; i++) rows.push(d.slice(i * 96, (i + 1) * 96));
+    return rows;
+  }
+
+  let raw = new Float32Array(0), melBuf, featBuf, acc = 0, count = 0;
+  async function reset() {
+    raw = new Float32Array(0); acc = 0; count = 0;
+    melBuf = Array.from({ length: 76 }, () => new Float32Array(32).fill(1));
+    const z = await melspec(new Float32Array(160000)), wins = [];
+    for (let i = 0; i + 76 <= z.length; i += 8) wins.push(z.slice(i, i + 76));
+    featBuf = await embed(wins);
+  }
+  await reset();
+
+  // Feed 1280 samples (int16 values, as numbers). Returns the "hey jarvis" score for this chunk.
+  async function feed(chunk) {
+    const merged = new Float32Array(raw.length + chunk.length); merged.set(raw); merged.set(chunk, raw.length);
+    raw = merged.length > 16000 ? merged.slice(merged.length - 16000) : merged;
+    acc += chunk.length;
+    if (acc >= CHUNK) {
+      const want = acc + 160 * 3;
+      melBuf.push(...await melspec(raw.slice(Math.max(0, raw.length - want))));
+      if (melBuf.length > MEL_KEEP) melBuf = melBuf.slice(melBuf.length - MEL_KEEP);
+      for (let i = Math.floor(acc / CHUNK) - 1; i >= 0; i--) {
+        const end = melBuf.length - 8 * i, win = melBuf.slice(end - 76, end);
+        if (win.length === 76) featBuf.push(...await embed([win]));
+      }
+      acc = 0;
+      if (featBuf.length > FEAT_KEEP) featBuf = featBuf.slice(featBuf.length - FEAT_KEEP);
+    }
+    const x = new Float32Array(nFeat * 96); featBuf.slice(-nFeat).forEach((r, i) => x.set(r, i * 96));
+    const out = await wwS.run({ [wwIn]: new ort.Tensor('float32', x, [1, nFeat, 96]) });
+    count++;
+    return count <= 5 ? 0 : out[wwS.outputNames[0]].data[0]; // the first few chunks aren't reliable
+  }
+  return { feed, reset };
+}

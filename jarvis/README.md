@@ -168,7 +168,11 @@ Say or type things like "open YouTube", "open Discord", "open Spotify", "search 
 
 Say **"Hey Jarvis"** and then what you want, or say "Hey Jarvis", wait for the beep, then talk. No click needed. Chrome asks once to use the mic. Say "stop listening" to turn it off and click MIC to turn it back on.
 
-It hears the name even when Chrome gets it slightly wrong ("Hey Jervis", "Hey Travis"), and turns the mic back on by itself if Chrome stops it.
+**The Hey Jarvis detector:** Chrome's speech recognition is made for sentences and often misses a short name, so Jarvis also runs a small wake word model on your computer that listens only for "Hey Jarvis" (it uses about 5% of one CPU core). When it hears the name it beeps and Chrome takes the rest. The first time, it downloads about 3.7 MB of model files into `data/models` and loads the speech engine from jsDelivr. Still not waking? Say or type **"mic check"** and Jarvis tells you what's working and how loud your mic is. "Make the wake word more sensitive" or "less sensitive" changes how sure it has to be. "Turn off the wake word detector" goes back to Chrome alone.
+
+The model and the way it works come from [openWakeWord](https://github.com/dscripka/openWakeWord) by David Scripka (code under Apache 2.0; the "hey jarvis" model under CC BY-NC-SA 4.0, so personal use only), and run with Microsoft's [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT).
+
+Chrome's own listening also catches the name when it's slightly off ("Hey Jervis", "Hey Travis"), and the mic turns back on by itself if Chrome stops it.
 
 **Conversations:** after Jarvis answers something you said out loud, it keeps listening for about 8 seconds, so you can just keep talking with no "Hey Jarvis". It remembers the last few things you said. Say "that's all", "thanks" or "never mind" to end it, or just stop talking. "No follow-ups" turns this off, "keep the conversation going" turns it back on.
 

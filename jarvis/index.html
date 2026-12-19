@@ -1073,6 +1073,12 @@ body.inactive *{animation-play-state:paused!important}
       return say(r && r.say ? r.say : "I couldn't reach the black window.");
     }
     pendingYes = null;
+    if (/\b(mic|microphone) (check|test)\b|\b(check|test) (my |the )?(mic|microphone)\b|\bwhy (can'?t|don'?t|won'?t) you hear me\b|\bwake word (check|status)\b/.test(q)) return say(window.jarvisMicCheck ? window.jarvisMicCheck() : "Voice needs Chrome or Edge.");
+    if (/\b(more|extra) sensitive\b|\bhear (me )?better\b/.test(q) && /\b(wake|jarvis|name|hear)\b/.test(q)) { localStorage.setItem('jarvis_wake_sens', 'high'); return say("Okay, I'll be quicker to answer to my name. If I start waking up by mistake, say \"make the wake word less sensitive\"."); }
+    if (/\bless sensitive\b/.test(q) && /\b(wake|jarvis|name)\b/.test(q)) { localStorage.setItem('jarvis_wake_sens', 'low'); return say("Okay, I'll only wake when I'm sure I heard my name."); }
+    if (/\bnormal sensitivity\b/.test(q)) { localStorage.removeItem('jarvis_wake_sens'); return say('Okay, back to normal.'); }
+    if (/\b(turn off|disable|stop) (the )?(wake word detector|hey jarvis detector)\b/.test(q)) { localStorage.setItem('jarvis_ear', 'off'); return say('Okay. It turns off when the page reloads. Chrome speech will listen on its own.'); }
+    if (/\b(turn on|enable|start) (the )?(wake word detector|hey jarvis detector)\b/.test(q)) { localStorage.removeItem('jarvis_ear'); if (window.jarvisStartEar) window.jarvisStartEar(); return say('Okay, the Hey Jarvis detector is on.'); }
     const memoryAsk = /^\W*(hey\s+)?(jarvis\W+)?(please\s+)?(remember|don'?t forget|keep in mind|forget|what do you (remember|know))\b/.test(q) && !/\bremind\b/.test(q);
     if (memoryAsk) { const said = await ask(raw); return say(said || "I couldn't do that just now. If the black window is closed, type npm start in the jarvis folder."); }
     if (/\b(report|summary|recap)\b|how did (the|my) strateg/.test(q)) return readReport();
@@ -1864,6 +1870,74 @@ body.inactive *{animation-play-state:paused!important}
       startRec(); wake();
     };
     if (wakeOn) startRec();
+
+    // A second, much better ear for "Hey Jarvis": a small wake word model (from the openWakeWord project) that
+    // runs right here on your computer and listens only for the name. Chrome's speech recognition is built for
+    // sentences and often misses a short name, especially with music on. When this hears the name it beeps and
+    // Chrome takes the rest. The models (about 3.7 MB) download once. If anything here fails, Chrome alone still works.
+    const ORT_BASE = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
+    const ear = { state: 'off', why: '', hits: 0, level: 0, score: 0 };
+    window.jarvisEar = ear;
+    const sens = () => ({ high: 0.3, low: 0.65 })[localStorage.getItem('jarvis_wake_sens')] || 0.5;
+    function loadScript(src) { return new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = () => no(new Error('could not load the speech engine')); document.head.appendChild(sc); }); }
+    async function startEar() {
+      if (ear.state !== 'off' || localStorage.getItem('jarvis_ear') === 'off' || !navigator.mediaDevices || !window.AudioWorkletNode) return;
+      ear.state = 'loading';
+      try {
+        const base = window.JARVIS_ORT_BASE || ORT_BASE;
+        if (!window.ort) await loadScript(base + 'ort.min.js');
+        ort.env.wasm.wasmPaths = base; ort.env.wasm.numThreads = 1;
+        const { createWakeWord, CHUNK } = await import('/wakeword.js');
+        const get = n => fetch('/models/' + n).then(r => { if (!r.ok) throw new Error("couldn't download the wake word model"); return r.arrayBuffer(); }).then(b => new Uint8Array(b));
+        const [mel, embedding, model] = await Promise.all(['melspectrogram.onnx', 'embedding_model.onnx', 'hey_jarvis_v0.1.onnx'].map(get));
+        const det = await createWakeWord(ort, { mel, embedding, model });
+        // Echo cancellation keeps Jarvis's own voice and the music out; auto gain helps when you're across the room.
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+        const ctx = new AudioContext({ sampleRate: 16000 });
+        const code = `class P extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(${CHUNK});this.n=0}process(i){const c=i[0]&&i[0][0];if(c)for(let k=0;k<c.length;k++){this.b[this.n++]=Math.max(-1,Math.min(1,c[k]))*32767;if(this.n===${CHUNK}){this.port.postMessage(this.b);this.b=new Float32Array(${CHUNK});this.n=0}}return true}}registerProcessor('jarvis-ear',P)`;
+        await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+        const node = new AudioWorkletNode(ctx, 'jarvis-ear');
+        ctx.createMediaStreamSource(stream).connect(node);
+        const queue = []; let busy = false, lastFire = 0;
+        node.port.onmessage = e => { queue.push(e.data); if (queue.length > 8) queue.splice(0, queue.length - 3); pump(); };
+        async function pump() {
+          if (busy) return; busy = true;
+          try {
+            while (queue.length) {
+              const chunk = queue.shift();
+              let sum = 0; for (let k = 0; k < chunk.length; k += 4) sum += chunk[k] * chunk[k];
+              ear.level = Math.sqrt(sum / (chunk.length / 4)) / 32767;
+              const sc = await det.feed(chunk); ear.score = Math.max(sc, ear.score * 0.9);
+              if (sc >= sens() && Date.now() - lastFire > 2000 && wakeOn && !speaking && Date.now() - talkEnd > 800) {
+                lastFire = Date.now(); ear.hits++;
+                if (!running) startRec();
+                wake();
+              }
+            }
+          } catch (e) { ear.state = 'failed'; ear.why = e.message || String(e); } finally { busy = false; }
+        }
+        // Chrome can hold sound processing until you click the page once.
+        const resume = () => { if (ctx.state !== 'running') ctx.resume().catch(() => {}); };
+        resume(); ['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, resume, { passive: true }));
+        ear.ctx = ctx; ear.state = 'on';
+      } catch (e) { ear.state = 'failed'; ear.why = e && e.message ? e.message : String(e); console.warn('Wake word model:', ear.why); }
+    }
+    if (wakeOn) setTimeout(startEar, 1500);
+    window.jarvisStartEar = startEar;
+    // "Mic check": says what is and isn't working with listening, in plain words.
+    window.jarvisMicCheck = () => {
+      const parts = [];
+      parts.push(blocked ? 'Chrome is blocking the mic for this page. Click the mic button once and choose Allow.' : running ? 'Chrome speech is listening.' : 'Chrome speech is restarting.');
+      if (ear.state === 'on') {
+        const lv = ear.level, word = lv < 0.004 ? 'very quiet, so check that the right mic is picked in Chrome and Windows' : lv < 0.02 ? 'a bit quiet' : 'good';
+        parts.push(`The Hey Jarvis detector is on${ear.hits ? ` and heard the name ${ear.hits} time${ear.hits === 1 ? '' : 's'}` : ''}. Your mic level is ${word}.`);
+        if (ear.ctx && ear.ctx.state !== 'running') parts.push('Click anywhere on the page once so the detector can start.');
+      } else if (ear.state === 'failed') parts.push(`The Hey Jarvis detector couldn't start: ${ear.why}. Chrome speech still works on its own.`);
+      else if (localStorage.getItem('jarvis_ear') === 'off') parts.push('The Hey Jarvis detector is off. Say "turn on the wake word detector" to use it.');
+      else parts.push('The Hey Jarvis detector is still loading.');
+      if (music && music.playing) parts.push('Music from speakers makes the name harder to hear. Headphones help a lot.');
+      return parts.join(' ');
+    };
     // Chrome sometimes stops the mic without saying so. Check every few seconds and start it again.
     setInterval(() => {
       if (!wakeOn || blocked) return;
