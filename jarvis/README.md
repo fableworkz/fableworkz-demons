@@ -87,7 +87,7 @@ The weather comes from Open-Meteo (free, no account). The news comes from Alpaca
 
 ## Talking to Claude
 
-Click the round icon next to the message box (it shows who answers now) and pick a model by its icon: the ring is Jarvis, the lightning bolt Claude Haiku, the sparkle Claude Sonnet and the gem Claude Opus. Hover an icon to see its name. Or say "talk to Claude", "use Claude Opus" or "use Claude Haiku". Your messages then go straight to Claude instead of Jarvis's own replies, and the button turns orange. Music, lights, routines, modes and timers still work as usual. Say "back to Jarvis" to switch back, or "new chat" to have Claude forget the conversation.
+Click the round icon next to the message box (it shows who answers now) and pick a model by its icon: the ring is Jarvis, the lightning bolt Claude Haiku, the sparkle Claude Sonnet and the gem Claude Opus. Hover an icon to see its name. Or say "talk to Claude", "use Claude Opus" or "use Claude Haiku". Your messages then go straight to Claude instead of Jarvis's own replies. Music, lights, routines, modes and timers still work as usual. Say "back to Jarvis" to switch back, or "new chat" to have Claude forget the conversation.
 
 - **Claude Haiku:** quick answers.
 - **Claude Sonnet:** smart everyday help.
