@@ -101,7 +101,12 @@ It works through Claude Code on this computer, with your own Claude sign-in, so 
 
 ## Apps
 
-The grid button at the left of the message box opens **Apps**, one place for everything Jarvis can open or switch on: YouTube, Lyrics, Playlists, Mini Jarvis, Focus, Party, Movie, Gaming, Night mode, Normal, Weather, Briefing, Sleep timer, Charts, About me, Performance and Update. Tapping one does the same as saying it. Say "show my apps" to open it by voice. New features will go here.
+The grid button at the left of the message box opens **Apps**, one place for everything Jarvis can open or switch on, in five groups:
+- **Music & video:** YouTube, Lyrics, Playlists, Up next, Mini Jarvis
+- **Room:** Lights on, Lights off, Focus, Party, Movie, Gaming, Night mode, Normal
+- **Today:** Briefing, Weather, Timer, Sleep timer, Joke
+- **Money:** Investing, Charts, Daily report
+- **Jarvis:** Claude, About me, Screenshot, Status, Performance, Update Tapping one does the same as saying it. Say "show my apps" to open it by voice. New features will go here.
 
 **Sleep timer.** "Sleep timer 30 minutes", "stop the music in an hour", "how long is left on the sleep timer", "cancel the sleep timer". The music stops by itself when it's up.
 
