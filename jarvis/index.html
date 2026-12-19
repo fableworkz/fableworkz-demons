@@ -1623,7 +1623,7 @@
   }
 
   // Words that go to the wake-up and night routines on the server.
-  const ROUTINE_WORDS = /\b(good ?morning|good ?night|night night|briefing|brief me|wake ?up|wake me|alarm|bedtime|bed time|night mode|wind ?down|lights out|my city|i live in|weather|forecast|temperature outside|how (cold|hot|warm) is it|is it (cold|hot|raining|snowing)|need an? (jacket|coat|umbrella)|news|routines?|going to (sleep|bed))\b/;
+  const ROUTINE_WORDS = /\b(good ?morning|good ?night|night night|briefing|brief me|wake ?up|wake me|alarm|bedtime|bed time|night mode|wind ?down|lights out|my city|i live in|weather|forecast|temperature outside|how (cold|hot|warm) is it|is it (cold|hot|raining|snowing)|need an? (jacket|coat|umbrella)|news|routines?|going to (sleep|bed)|focus|study mode|lock in|(gaming|game|movie|film|party) (mode|time)|movie night|let'?s party|i'?m (back )?home|normal mode|mode off|time to game)\b/;
   let routineSaid = '';
   // A routine (wake-up, night mode, lights out) has something to say: say it once, even after a reload.
   function sayRoutine(r) {

@@ -83,6 +83,31 @@ test('routines: night mode and lights out on request', async () => {
   assert.ok(r.holdsLights()); r.release(); assert.ok(!r.holdsLights());
 });
 
+test('modes: focus with a break, party colours, movie, back to normal', async () => {
+  const lights = fakeLights(), music = fakeMusic(), queue = [];
+  const timers = { setTimeout: (f, ms) => { queue.push({ f, ms }); return queue.length; }, clearTimeout() {}, setInterval: (f, ms) => { queue.push({ f, ms, every: true }); return queue.length; }, clearInterval() {} };
+  let now = at(15, 0);
+  const r = routines({ file: tmp(), lights, music, timers, now: () => now });
+  assert.equal((await r.handle('focus for 50 minutes')).say, "Focus mode for 50 minutes. Cool white light and deep focus music. I'll tell you when it's time for a break.");
+  assert.ok(music.calls.some(c => c.act === 'play' && c.q === 'deep focus')); assert.ok(r.holdsLights());
+  now = at(15, 20);
+  assert.equal((await r.handle('how long is left')).say, '30 minutes of focus left, sir.');
+  assert.equal(queue[0].ms, 50 * 60000); queue[0].f();
+  assert.match(r.latest().say, /50 minutes of focus.*five-minute break/);
+  assert.equal(queue[1].ms, 5 * 60000); queue[1].f(); assert.match(r.latest().say, /Break's over/);
+  assert.match((await r.handle("let's study")).say, /^Focus mode for 25 minutes/);
+  assert.match((await r.handle('lock in for an hour')).say, /^Focus mode for 60 minutes/);
+  assert.match((await r.handle('party mode')).say, /^Party mode/);
+  const every = queue.find(q => q.every); assert.equal(every.ms, 2500);
+  const n = lights.calls.length; every.f(); assert.equal(lights.calls.length, n + 1);
+  assert.match((await r.handle('movie mode')).say, /^Movie mode/); assert.equal(lights.calls.at(-1).brightness, 5);
+  assert.match((await r.handle('gaming mode')).say, /^Gaming mode/);
+  assert.equal((await r.handle('normal mode')).say, 'Back to normal, sir.'); assert.ok(!r.holdsLights());
+  assert.equal((await r.handle("i'm home")).say, 'Welcome home, sir.');
+  assert.equal((await r.handle('set my focus music to lofi beats')).say, "Okay, I'll play lofi beats for focus mode.");
+  assert.equal(await r.handle('what should i focus on today'), null);
+});
+
 test('lights: slow fade steps, can end off, and a manual change stops it', async () => {
   const sent = [];
   const spawnFn = () => {

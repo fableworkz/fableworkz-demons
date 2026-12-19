@@ -79,6 +79,16 @@ Jarvis runs these by itself at set times, using this computer's clock. Keep Jarv
 
 The weather comes from Open-Meteo (free, no account). The news comes from Alpaca's free news feed with the keys you already have.
 
+## Modes
+
+Say one and the room changes. The phone remote has buttons for them too.
+- **Focus mode:** "focus mode", "focus for 50 minutes", "let's study" or "lock in for an hour". Cool white light and focus music (25 minutes unless you say). When the time's up, the lights go warm, the music pauses, and Jarvis tells you to take a five-minute break, then tells you when the break's over. Ask "how long is left on focus". Change the music with "set my focus music to lofi beats".
+- **Gaming mode:** purple lights at full brightness.
+- **Movie mode:** the lights go down to a dim blue and the music pauses.
+- **Party mode:** the lights keep changing colour until you say "stop party mode".
+- **"I'm home":** warm lights, your music carries on, and the weather if you've set your city.
+- **"Normal mode":** ends any mode and puts the lights back to white.
+
 ## Phone control
 
 Control Jarvis from your phone while you're home: music, lights, routines, questions, anything you'd type on the computer. It works on your home Wi-Fi only; nothing is opened to the internet.

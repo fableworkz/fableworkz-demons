@@ -10,6 +10,7 @@ const DEFAULTS = {
   place: null, // { name, lat, lon }
   wakeMusic: 'good morning', // a playlist to search for, or one of yours by name
   nightMusic: 'chill',
+  focusMusic: 'deep focus',
 };
 const SUNRISE_MIN = 10; // the lights start this many minutes before wake-up time
 
@@ -37,7 +38,7 @@ export function parseTime(text, night = false) {
   return `${pad(h)}:${pad(min)}`;
 }
 
-export function routines({ file, lights = null, music = null, engine = null, broker = null, symbols = [], fetchFn = fetch, now = () => new Date() }) {
+export function routines({ file, lights = null, music = null, engine = null, broker = null, symbols = [], fetchFn = fetch, now = () => new Date(), timers = globalThis }) {
   let s = structuredClone(DEFAULTS), last = {}, hold = null, latest = null, seq = 0;
   try { if (file && fs.existsSync(file)) { const j = JSON.parse(fs.readFileSync(file, 'utf8')); s = { ...s, ...j.settings, wake: { ...s.wake, ...(j.settings || {}).wake }, night: { ...s.night, ...(j.settings || {}).night } };
     if (s.night.time === '21:00' && s.night.out === '22:00') s.night = { ...s.night, time: '22:00', out: '01:30' }; // the first default times, moved later as you asked
@@ -127,6 +128,41 @@ export function routines({ file, lights = null, music = null, engine = null, bro
     return post('Lights out. Good night, sir.');
   }
 
+  // Modes: focus (with a break timer), gaming, movie, party, and back to normal. They hold the lights like the routines.
+  let modeTimer = null, partyTimer = null, focusEnd = 0;
+  const glow = (rgb, brightness, ms = 2500) => { if (lights && lights.fade) lights.fade({ rgb, brightness, ms, everyMs: 250 }).catch(() => {}); };
+  function stopMode() { timers.clearTimeout(modeTimer); timers.clearInterval(partyTimer); modeTimer = partyTimer = null; focusEnd = 0; }
+  async function focus(mins) {
+    stopMode(); holdUntil('focus', mins + 10); focusEnd = now().getTime() + mins * 60000;
+    glow([210, 230, 255], 100);
+    if (music && music.ready && music.ready()) await music.act({ act: 'play', type: 'playlist', q: s.focusMusic }).catch(() => {});
+    modeTimer = timers.setTimeout(() => {
+      focusEnd = 0; holdUntil('focus', 6); glow([255, 170, 90], 70);
+      if (music && music.ready && music.ready()) music.act({ act: 'pause' }).catch(() => {});
+      post(`That's ${mins} minutes of focus, sir. Nice work. Take a five-minute break.`);
+      modeTimer = timers.setTimeout(() => { hold = null; post("Break's over, sir. Say focus mode when you're ready to go again."); }, 5 * 60000);
+    }, mins * 60000);
+    return `Focus mode for ${mins} minutes. Cool white light and ${s.focusMusic} music. I'll tell you when it's time for a break.`;
+  }
+  async function scene(name) {
+    stopMode(); holdUntil(name, 4 * 60);
+    if (name === 'gaming') { glow([120, 40, 255], 100); return 'Gaming mode. Purple lights on. Good luck, sir.'; }
+    if (name === 'movie') { glow([20, 30, 120], 5, 4000); if (music && music.ready && music.ready()) await music.act({ act: 'pause' }).catch(() => {}); return 'Movie mode. Lights down. Enjoy the film, sir.'; }
+    if (name === 'party') {
+      const colours = [[255, 0, 80], [255, 120, 0], [255, 230, 0], [0, 255, 120], [0, 160, 255], [160, 0, 255]];
+      let i = 0; glow(colours[0], 100, 600);
+      partyTimer = timers.setInterval(() => { i = (i + 1) % colours.length; glow(colours[i], 100, 800); }, 2500);
+      return "Party mode. Lights are going. Say stop party mode when it's over.";
+    }
+    if (name === 'home') {
+      hold = null; glow([255, 200, 140], 90);
+      if (music && music.ready && music.ready()) await music.act({ act: 'resume' }).catch(() => {});
+      return `Welcome home, sir. ${s.place ? await weather() : ''}`.trim();
+    }
+    return null;
+  }
+  function normal() { stopMode(); hold = null; glow([255, 255, 255], 100); return 'Back to normal, sir.'; }
+
   // Called every 20 seconds or so. Runs each step once a day, within a few minutes of its time.
   async function tick() {
     const d = now(), m = d.getHours() * 60 + d.getMinutes(), day = dayOf(d);
@@ -175,6 +211,18 @@ export function routines({ file, lights = null, music = null, engine = null, bro
     if (tune) { const k = /wake|morning/.test(tune[1]) ? 'wakeMusic' : 'nightMusic'; s[k] = tune[2].replace(/\s*playlist$/, '').replace(/^my\s+/, ''); save(); return { say: `Okay, I'll play ${s[k]} for ${k === 'wakeMusic' ? 'waking up' : 'night mode'}.` }; }
     if (/\b(when (do|will) you wake me|what time (is|'?s) my alarm|what are my routines|my routines|when is (night mode|lights out|my alarm|bedtime))\b/.test(t)) return { say: describe() };
     if (/^(start |run |do |begin |test )?(the )?wake ?up (mode|routine)( now)?$|^wake me up now$/.test(t)) { await sunrise(1); return { say: await wakeUp() }; }
+    const fm = t.match(/^(?:start |turn on |begin )?(?:focus|study|work|lock in)(?: mode)?(?: for)?(?: (\d{1,3}|an?|half an?) ?(minutes?|mins?|hours?))?(?: now)?$|^(?:help me |let'?s |i need to |time to )(?:focus|study|lock in)(?: for (\d{1,3}|an?) ?(minutes?|mins?|hours?))?$/);
+    if (fm) {
+      const n = fm[1] || fm[3], unit = fm[2] || fm[4] || 'min';
+      let mins = !n ? 25 : /^half/.test(n) ? 30 : /^an?$/.test(n) ? (/hour/.test(unit) ? 60 : 1) : +n * (/hour/.test(unit) ? 60 : 1);
+      mins = Math.max(1, Math.min(240, mins));
+      return { say: await focus(mins) };
+    }
+    if (/^(how (long|much time) (is )?left|time left)( on (my |the )?focus)?$/.test(t) && focusEnd) return { say: `${Math.max(1, Math.round((focusEnd - now().getTime()) / 60000))} minutes of focus left, sir.` };
+    const sc = t.match(/^(?:start |turn on |begin |go to |switch to )?(gaming|game|movie|film|party) (mode|time)( now)?$|^(i'?m home|i'?m back home|welcome me home)$|^(let'?s party|movie night|time to game)$/);
+    if (sc) return { say: await scene(sc[4] ? 'home' : /party/.test(sc[1] || sc[5]) ? 'party' : /movie|film/.test(sc[1] || sc[5]) ? 'movie' : 'gaming') };
+    if (/^(normal mode|stop (focus|focusing|studying|party|gaming|movie) mode|stop (focusing|studying)|end (the )?(focus|party|movie|gaming)( mode)?|(party|movie|focus)'?s over|mode off|exit .* mode)$/.test(t)) return { say: normal() };
+    if (/^(set |use |make )?(my |the )?(focus|study) (song|music|playlist)/.test(t)) { const m2 = t.match(/(?:to|is|as)\s+(.{2,60})$/); if (m2) { s.focusMusic = m2[1].replace(/\s*playlist$/, '').replace(/^my\s+/, ''); save(); return { say: `Okay, I'll play ${s.focusMusic} for focus mode.` }; } }
     if (/^(start |turn on |begin |run )?(the )?(night mode|bedtime mode|wind ?down mode|wind ?down)( now)?$/.test(t)) return { say: await windDown() };
     if (/^(good ?night|night night|lights out( now)?|i'?m going to (sleep|bed))( jarvis)?( sir)?$/.test(t)) return { say: await lightsOut() };
     if (/^(good ?morning|morning)( jarvis)?( sir)?$|\b(morning )?briefing\b|\bbrief me\b/.test(t)) return { say: await briefing() };
