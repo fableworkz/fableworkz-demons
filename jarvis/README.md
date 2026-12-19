@@ -46,7 +46,15 @@ One-time setup, about two minutes:
 
 **Lyrics.** Click **Lyrics** on the music player, or say "show lyrics", to see the words of the song that's playing, full screen, on a soft background made from the album cover, like Apple Music. Each line lights up as it's sung and the page scrolls by itself. Click a line to jump to that part of the song. Say "hide lyrics", click **Close** or press Esc to go back. Lyrics come from LRCLIB (lrclib.net), a free lyrics database, while the song plays; some songs only have the words without timing, and some have none. While music plays, the main screen also picks up a faint glow from the cover.
 
+**The full player.** The lyrics view is also a full music player: drag or click the progress line to jump anywhere (with the time played and the time left), and use shuffle, repeat (tap once for the playlist, twice for this song) and the volume slider. **Up next** shows the songs coming after this one. By voice: "put this on repeat", "stop repeating", "add Luv by fakemink to the queue", "play Colder next" and "what's next". The progress lines and the reactor take on the colour of the song's cover.
+
+**Keyboard.** When you're not typing: Space plays or pauses, the left and right arrows jump back or forward 10 seconds, Shift with an arrow skips songs, and L shows or hides the lyrics.
+
 There is no secret to paste: Jarvis uses Spotify's sign-in made for apps on your own computer. The sign-in is saved in `data/spotify.json` on this computer only. Keep the Spotify app open on your PC (or phone) so there is somewhere to play.
+
+## Mini Jarvis
+
+Click **Mini Jarvis** at the top, or type "mini mode", and a small Jarvis opens that stays on top in the corner of your screen, even after you minimise the Jarvis tab. It shows what Jarvis is doing and its last answer, has a box to type in, a MIC button, and play, pause and skip for the song that's playing. Drag it wherever you like, and close it with its X. It needs Chrome or Edge 116 or newer. Saying "mini mode" out loud can't open it, because the browser only allows it after a click or a key press. Keep the Jarvis tab open (minimised is fine) while you use it.
 
 ## Computer control
 

@@ -17,6 +17,7 @@
     --hud: "Rajdhani", "Bahnschrift", "Segoe UI", sans-serif;
     --read: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   }
+  body.music-on { --accent: var(--cover, var(--c)); }
   body[data-state="listening"] { --accent: var(--green); }
   body[data-state="thinking"] { --accent: var(--amber); }
   body[data-state="speaking"] { --accent: var(--ice); }
@@ -38,6 +39,8 @@
     font-weight: 600; letter-spacing: .08em; color: var(--muted); }
   header .mark { color: var(--c); font-size: 22px; letter-spacing: .32em; text-shadow: 0 0 12px rgba(82,228,255,.6); }
   header .line { flex: 1; height: 1px; background: linear-gradient(90deg, var(--edge), transparent 80%); }
+  #miniBtn { background: rgba(82,228,255,.08); border: 1px solid var(--edge); color: var(--c); padding: 4px 12px; cursor: pointer; font: 600 14px var(--hud); letter-spacing: .06em; }
+  #miniBtn:hover { border-color: var(--c); background: rgba(82,228,255,.18); }
   header #clock { color: var(--ice); font-size: 20px; font-variant-numeric: tabular-nums; }
   #stats { display: none; }
 
@@ -124,6 +127,39 @@
   body.lyrics-on > header, body.lyrics-on > aside, body.lyrics-on > main, body.lyrics-on > #talk, body.lyrics-on .grid { visibility: hidden; }
 
   /* Lyrics, full screen */
+  .seek { cursor: pointer; position: relative; }
+  .seek::before { content: ""; position: absolute; inset: -8px 0; } /* bigger target to click */
+  #pTime { font-size: 11.5px; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+  #lyRight { display: flex; flex-direction: column; min-height: 0; }
+  #lyTabs { display: flex; gap: 8px; margin-bottom: 4px; }
+  #lyTabs button { background: rgba(255,255,255,.1); border: none; color: rgba(255,255,255,.75); padding: 6px 14px; border-radius: 16px; font: 600 14px var(--read); cursor: pointer; }
+  #lyTabs button[aria-selected="true"] { background: rgba(255,255,255,.9); color: #000; }
+  #lyQueue { overflow-y: auto; padding: 14px 0 24px; scrollbar-width: thin; }
+  #lyQueue .q { display: grid; grid-template-columns: 52px 1fr auto; gap: 14px; align-items: center; padding: 8px 10px; border-radius: 8px; }
+  #lyQueue .q:hover { background: rgba(255,255,255,.08); }
+  #lyQueue img { width: 52px; height: 52px; border-radius: 6px; object-fit: cover; background: rgba(255,255,255,.08); }
+  #lyQueue b { display: block; font: 600 17px var(--read); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #lyQueue small { color: rgba(255,255,255,.65); font-size: 14px; }
+  #lyQueue .len { color: rgba(255,255,255,.5); font-size: 13px; font-variant-numeric: tabular-nums; }
+  #lyQueue .head { font: 700 20px var(--read); color: #fff; margin: 4px 10px 10px; }
+  #lyQueue .none { color: rgba(255,255,255,.7); font-size: 18px; margin: 20px 10px; }
+  #lyKnob { position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: #fff; transform: translate(-50%, -50%) scale(0); transition: transform .15s; left: 0; }
+  #lyBar:hover #lyKnob, #lyBar.drag #lyKnob { transform: translate(-50%, -50%) scale(1); }
+  #lyBar:hover, #lyBar.drag { height: 7px; }
+  #lyTimes { display: flex; justify-content: space-between; font-size: 12.5px; color: rgba(255,255,255,.6); font-variant-numeric: tabular-nums; margin-top: -2px; }
+  #lyBtns .tog { font-size: 19px; opacity: .55; position: relative; }
+  #lyBtns .tog[aria-pressed="true"] { opacity: 1; color: var(--cover, #fff); text-shadow: 0 0 10px var(--cover, #fff); }
+  #lyRep.one::after { content: "1"; position: absolute; right: 2px; top: 2px; font: 700 10px var(--read); }
+  #lyVolRow { display: flex; align-items: center; gap: 10px; color: rgba(255,255,255,.7); font-size: 14px; margin-top: 4px; }
+  #lyVolRow[hidden] { display: none; }
+  #lyVol { flex: 1; accent-color: #fff; height: 4px; cursor: pointer; }
+  #lyLines p.gap { height: .5em; margin: 0; transition: height .4s, margin .4s; overflow: hidden; display: flex; gap: .3em; align-items: center; filter: none; }
+  #lyLines p.gap.now { height: 1.1em; margin: 0 0 .62em; }
+  #lyLines p.gap i { width: .32em; height: .32em; border-radius: 50%; background: rgba(255,255,255,.3); transform: scale(.7); transition: background .3s, transform .3s; }
+  #lyLines p.gap.now i { animation: dotPulse 1.6s ease-in-out infinite; }
+  #lyLines p.gap.now i.lit { background: #fff; transform: scale(1); }
+  @keyframes dotPulse { 50% { transform: scale(1.12); } }
+  body.music-on #pFill, body.music-on #lyFill { background: var(--cover, var(--accent)); box-shadow: 0 0 8px var(--cover, var(--accent)); }
   #lyrics { position: fixed; inset: 0 0 92px 0; z-index: 20; display: grid; grid-template-columns: minmax(260px, 36%) 1fr; gap: 4vw; padding: 6vh 5vw 2vh; color: #fff; }
   #lyrics[hidden] { display: none; }
   #lyNow { align-self: center; display: flex; flex-direction: column; gap: 10px; max-width: 420px; justify-self: end; width: 100%; }
@@ -209,7 +245,7 @@
 <body data-state="idle">
 <div class="grid"></div>
 <div id="ambient" aria-hidden="true"><img class="b1" alt=""><img class="b2" alt=""><img class="b3" alt=""></div>
-<header><span class="mark">JARVIS</span><span>Online <span id="uptime">00:00:00</span></span><span class="line"></span><span id="clock"></span></header>
+<header><span class="mark">JARVIS</span><span>Online <span id="uptime">00:00:00</span></span><span class="line"></span><button id="miniBtn" title="A small Jarvis that stays on top in the corner of your screen">Mini Jarvis</button><span id="clock"></span></header>
 <div id="stats"><b id="cpu">--</b><b id="net">SECURE</b></div>
 
 <aside id="left">
@@ -254,7 +290,8 @@
     <div id="pInfo">
       <div id="pTitle">Music</div>
       <div id="pArtist">Checking Spotify...</div>
-      <div id="pBar"><i id="pFill"></i></div>
+      <div id="pBar" class="seek" data-seek="main" title="Click to jump"><i id="pFill"></i></div>
+      <div id="pTime"></div>
     </div>
     <div id="pBtns">
       <button id="pPrev" data-music="previous" aria-label="Previous song" title="Previous">&#9664;&#9664;</button>
@@ -278,14 +315,25 @@
     <img id="lyCover" alt="">
     <div id="lyTitle"></div>
     <div id="lyArtist"></div>
-    <div id="lyBar"><i id="lyFill"></i></div>
+    <div id="lyBar" class="seek" data-seek="big" title="Click or drag to jump"><i id="lyFill"></i><b id="lyKnob"></b></div>
+    <div id="lyTimes"><span id="lyCur">0:00</span><span id="lyLeft">-0:00</span></div>
     <div id="lyBtns">
+      <button id="lyShuf" class="tog" aria-pressed="false" aria-label="Shuffle" title="Shuffle">&#8644;</button>
       <button data-music="previous" aria-label="Previous song">&#9664;&#9664;</button>
       <button id="lyPlay" data-music="pause" aria-label="Pause">&#10073;&#10073;</button>
       <button data-music="next" aria-label="Next song">&#9654;&#9654;</button>
+      <button id="lyRep" class="tog" aria-pressed="false" aria-label="Repeat" title="Repeat">&#8635;</button>
     </div>
+    <label id="lyVolRow" title="Music volume"><span aria-hidden="true">&#128264;</span><input id="lyVol" type="range" min="0" max="100" step="1" aria-label="Music volume"><span aria-hidden="true">&#128266;</span></label>
   </div>
-  <div id="lyLines"></div>
+  <div id="lyRight">
+    <div id="lyTabs" role="tablist">
+      <button id="lyTabLyrics" role="tab" aria-selected="true">Lyrics</button>
+      <button id="lyTabQueue" role="tab" aria-selected="false">Up next</button>
+    </div>
+    <div id="lyLines"></div>
+    <div id="lyQueue" hidden></div>
+  </div>
   <button id="lyClose">Close</button>
   <div id="lySource">Lyrics from LRCLIB</div>
 </section>
@@ -574,6 +622,7 @@
     }
     if (/^\W*(hey\s+)?(jarvis\W+)?(show|open|turn on|put up)?\s*(the |me the )?lyrics( on| please)?\W*$|\bwhat are the (lyrics|words)\b/.test(q) && !/\b(hide|close|off)\b/.test(q)) { setLyrics(true); return say(music && music.item ? `Here are the lyrics for ${music.item.name}.` : 'Here are the lyrics. Play a song and they will show up.'); }
     if (/\b(hide|close|turn off|stop showing)( the)? lyrics\b|^\W*lyrics off\W*$/.test(q)) { setLyrics(false); return say('Lyrics closed.'); }
+    if (/\b(mini (mode|jarvis)|go small|make yourself small|shrink|minimi[sz]e yourself|pop ?out)\b/.test(q)) { if (mini && !mini.closed) return say("I'm already in the corner."); openMini(); return; }
     const pc = await computerCall({ text: raw });
     if (pc && pc.say) { if (pc.confirm) pendingYes = { token: pc.confirm, at: Date.now() }; refreshMusic(800); return say(pc.say); }
     // Everything else goes to the computer: trading answers, then chat, then (last) Claude.
@@ -632,9 +681,12 @@
     if (!m || !m.item || !m.durationMs) return;
     const pos = Math.min(m.durationMs, m.progressMs + (m.playing ? Date.now() - m.seenAt : 0));
     $('pFill').style.width = (pos / m.durationMs * 100).toFixed(2) + '%';
+    $('pTime').textContent = `${clock(pos)} / ${clock(m.durationMs)}`;
   }
+  const clock = ms => { const sec = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
+  const musicPos = () => { const m = music; return !m || !m.item ? 0 : Math.min(m.durationMs || 0, m.progressMs + (m.playing ? Date.now() - m.seenAt : 0)); };
   async function pollMusic() {
-    try { const r = await fetch('/api/music'); music = await r.json(); music.seenAt = Date.now(); }
+    try { const t0 = Date.now(), r = await fetch('/api/music'), j = await r.json(); music = j; music.seenAt = (t0 + Date.now()) / 2; } // midpoint: closer to when Spotify read the position
     catch { music = null; }
     renderMusic();
     renderLyricsNow();
@@ -694,7 +746,9 @@
     lyr = { id: want, kind: (got && got.kind) || 'error', lines: (got && got.lines) || [] };
     if (lyr.kind === 'synced') {
       $('lyLines').className = '';
-      $('lyLines').innerHTML = lyr.lines.map((l, i) => l.text ? `<p data-i="${i}">${esc(l.text)}</p>` : `<p class="gap" data-i="${i}"></p>`).join('');
+      // Breaks in the singing show three dots that fill in, like Apple Music. A long intro gets them too.
+      if (lyr.lines[0].t > 3000) lyr.lines.unshift({ t: 0, text: '' });
+      $('lyLines').innerHTML = lyr.lines.map((l, i) => l.text ? `<p data-i="${i}">${esc(l.text)}</p>` : `<p class="gap" data-i="${i}" aria-hidden="true"><i></i><i></i><i></i></p>`).join('');
     } else if (lyr.kind === 'plain') {
       $('lyLines').className = 'plain';
       $('lyLines').innerHTML = lyr.lines.map(l => l.text ? `<p>${esc(l.text)}</p>` : '<p class="gap"></p>').join('');
@@ -706,7 +760,10 @@
     const m = music, art = m && m.connected && m.item && m.item.art;
     pageBody.classList.toggle('music-on', !!(art && m.playing));
     if (art) for (const img of document.querySelectorAll('#ambient img')) if (img.getAttribute('src') !== art) img.src = art;
+    tintFromCover(art);
     if (!lyricsOpen()) return;
+    renderBigPlayer();
+    if (tab === 'queue') loadQueue(false);
     if (m && m.item) {
       $('lyTitle').textContent = m.item.name; $('lyArtist').textContent = m.item.artists;
       if (art && $('lyCover').getAttribute('src') !== art) $('lyCover').src = art;
@@ -716,10 +773,13 @@
   }
   function lyricsTick() {
     if (!lyricsOpen() || !music || !music.item) return;
-    const m = music, pos = Math.min(m.durationMs || 0, m.progressMs + (m.playing ? Date.now() - m.seenAt : 0));
-    if (m.durationMs) $('lyFill').style.width = (pos / m.durationMs * 100).toFixed(2) + '%';
+    const m = music, pos = musicPos();
+    if (m.durationMs && !$('lyBar').classList.contains('drag')) { const f = (pos / m.durationMs * 100).toFixed(2) + '%'; $('lyFill').style.width = f; $('lyKnob').style.left = f; }
+    $('lyCur').textContent = clock(pos); $('lyLeft').textContent = '-' + clock((m.durationMs || 0) - pos);
+    if (lyr.kind === 'synced' && lyr.id === m.item.id) gapDots(pos);
     if (lyr.kind !== 'synced' || lyr.id !== m.item.id) return;
     let i = -1; for (let k = 0; k < lyr.lines.length; k++) { if (lyr.lines[k].t <= pos + 250) i = k; else break; }
+    if (i === -1 && lyr.lines.length && !lyr.lines[0].text) i = 0;
     if (i === lyrIdx) return;
     lyrIdx = i;
     const ps = $('lyLines').querySelectorAll('p[data-i]');
@@ -728,6 +788,13 @@
     if (cur) { const box = $('lyLines'), top = cur.offsetTop - box.clientHeight * .35; if (box.scrollTo) box.scrollTo({ top, behavior: 'smooth' }); else box.scrollTop = top; }
   }
   setInterval(lyricsTick, 200);
+  function gapDots(pos) {
+    const cur = lyr.lines[lyrIdx], nxt = lyr.lines[lyrIdx + 1];
+    if (!cur || cur.text || !nxt) return;
+    const f = (pos - cur.t) / Math.max(1, nxt.t - cur.t);
+    const dots = $('lyLines').querySelectorAll(`p[data-i="${lyrIdx}"] i`);
+    dots.forEach((d, k) => d.classList.toggle('lit', f > (k + 1) / 4));
+  }
   $('lyLines').addEventListener('click', async e => {
     const p = e.target.closest('p[data-i]');
     if (!p || lyr.kind !== 'synced') return;
@@ -737,6 +804,179 @@
     refreshMusic(500);
   });
   try { if (localStorage.getItem('jarvis_lyrics') === '1') setTimeout(() => setLyrics(true), 600); } catch {}
+
+  // Seek: click or drag on either progress bar.
+  async function seekTo(ms) {
+    if (!music || !music.item) return;
+    ms = Math.max(0, Math.min(music.durationMs - 500, ms));
+    music.progressMs = ms; music.seenAt = Date.now(); lyrIdx = -2; tickMusic(); lyricsTick();
+    try { await fetch('/api/music', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ act: 'seek', ms }) }); } catch {}
+    refreshMusic(700);
+  }
+  const fracAt = (bar, x) => { const r = bar.getBoundingClientRect(); return r.width ? Math.max(0, Math.min(1, (x - r.left) / r.width)) : 0; };
+  for (const bar of document.querySelectorAll('.seek')) {
+    let dragging = false;
+    bar.addEventListener('pointerdown', e => { if (!music || !music.durationMs) return; dragging = true; bar.classList.add('drag'); try { bar.setPointerCapture(e.pointerId); } catch {} showDrag(bar, fracAt(bar, e.clientX)); });
+    bar.addEventListener('pointermove', e => { if (dragging) showDrag(bar, fracAt(bar, e.clientX)); });
+    bar.addEventListener('pointerup', e => { if (!dragging) return; dragging = false; bar.classList.remove('drag'); seekTo(fracAt(bar, e.clientX) * music.durationMs); });
+    bar.addEventListener('click', e => { if (e.detail === 0 && music && music.durationMs) seekTo(fracAt(bar, e.clientX) * music.durationMs); }); // keyboard "click"
+  }
+  function showDrag(bar, f) { const fill = bar.querySelector('i'); if (fill) fill.style.width = (f * 100).toFixed(2) + '%'; if (bar.id === 'lyBar') $('lyKnob').style.left = (f * 100).toFixed(2) + '%'; }
+
+  // Shuffle, repeat (off, whole playlist, this song) and volume, in the big player.
+  $('lyShuf').addEventListener('click', async () => {
+    const on = $('lyShuf').getAttribute('aria-pressed') !== 'true'; $('lyShuf').setAttribute('aria-pressed', String(on));
+    if (music) music.shuffle = on;
+    await musicPost({ act: 'shuffle', on });
+  });
+  $('lyRep').addEventListener('click', async () => {
+    const next = { off: 'context', context: 'track', track: 'off' }[(music && music.repeat) || 'off'];
+    if (music) music.repeat = next; showRepeat(next);
+    await musicPost({ act: 'repeat', mode: next });
+  });
+  function showRepeat(mode) { $('lyRep').setAttribute('aria-pressed', String(mode !== 'off')); $('lyRep').classList.toggle('one', mode === 'track'); $('lyRep').title = mode === 'track' ? 'Repeating this song' : mode === 'context' ? 'Repeating the playlist' : 'Repeat'; }
+  let volTimer = null, volHeld = 0;
+  $('lyVol').addEventListener('input', () => { volHeld = Date.now(); clearTimeout(volTimer); volTimer = setTimeout(() => musicPost({ act: 'volume', to: +$('lyVol').value }), 250); });
+  async function musicPost(body) {
+    try { const r = await fetch('/api/music', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); const j = await r.json();
+      if (j.say && /Spotify|Premium|can't|couldn't|didn't/.test(j.say)) say(j.say); } catch {}
+    refreshMusic(700);
+  }
+  function renderBigPlayer() {
+    const m = music;
+    if (!m || !m.item) return;
+    $('lyShuf').setAttribute('aria-pressed', String(!!m.shuffle)); showRepeat(m.repeat || 'off');
+    $('lyVolRow').hidden = !m.canVolume || m.volume == null;
+    if (m.volume != null && Date.now() - volHeld > 2500) $('lyVol').value = m.volume;
+  }
+
+  // Up next: the queue, in the same space as the lyrics.
+  let tab = 'lyrics', queueFor = null;
+  function setTab(t) {
+    tab = t; $('lyTabLyrics').setAttribute('aria-selected', String(t === 'lyrics')); $('lyTabQueue').setAttribute('aria-selected', String(t === 'queue'));
+    $('lyLines').hidden = t !== 'lyrics'; $('lyQueue').hidden = t !== 'queue';
+    if (t === 'queue') loadQueue(true); else lyrIdx = -2;
+  }
+  $('lyTabLyrics').addEventListener('click', () => setTab('lyrics'));
+  $('lyTabQueue').addEventListener('click', () => setTab('queue'));
+  async function loadQueue(force) {
+    if (!music || !music.item || (!force && queueFor === music.item.id)) return;
+    queueFor = music.item.id;
+    let list = [];
+    try { list = await (await fetch('/api/music/queue')).json(); } catch {}
+    $('lyQueue').innerHTML = list.length
+      ? '<div class="head">Up next</div>' + list.map(q => `<div class="q"><img alt="" ${q.art ? `src="${esc(q.art)}"` : ''}><div><b>${esc(q.name)}</b><small>${esc(q.artists)}</small></div><span class="len">${clock(q.durationMs)}</span></div>`).join('')
+      : '<div class="none">Nothing lined up next. Say "add" and a song "to the queue".</div>';
+  }
+
+  // The song's colour: the average of its cover, used for the progress bars and the reactor while music plays.
+  let tintFor = null;
+  function tintFromCover(url) {
+    if (!url || url === tintFor) return;
+    tintFor = url;
+    const img = new Image(); img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas'); c.width = c.height = 24; const x = c.getContext('2d'); x.drawImage(img, 0, 0, 24, 24);
+        const d = x.getImageData(0, 0, 24, 24).data; let best = null, score = -1;
+        for (let i = 0; i < d.length; i += 4) { const r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx ? (mx - mn) / mx : 0, sc = sat * (mx / 255);
+          if (mx > 70 && sc > score) { score = sc; best = [r, g, b]; } }
+        if (!best) best = [220, 235, 245];
+        const lift = Math.max(1, 200 / Math.max(...best)); // keep it bright enough to read on dark
+        pageBody.style.setProperty('--cover', `rgb(${best.map(v => Math.min(255, Math.round(v * lift))).join(',')})`);
+      } catch {}
+    };
+    img.src = url;
+  }
+
+
+  // Mini Jarvis: a small window that stays on top in the corner of the screen, so you can keep talking to Jarvis
+  // after you minimise this tab. It uses Chrome's always-on-top window for web pages (Chrome or Edge 116 or newer).
+  let mini = null;
+  const MINI_CSS = `
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #020b14; color: #cfeefa; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; height: 100vh; display: flex; flex-direction: column; gap: 10px; padding: 12px; overflow: hidden; user-select: none; }
+    #mBg { position: fixed; inset: 0; z-index: -1; background-size: cover; background-position: center; filter: blur(40px) saturate(1.6); opacity: .35; transform: scale(1.3); }
+    #mTop { display: flex; align-items: center; gap: 12px; }
+    #mOrb { width: 64px; height: 64px; flex: none; border-radius: 50%; position: relative; }
+    #mOrb::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--a); border-top-color: transparent; border-bottom-color: transparent; animation: spin 4s linear infinite; opacity: .8; }
+    #mCore { position: absolute; inset: 14%; border-radius: 50%; background: radial-gradient(circle, #fff 0%, var(--a) 45%, transparent 72%); box-shadow: 0 0 24px var(--a); transition: transform .12s; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #mStatus { font: 700 13px "Rajdhani", "Bahnschrift", sans-serif; letter-spacing: .2em; color: var(--a); }
+    #mSay { flex: 1; overflow: hidden; font-size: 14px; color: #e6f8ff; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; }
+    #mMusic { display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,.06); padding: 6px 8px; border-radius: 8px; }
+    #mMusic[hidden] { display: none; }
+    #mArt { width: 34px; height: 34px; border-radius: 4px; object-fit: cover; }
+    #mSong { flex: 1; min-width: 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #mSong small { display: block; color: #7fb3c9; }
+    #mMusic button { background: none; border: none; color: #fff; font-size: 14px; cursor: pointer; padding: 4px; }
+    #mBar { display: flex; gap: 6px; }
+    #mText { flex: 1; min-width: 0; background: rgba(6,26,44,.9); border: 1px solid rgba(82,228,255,.35); color: #dcfaff; padding: 9px 10px; font: inherit; outline: none; }
+    #mText:focus { border-color: var(--a); }
+    #mMic { background: rgba(82,228,255,.1); border: 1px solid var(--a); color: var(--a); padding: 0 12px; cursor: pointer; font: 700 13px "Rajdhani", sans-serif; letter-spacing: .1em; }
+    #mMic.on { background: #63ffb4; border-color: #63ffb4; color: #020b14; }
+    :focus-visible { outline: 2px solid #ffb547; outline-offset: 2px; }
+  `;
+  async function openMini() {
+    if (mini && !mini.closed) { mini.focus(); return; }
+    if (!('documentPictureInPicture' in window)) { say('Mini Jarvis needs Chrome or Edge, version 116 or newer.'); return; }
+    try { mini = await documentPictureInPicture.requestWindow({ width: 320, height: 360 }); }
+    catch { say('Click the Mini Jarvis button at the top to make me small.'); return; }
+    const d = mini.document;
+    d.title = 'Jarvis';
+    const st = d.createElement('style'); st.textContent = MINI_CSS; d.head.appendChild(st);
+    d.body.innerHTML = `<div id="mBg"></div>
+      <div id="mTop"><div id="mOrb"><div id="mCore"></div></div><div><div id="mStatus">STANDBY</div><div style="font-size:12px;color:#7fb3c9">Say "Hey Jarvis" or type below</div></div></div>
+      <div id="mSay" aria-live="polite"></div>
+      <div id="mMusic" hidden><img id="mArt" alt=""><div id="mSong"></div><button id="mPrev" aria-label="Previous song">&#9664;&#9664;</button><button id="mPlay" aria-label="Play or pause">&#9654;</button><button id="mNext" aria-label="Next song">&#9654;&#9654;</button></div>
+      <div id="mBar"><button id="mMic" title="Listen">MIC</button><input id="mText" placeholder="Ask Jarvis..." autocomplete="off" aria-label="Message to Jarvis"></div>`;
+    const m$ = id => d.getElementById(id);
+    m$('mText').addEventListener('keydown', e => { if (e.key === 'Enter' && m$('mText').value.trim()) { const v = m$('mText').value; m$('mText').value = ''; respond(v); } });
+    m$('mMic').addEventListener('click', () => micBtn.click());
+    m$('mPrev').addEventListener('click', () => musicAct('previous'));
+    m$('mNext').addEventListener('click', () => musicAct('next'));
+    m$('mPlay').addEventListener('click', () => musicAct(music && music.playing ? 'pause' : 'resume'));
+    mini.addEventListener('pagehide', () => { mini = null; $('miniBtn').textContent = 'Mini Jarvis'; });
+    $('miniBtn').textContent = 'Mini Jarvis is on';
+    syncMini();
+  }
+  function syncMini() {
+    if (!mini || mini.closed) return;
+    const d = mini.document, m$ = id => d.getElementById(id);
+    if (!m$('mStatus')) return;
+    const accent = getComputedStyle(pageBody).getPropertyValue('--accent').trim() || '#52e4ff';
+    d.body.style.setProperty('--a', accent);
+    m$('mStatus').textContent = statusEl.textContent;
+    m$('mCore').style.transform = `scale(${speaking ? 1 + level * .25 : 1})`;
+    const lastJ = [...logEl.querySelectorAll('p:not(.you)')].pop();
+    const said = lastJ ? lastJ.textContent.replace(/^JARVIS: /, '') : '';
+    if (m$('mSay').textContent !== said) m$('mSay').textContent = said;
+    m$('mMic').classList.toggle('on', micBtn.classList.contains('on'));
+    const mu = music && music.connected && music.item ? music : null;
+    m$('mMusic').hidden = !mu;
+    if (mu) {
+      const songHtml = `${esc(mu.item.name)}<small>${esc(mu.item.artists)}</small>`;
+      if (m$('mSong').innerHTML !== songHtml) m$('mSong').innerHTML = songHtml;
+      if (mu.item.art && m$('mArt').getAttribute('src') !== mu.item.art) { m$('mArt').src = mu.item.art; m$('mBg').style.backgroundImage = `url("${mu.item.art}")`; }
+      m$('mPlay').innerHTML = mu.playing ? '&#10073;&#10073;' : '&#9654;';
+    }
+  }
+  setInterval(syncMini, 150);
+  $('miniBtn').addEventListener('click', openMini);
+  // Where the browser allows it, minimising or switching away opens Mini Jarvis by itself.
+  try { navigator.mediaSession.setActionHandler('enterpictureinpicture', () => openMini()); } catch {}
+
+  // Keyboard: Space plays or pauses, the arrows skip, L shows the lyrics. Not while you're typing.
+  addEventListener('keydown', e => {
+    if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!music || !music.connected) return;
+    if (e.code === 'Space') { e.preventDefault(); musicAct(music.playing ? 'pause' : 'resume'); }
+    else if (e.key === 'ArrowRight' && e.shiftKey) musicAct('next');
+    else if (e.key === 'ArrowLeft' && e.shiftKey) musicAct('previous');
+    else if (e.key === 'ArrowRight') seekTo(musicPos() + 10000);
+    else if (e.key === 'ArrowLeft') seekTo(musicPos() - 10000);
+    else if (e.key === 'l' || e.key === 'L') setLyrics(!lyricsOpen());
+  });
 
   $('lyBtns').addEventListener('click', e => { const b = e.target.closest('button[data-music]'); if (b) musicAct(b.dataset.music); });
   async function musicAct(act) {

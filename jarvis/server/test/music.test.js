@@ -128,3 +128,22 @@ test('"update yourself" asks the black window to get the newest version', async 
   assert.equal(asked, 1);
   server.close();
 });
+
+test('repeat, queue and up next by voice', async () => {
+  const calls = [];
+  const fetchFn = async (url, o = {}) => {
+    if (url.includes('/api/token')) return { ok: true, json: async () => ({ access_token: 'T', refresh_token: 'R', expires_in: 3600 }) };
+    calls.push(`${o.method || 'GET'} ${url.replace('https://api.spotify.com/v1', '')}`);
+    const j = b => ({ ok: true, status: 200, json: async () => b });
+    if (url.includes('/search')) return j({ tracks: { items: [{ uri: 'spotify:track:9', name: 'Luv', artists: [{ name: 'fakemink archive' }] }] } });
+    if (url.endsWith('/me/player/queue')) return j({ queue: [{ id: 'a', name: 'Colder', artists: [{ name: 'fakemink archive' }], duration_ms: 1000 }, { id: 'b', name: 'superstar', artists: [{ name: 'yuke' }] }] });
+    return { ok: true, status: 204 };
+  };
+  const sp = spotify({ env: { SPOTIFY_CLIENT_ID: 'abc' }, fetchFn, now: () => 0 });
+  await sp.finish('c', new URL(sp.loginUrl()).searchParams.get('state'));
+  assert.equal(await sp.act(parseMusic('put this on repeat')), 'This song is on repeat.');
+  assert.ok(calls.includes('PUT /me/player/repeat?state=track'));
+  assert.equal(await sp.act(parseMusic('add Luv by fakemink to the queue')), 'Added Luv by fakemink archive to the queue.');
+  assert.ok(calls.includes('POST /me/player/queue?uri=spotify%3Atrack%3A9'));
+  assert.equal(await sp.act(parseMusic("what's next")), 'Up next: Colder by fakemink archive, then superstar by yuke.');
+});

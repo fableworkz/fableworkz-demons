@@ -21,6 +21,12 @@ export function parseMusic(text) {
   if (/^(resume|unpause|continue|keep playing)( the)?( music| song| spotify)?$|^play( the)? (music|spotify|it)$|^play$/.test(t)) return { act: 'resume' };
   if (/^(skip|next)( this)?( song| track| one)?$|^skip it$|^play the next (song|track)$/.test(t)) return { act: 'next' };
   if (/^(previous|last|go back( a| to the last)?)( song| track)?$|^play the (previous|last) (song|track)$/.test(t)) return { act: 'previous' };
+  if (/^(repeat|loop)( this| the)? (song|track|one)$|^(put|keep) (this|it|the song) on (repeat|loop)$|^(play )?(it |this )?on repeat$/.test(t)) return { act: 'repeat', mode: 'track' };
+  if (/^(repeat|loop)( this| the)? (playlist|album)$|^repeat( all| on)?$/.test(t)) return { act: 'repeat', mode: 'context' };
+  if (/^(repeat off|stop (repeating|looping)|turn off repeat|no repeat)$/.test(t)) return { act: 'repeat', mode: 'off' };
+  if (/^(what('?s| is) (up )?next|what('?s| is) in (the|my) queue|what plays next)$/.test(t)) return { act: 'upnext' };
+  const qa = t.match(/^(add|queue|queue up|put)\s+(.+?)\s+(to|in|on|into)\s+(the |my )?queue$|^(queue up|queue)\s+(.+)$|^play\s+(.+?)\s+next$/);
+  if (qa) { const q = (qa[2] || qa[6] || qa[7]).trim(); if (q && !/^(this|it|that)$/.test(q)) return { act: 'queue', q: /\s+by\s+/.test(q) ? (([s, b]) => `track:${s} artist:${b}`)(q.split(/\s+by\s+/)) : q }; }
   if (/^(shuffle( on)?|turn on shuffle)$/.test(t)) return { act: 'shuffle', on: true };
   if (/^(shuffle off|turn off shuffle|stop shuffling)$/.test(t)) return { act: 'shuffle', on: false };
   const vol = t.match(/^(set |turn )?(the )?(music|spotify) (volume )?(to )?(\d{1,3})( percent|%)?$/);
@@ -112,7 +118,8 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
     return {
       connected: true, playing: !!r.json.is_playing, shuffle: !!r.json.shuffle_state,
       volume: r.json.device ? r.json.device.volume_percent : null, device: r.json.device ? r.json.device.name : null,
-      progressMs: r.json.progress_ms || 0, durationMs: it.duration_ms || 0, at: now(),
+      progressMs: r.json.progress_ms || 0, durationMs: it.duration_ms || 0, at: now(), repeat: r.json.repeat_state || 'off',
+      canVolume: !!(r.json.device && r.json.device.supports_volume !== false),
       context: r.json.context ? r.json.context.uri : null,
       item: { id: it.id, name: it.name, artists: (it.artists || []).map(a => a.name).join(', ') || (it.show && it.show.name) || '', album: it.album ? it.album.name : '',
         art: (imgs.find(i => i.width && i.width <= 320) || imgs[0] || {}).url || null },
@@ -138,6 +145,23 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
       if (to == null) { const n = await nowPlaying(); to = Math.max(0, Math.min(100, (n.volume ?? 50) + a.by)); }
       const r = await withDevice('PUT', `/me/player/volume?volume_percent=${to}`);
       return r.noDevice ? NO_DEVICE : r.status < 300 ? `Music volume ${to} percent.` : failed(r);
+    }
+    if (a.act === 'repeat') {
+      const mode = ['off', 'context', 'track'].includes(a.mode) ? a.mode : 'off';
+      const r = await withDevice('PUT', `/me/player/repeat?state=${mode}`);
+      return r.noDevice ? NO_DEVICE : r.status < 300 ? (mode === 'track' ? 'This song is on repeat.' : mode === 'context' ? 'Repeating the playlist.' : 'Repeat off.') : failed(r);
+    }
+    if (a.act === 'queue') {
+      const s = await call('GET', `/search?type=track&limit=1&q=${encodeURIComponent(a.q)}`);
+      const hit = s.json && s.json.tracks && (s.json.tracks.items || []).find(Boolean);
+      if (!hit) return `I couldn't find ${a.q.replace(/track:|artist:/g, '')} on Spotify.`;
+      const r = await withDevice('POST', `/me/player/queue?uri=${encodeURIComponent(hit.uri)}`);
+      return r.noDevice ? NO_DEVICE : r.status < 300 ? `Added ${hit.name} by ${hit.artists.map(x => x.name).join(', ')} to the queue.` : failed(r);
+    }
+    if (a.act === 'upnext') {
+      const q = await queue();
+      if (!q.length) return 'Nothing is lined up next.';
+      return `Up next: ${q.slice(0, 3).map(x => `${x.name} by ${x.artists}`).join(', then ')}.`;
     }
     if (a.act === 'seek') {
       const r = await withDevice('PUT', `/me/player/seek?position_ms=${Math.max(0, Math.round(Number(a.ms) || 0))}`);
@@ -175,6 +199,16 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
     return null;
   }
 
+  // The next songs, from Spotify's queue.
+  async function queue() {
+    const r = await call('GET', '/me/player/queue');
+    return ((r.json && r.json.queue) || []).filter(Boolean).slice(0, 15).map(it => {
+      const imgs = (it.album && it.album.images) || it.images || [];
+      return { id: it.id, uri: it.uri, name: it.name, artists: (it.artists || []).map(x => x.name).join(', '), durationMs: it.duration_ms || 0,
+        art: (imgs.find(i => i.width && i.width <= 320) || imgs[imgs.length - 1] || {}).url || null };
+    });
+  }
+
   async function devices() {
     const r = await call('GET', '/me/player/devices');
     return ((r.json && r.json.devices) || []).filter(d => d.id).map(d => ({ id: d.id, name: d.name, type: d.type, active: !!d.is_active, volume: d.volume_percent }));
@@ -194,7 +228,7 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
   }
 
   return {
-    ready, setupSay, nowPlaying, act, devices,
+    ready, setupSay, nowPlaying, act, devices, queue,
     configured: () => !!clientId,
     // Step 1 of sign-in: send the browser to Spotify.
     loginUrl() {

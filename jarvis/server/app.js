@@ -46,15 +46,18 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
       // Music: what's playing, and the player's buttons.
       if (req.method === 'GET' && url.pathname === '/api/music') return send(res, 200, music ? await music.nowPlaying() : { connected: false, setup: false });
       if (req.method === 'GET' && url.pathname === '/api/music/devices') return send(res, 200, music && music.ready() ? await music.devices() : []);
+      if (req.method === 'GET' && url.pathname === '/api/music/queue') return send(res, 200, music && music.ready() ? await music.queue() : []);
       if (req.method === 'GET' && url.pathname === '/api/music/lyrics') { // lyrics for the song playing now
         const n = music && music.ready() ? await music.nowPlaying() : null;
         if (!n || !n.item || !lyrics) return send(res, 200, { kind: 'none', lines: [] });
         return send(res, 200, { ...(await lyrics({ ...n.item, durationMs: n.durationMs })), id: n.item.id });
       }
       if (req.method === 'POST' && url.pathname === '/api/music') {
-        const { act, id, ms } = await readJson(req);
-        if (!music || !['pause', 'resume', 'next', 'previous', 'device', 'seek'].includes(act)) return send(res, 400, { error: 'Unknown music action.' });
-        return send(res, 200, { say: await music.act(act === 'device' ? { act, id: String(id || ''), name: '' } : act === 'seek' ? { act, ms } : { act }) });
+        const { act, id, ms, on, mode, to } = await readJson(req);
+        if (!music || !['pause', 'resume', 'next', 'previous', 'device', 'seek', 'shuffle', 'repeat', 'volume'].includes(act)) return send(res, 400, { error: 'Unknown music action.' });
+        const a = act === 'device' ? { act, id: String(id || ''), name: '' } : act === 'seek' ? { act, ms } : act === 'shuffle' ? { act, on: !!on }
+          : act === 'repeat' ? { act, mode: String(mode || 'off') } : act === 'volume' ? { act, to: Math.max(0, Math.min(100, Math.round(Number(to) || 0))) } : { act };
+        return send(res, 200, { say: await music.act(a) });
       }
       // Spotify's one-time sign-in: off to Spotify, then back here with a code.
       if (req.method === 'GET' && url.pathname === '/spotify/login') {
