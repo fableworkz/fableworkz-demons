@@ -54,10 +54,43 @@ export async function createWakeWord(ort, { mel, embedding, model }, { threads =
       acc = 0;
       if (featBuf.length > FEAT_KEEP) featBuf = featBuf.slice(featBuf.length - FEAT_KEEP);
     }
-    const x = new Float32Array(nFeat * 96); featBuf.slice(-nFeat).forEach((r, i) => x.set(r, i * 96));
+    const x = features();
     const out = await wwS.run({ [wwIn]: new ort.Tensor('float32', x, [1, nFeat, 96]) });
     count++;
     return count <= 5 ? 0 : out[wwS.outputNames[0]].data[0]; // the first few chunks aren't reliable
   }
-  return { feed, reset };
+  // The last 1.3 seconds of sound, as the model sees it (16 x 96 numbers). Used to learn your voice.
+  function features() { const x = new Float32Array(nFeat * 96); featBuf.slice(-nFeat).forEach((r, i) => x.set(r, i * 96)); return x; }
+  return { feed, reset, features };
+}
+
+// Learning your voice: a small yes/no check trained on you saying "Hey Jarvis" (yes) and you talking
+// normally plus room sound (no). It's the "custom verifier" idea from openWakeWord. With it, Jarvis can
+// listen for a fainter match from the main model, because this check confirms it's really you saying the name.
+export function trainVoice(pos, neg, { epochs = 400, rate = 0.05, l2 = 0.02 } = {}) {
+  if (!pos.length || !neg.length) throw new Error('need examples of both');
+  const dim = pos[0].length, all = [...pos, ...neg], y = [...pos.map(() => 1), ...neg.map(() => 0)];
+  const mean = new Float32Array(dim), std = new Float32Array(dim);
+  for (const x of all) for (let d = 0; d < dim; d++) mean[d] += x[d] / all.length;
+  for (const x of all) for (let d = 0; d < dim; d++) std[d] += (x[d] - mean[d]) ** 2 / all.length;
+  for (let d = 0; d < dim; d++) std[d] = Math.sqrt(std[d]) + 1e-3;
+  const X = all.map(x => { const z = new Float32Array(dim); for (let d = 0; d < dim; d++) z[d] = (x[d] - mean[d]) / std[d]; return z; });
+  const wPos = neg.length / pos.length; // the few "Hey Jarvis" examples count as much as all the others together
+  const w = new Float32Array(dim); let b = 0;
+  for (let e = 0; e < epochs; e++) {
+    const g = new Float32Array(dim); let gb = 0, tot = 0;
+    for (let i = 0; i < X.length; i++) {
+      let z = b; const xi = X[i]; for (let d = 0; d < dim; d++) z += w[d] * xi[d];
+      const p = 1 / (1 + Math.exp(-z)), k = y[i] ? wPos : 1, err = (p - y[i]) * k;
+      for (let d = 0; d < dim; d++) g[d] += err * xi[d];
+      gb += err; tot += k;
+    }
+    for (let d = 0; d < dim; d++) w[d] -= rate * (g[d] / tot + l2 * w[d]);
+    b -= rate * gb / tot;
+  }
+  return { v: 1, mean: Array.from(mean), std: Array.from(std), w: Array.from(w), b };
+}
+export function voiceScore(m, x) {
+  let z = m.b; for (let d = 0; d < m.w.length; d++) z += m.w[d] * (x[d] - m.mean[d]) / m.std[d];
+  return 1 / (1 + Math.exp(-z));
 }

@@ -1074,6 +1074,8 @@ body.inactive *{animation-play-state:paused!important}
     }
     pendingYes = null;
     if (/\b(mic|microphone) (check|test)\b|\b(check|test) (my |the )?(mic|microphone)\b|\bwhy (can'?t|don'?t|won'?t) you hear me\b|\bwake word (check|status)\b/.test(q)) return say(window.jarvisMicCheck ? window.jarvisMicCheck() : "Voice needs Chrome or Edge.");
+    if (/\b(train|learn|teach|tune)\b.{0,25}\b(my voice|the wake word|my hey jarvis|hey jarvis|the detector|to hear me|to my voice)\b|\b(train|learn) (the )?ai on my voice\b/.test(q)) { if (window.jarvisTrainVoice) window.jarvisTrainVoice(); else say('Voice needs Chrome or Edge.'); return; }
+    if (/\bforget my voice\b/.test(q)) { if (window.jarvisForgetVoice) window.jarvisForgetVoice(); return say("Okay, I've forgotten your voice. Say train my voice any time to try again."); }
     if (/\b(more|extra) sensitive\b|\bhear (me )?better\b/.test(q) && /\b(wake|jarvis|name|hear)\b/.test(q)) { localStorage.setItem('jarvis_wake_sens', 'high'); return say("Okay, I'll be quicker to answer to my name. If I start waking up by mistake, say \"make the wake word less sensitive\"."); }
     if (/\bless sensitive\b/.test(q) && /\b(wake|jarvis|name)\b/.test(q)) { localStorage.setItem('jarvis_wake_sens', 'low'); return say("Okay, I'll only wake when I'm sure I heard my name."); }
     if (/\bnormal sensitivity\b/.test(q)) { localStorage.removeItem('jarvis_wake_sens'); return say('Okay, back to normal.'); }
@@ -1833,6 +1835,7 @@ body.inactive *{animation-play-state:paused!important}
     }
     rec.onresult = e => {
       lastHeardAt = Date.now();
+      if (training) return; // learning your voice: what you say now is practice, not commands
       for (let i = e.resultIndex; i < e.results.length; i++) {
         if (!e.results[i].isFinal) {
           // Half-heard: wake up right away, and keep listening while they're still talking.
@@ -1887,10 +1890,14 @@ body.inactive *{animation-play-state:paused!important}
         const base = window.JARVIS_ORT_BASE || ORT_BASE;
         if (!window.ort) await loadScript(base + 'ort.min.js');
         ort.env.wasm.wasmPaths = base; ort.env.wasm.numThreads = 1;
-        const { createWakeWord, CHUNK } = await import('/wakeword.js');
+        const { createWakeWord, CHUNK, trainVoice, voiceScore } = await import('/wakeword.js');
+        ear.trainVoice = trainVoice;
         const get = n => fetch('/models/' + n).then(r => { if (!r.ok) throw new Error("couldn't download the wake word model"); return r.arrayBuffer(); }).then(b => new Uint8Array(b));
         const [mel, embedding, model] = await Promise.all(['melspectrogram.onnx', 'embedding_model.onnx', 'hey_jarvis_v0.1.onnx'].map(get));
         const det = await createWakeWord(ort, { mel, embedding, model });
+        // Your voice, once you've said "train my voice": lets a fainter match count when it sounds like you.
+        let vm = null; try { vm = JSON.parse(localStorage.getItem('jarvis_voice') || 'null'); } catch {}
+        ear.setVoice = m => { vm = m; }; ear.hasVoice = () => !!vm;
         // Echo cancellation keeps Jarvis's own voice and the music out; auto gain helps when you're across the room.
         const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
         const ctx = new AudioContext({ sampleRate: 16000 });
@@ -1908,7 +1915,10 @@ body.inactive *{animation-play-state:paused!important}
               let sum = 0; for (let k = 0; k < chunk.length; k += 4) sum += chunk[k] * chunk[k];
               ear.level = Math.sqrt(sum / (chunk.length / 4)) / 32767;
               const sc = await det.feed(chunk); ear.score = Math.max(sc, ear.score * 0.9);
-              if (sc >= sens() && Date.now() - lastFire > 2000 && wakeOn && !speaking && Date.now() - talkEnd > 800) {
+              if (ear.collect) { ear.collect.push({ s: sc, lv: ear.level, x: det.features() }); continue; } // learning your voice: just listen
+              let hit = sc >= sens();
+              if (!hit && vm && sc >= vm.gate) hit = voiceScore(vm, det.features()) >= 0.8;
+              if (hit && Date.now() - lastFire > 2000 && wakeOn && !speaking && Date.now() - talkEnd > 800) {
                 lastFire = Date.now(); ear.hits++;
                 if (!running) startRec();
                 wake();
@@ -1932,12 +1942,56 @@ body.inactive *{animation-play-state:paused!important}
         const lv = ear.level, word = lv < 0.004 ? 'very quiet, so check that the right mic is picked in Chrome and Windows' : lv < 0.02 ? 'a bit quiet' : 'good';
         parts.push(`The Hey Jarvis detector is on${ear.hits ? ` and heard the name ${ear.hits} time${ear.hits === 1 ? '' : 's'}` : ''}. Your mic level is ${word}.`);
         if (ear.ctx && ear.ctx.state !== 'running') parts.push('Click anywhere on the page once so the detector can start.');
+        parts.push(ear.hasVoice && ear.hasVoice() ? "I've learned your voice." : 'Say "train my voice" so I learn how you say my name.');
       } else if (ear.state === 'failed') parts.push(`The Hey Jarvis detector couldn't start: ${ear.why}. Chrome speech still works on its own.`);
       else if (localStorage.getItem('jarvis_ear') === 'off') parts.push('The Hey Jarvis detector is off. Say "turn on the wake word detector" to use it.');
       else parts.push('The Hey Jarvis detector is still loading.');
       if (music && music.playing) parts.push('Music from speakers makes the name harder to hear. Headphones help a lot.');
       return parts.join(' ');
     };
+    // "Train my voice": you say "Hey Jarvis" five times after beeps, then talk normally for ten seconds.
+    // Jarvis learns what your "Hey Jarvis" sounds like in your room, on your mic. Kept only in this browser.
+    const pause = ms => new Promise(r => setTimeout(r, ms));
+    async function sayAndWait(text) {
+      say(text); await pause(400);
+      const until = Date.now() + 20000;
+      while ((speaking || Date.now() - talkEnd < 500) && Date.now() < until) await pause(100);
+    }
+    async function listenFor(ms) { ear.collect = []; await pause(ms); const got = ear.collect; ear.collect = null; return got; }
+    let training = false;
+    window.jarvisTrainVoice = async () => {
+      if (training) return;
+      if (ear.state !== 'on' || !ear.trainVoice) return say(ear.state === 'failed' ? `I can't learn your voice yet, because the Hey Jarvis detector couldn't start: ${ear.why}.` : 'The Hey Jarvis detector is still starting. Click the page once, wait a few seconds, then ask again.');
+      training = true; inConvo = false; commandUntil = 0; show();
+      try {
+        await sayAndWait("Let's learn your voice. After each beep, say Hey Jarvis the way you normally would. I'll ask five times.");
+        const pos = [], peaks = []; let heard = 0, loud = 0;
+        for (let i = 0; i < 5; i++) {
+          beep(); await pause(150);
+          const fr = await listenFor(2600);
+          if (!fr.length) continue;
+          let k = 0; fr.forEach((f, j) => { if (f.s > fr[k].s) k = j; });
+          if (fr[k].s < 0.02) { let L = 0; fr.forEach((f, j) => { if (f.lv > fr[L].lv) L = j; }); k = Math.min(fr.length - 1, L + 3); }
+          peaks.push(fr[k].s); if (fr[k].s >= sens()) heard++;
+          loud = Math.max(loud, ...fr.map(f => f.lv));
+          for (const j of [k - 1, k, k + 1]) if (fr[j]) pos.push(fr[j].x);
+          if (i < 4) await sayAndWait(i === 2 ? 'Two more.' : 'Again.');
+        }
+        if (!pos.length || loud < 0.003) return say("I couldn't hear you at all. Say mic check, and make sure the right mic is picked in Chrome.");
+        await sayAndWait('Good. Now talk normally for about ten seconds. Say anything you like, just not my name.');
+        beep(); await pause(150);
+        const neg = (await listenFor(10000)).map(f => f.x);
+        if (neg.length < 20) return say("I didn't get enough of your normal talking. Try train my voice again.");
+        await sayAndWait('Got it. Give me a second.');
+        const m = ear.trainVoice(pos, neg, { l2: 1 });
+        m.gate = Math.max(0.02, Math.min(0.12, Math.min(...peaks) * 0.5));
+        m.at = new Date().toISOString();
+        localStorage.setItem('jarvis_voice', JSON.stringify(m)); ear.setVoice(m);
+        say(`Done, I've learned your voice. Before this I caught my name ${heard} out of 5 times. Now I listen for your voice too, so a quieter or quicker Hey Jarvis should work. If I start waking up by mistake, say forget my voice.`);
+      } catch (e) { say('Something went wrong while learning your voice. Try train my voice again.'); }
+      finally { ear.collect = null; training = false; }
+    };
+    window.jarvisForgetVoice = () => { localStorage.removeItem('jarvis_voice'); if (ear.setVoice) ear.setVoice(null); };
     // Chrome sometimes stops the mic without saying so. Check every few seconds and start it again.
     setInterval(() => {
       if (!wakeOn || blocked) return;

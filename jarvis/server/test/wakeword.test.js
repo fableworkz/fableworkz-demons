@@ -47,3 +47,15 @@ test('the detector runs the three models in order and scores each 80 ms chunk', 
   assert.deepEqual(seen.emb.at(-1), [1, 76, 32, 1]);
   assert.deepEqual(seen.mel.at(-1), [1, CHUNK + 480]);
 });
+
+test('learning your voice: says yes to your Hey Jarvis and no to your normal talk', async () => {
+  const { trainVoice, voiceScore } = await import('../../wakeword.js');
+  let seed = 3; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const dim = 1536, base = Array.from({ length: dim }, () => r());
+  const you = () => Float32Array.from(base, v => v + (r() - .5) * .3);
+  const other = () => Float32Array.from({ length: dim }, () => r());
+  const m = trainVoice([you(), you(), you(), you(), you()], Array.from({ length: 60 }, other), { l2: 1 });
+  assert.ok(voiceScore(m, you()) > 0.8, 'a new Hey Jarvis of yours passes');
+  assert.ok(voiceScore(m, other()) < 0.2, 'other sound does not');
+  assert.equal(JSON.parse(JSON.stringify(m)).w.length, dim, 'saves as plain JSON');
+});
