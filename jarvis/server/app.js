@@ -114,6 +114,10 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
         return send(res, 200, fs.readFileSync(path.join(root, 'index.html')), 'text/html; charset=utf-8');
       }
+      // The Chess app and its engine (Jarvis's own code, nothing downloaded).
+      if (req.method === 'GET' && (url.pathname === '/chess-app.js' || url.pathname === '/chess-engine.js')) {
+        return send(res, 200, fs.readFileSync(path.join(root, url.pathname.slice(1))), 'text/javascript; charset=utf-8');
+      }
       if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...engine.summary(), version, routine: routines ? routines.latest() : null });
       // Chess.com, Calendar and Gmail apps.
       if (url.pathname === '/api/chess') {

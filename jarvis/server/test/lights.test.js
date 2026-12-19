@@ -57,7 +57,7 @@ test('missing Python or helper gives a plain answer, never a hang', async () => 
 });
 
 test('a Bluetooth scan only looks, and lists the closest first in plain words', async () => {
-  for (const t of ['scan for bluetooth', 'find my mirror', 'what bluetooth devices are around', 'scan for devices']) assert.ok(SCAN_WORDS.test(t), t);
+  for (const t of ['scan for bluetooth', 'find my mirror', 'what bluetooth devices are around', 'scan for devices', 'scan for lights', 'search for my light', 'find my projector']) assert.ok(SCAN_WORDS.test(t), t);
   assert.ok(!SCAN_WORDS.test('make my room blue'));
   const sent = [];
   const devices = [{ name: 'KS03~AB', address: 'AA:BB:CC:DD:EE:01', rssi: -55, keepsmile: true }, { name: '', address: 'AA:BB:CC:DD:3F:A1', rssi: -70, keepsmile: false }];

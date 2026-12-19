@@ -550,7 +550,7 @@
 .wxRain{font-size:12px;color:#8fd3ff}
 .wxBar{height:5px;border-radius:3px;background:linear-gradient(90deg,#64d2ff,#ffd60a)}
 .wxLo{color:rgba(255,255,255,.6);text-align:right}
-/* App screens (Calendar, Gmail, Chess.com): frosted glass, Inter, same layout as Weather */
+/* App screens (Calendar, Gmail, Chess): frosted glass, Inter, same layout as Weather */
 .appScreen{position:fixed;inset:0 0 92px 0;z-index:21;display:flex;flex-direction:column;color:#fff;font-family:Inter,"Segoe UI",system-ui,sans-serif;background:rgba(14,18,28,.74);backdrop-filter:blur(40px) saturate(1.4);-webkit-backdrop-filter:blur(40px) saturate(1.4)}
 .appScreen[hidden]{display:none}
 .asTop{display:flex;align-items:center;justify-content:space-between;padding:18px 24px 8px}
@@ -582,19 +582,6 @@
 #mailOpen[hidden]{display:none}#mailBack{align-self:flex-start;padding-left:0}
 #mailSubj{font-size:20px;font-weight:600;margin-top:4px}#mailFrom{color:rgba(255,255,255,.6);font-size:14px;margin-top:2px}
 #mailText{white-space:pre-wrap;line-height:1.55;font-size:14.5px;color:rgba(255,255,255,.88);padding:14px;border-radius:16px;background:rgba(255,255,255,.06)}
-#chessMain[hidden]{display:none}
-#chessHead{display:flex;align-items:center;gap:14px}
-#chessAvatar{width:56px;height:56px;border-radius:14px;object-fit:cover;background:rgba(255,255,255,.1)}
-#chessHead>div{flex:1}#chessName{font-size:20px;font-weight:600}
-#chessRatings{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
-.chessRate{border-radius:16px;padding:12px 14px;background:rgba(255,255,255,.08)}
-.chessRate b{display:block;font-size:26px;font-weight:600;letter-spacing:-.02em}.chessRate span{font-size:12.5px;color:rgba(255,255,255,.6)}
-#chessPuzzle img{width:min(320px,100%);border-radius:12px;display:block;margin:8px 0}
-.chessGame{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:9px 4px;color:#fff;text-decoration:none;border-radius:10px}
-.chessGame:hover{background:rgba(255,255,255,.06)}
-.chessRes{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-weight:700;font-size:13px}
-.chessRes.win{background:#30d158}.chessRes.loss{background:#ff453a}.chessRes.draw{background:#8e8e93}
-.chessOpp{font-weight:500}.chessMeta{font-size:12.5px;color:rgba(255,255,255,.55)}
 /* The video plays on the main page, where the lyrics go */
 body.video-on #stView{display:none}
 #stVideo{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;gap:12px;margin-top:40px;animation:stIn .6s cubic-bezier(.2,.9,.25,1) both}
@@ -718,22 +705,7 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
     <button id="mailOff" class="asLink" type="button" hidden>Disconnect Gmail</button>
   </div>
 </section>
-<section id="chess" class="appScreen" role="dialog" aria-label="Chess.com" hidden>
-  <div class="asTop"><div class="asTitle">Chess.com</div><button class="asDone" type="button" data-close="chess">Done</button></div>
-  <div class="asBody">
-    <div id="chessSetup" class="asSetup" hidden>
-      <p class="asLead">What's your Chess.com username?</p>
-      <input id="chessUser" class="asInput" placeholder="Your Chess.com username" autocomplete="off" aria-label="Chess.com username">
-      <p id="chessMsg" class="asNote"></p>
-    </div>
-    <div id="chessMain" hidden>
-      <div id="chessHead"><img id="chessAvatar" alt=""><div><div id="chessName"></div><div id="chessUserLine" class="asNote"></div></div><a id="chessPlay" class="asBtn" href="https://www.chess.com/play/online" target="_blank" rel="noopener noreferrer">Play on Chess.com</a></div>
-      <div id="chessRatings"></div>
-      <div class="asCard" id="chessPuzzle"></div>
-      <div class="asCard"><div class="asHead">Recent games</div><div id="chessGames"></div></div>
-    </div>
-  </div>
-</section>
+<section id="chess" class="appScreen" role="dialog" aria-label="Chess" hidden></section>
 <section id="wx" role="dialog" aria-label="Weather" hidden>
   <div id="wxTop"><div id="wxPlace"></div><button id="wxClose" type="button">Done</button></div>
   <div id="wxBody">
@@ -790,7 +762,7 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
 <div id="bar">
   <button id="mic" title="Talk to Jarvis" aria-label="Talk to Jarvis"><svg viewBox="0 0 24 24"><path d="M12 14a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 14zm6-3.5a1 1 0 1 1 2 0A8 8 0 0 1 13 18.4V21h2.5a1 1 0 1 1 0 2h-7a1 1 0 1 1 0-2H11v-2.6A8 8 0 0 1 4 10.5a1 1 0 1 1 2 0 6 6 0 0 0 12 0z"/></svg></button>
   <button id="appsBtn" type="button" title="Apps" aria-label="Apps" aria-haspopup="true"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="5.5" r="2.2"/><circle cx="12" cy="5.5" r="2.2"/><circle cx="18.5" cy="5.5" r="2.2"/><circle cx="5.5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="18.5" cy="12" r="2.2"/><circle cx="5.5" cy="18.5" r="2.2"/><circle cx="12" cy="18.5" r="2.2"/><circle cx="18.5" cy="18.5" r="2.2"/></svg></button>
-  <div id="apps" hidden role="menu" aria-label="Apps"><div id="appsTitle">Apps</div><div id="appsBody"><div class="appsSec"><div class="appsHead">Music &amp; video</div><div class="appsGrid"><button type="button" class="app" data-app="spotify"><span class="appIcon" style="--g1:#34c759;--g2:#1a8a3a"><svg viewBox="0 0 24 24"><path d="M19 3.5v11.8a3.2 3.2 0 1 1-2-3V7.4l-7 1.6v8.3a3.2 3.2 0 1 1-2-3V6.6a1 1 0 0 1 .8-1l9-2.1A1 1 0 0 1 19 3.5z"/></svg></span><span class="appName">Spotify</span></button><button type="button" class="app" data-app="youtube"><span class="appIcon" style="--g1:#ff3b30;--g2:#c4151c"><svg viewBox="0 0 24 24"><path d="M6 4h12a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4zm4 4.6v6.8a.6.6 0 0 0 .9.5l5.6-3.4a.6.6 0 0 0 0-1l-5.6-3.4a.6.6 0 0 0-.9.5z"/></svg></span><span class="appName">YouTube</span></button></div></div><div class="appsSec"><div class="appsHead">Everyday</div><div class="appsGrid"><button type="button" class="app" data-app="weather"><span class="appIcon" style="--g1:#64d2ff;--g2:#0a84ff"><svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 18 9.5a4.3 4.3 0 0 1-.5 8.5z"/></svg></span><span class="appName">Weather</span></button><button type="button" class="app" data-app="calendar"><span class="appIcon" style="--g1:#ff6b6b;--g2:#e5383b"><svg viewBox="0 0 24 24"><path d="M7 2a1 1 0 0 1 1 1v1h8V3a1 1 0 1 1 2 0v1h1a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h1V3a1 1 0 0 1 1-1zm13 8H4v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1zM7 12h3v3H7z"/></svg></span><span class="appName">Calendar</span></button><button type="button" class="app" data-app="charts"><span class="appIcon" style="--g1:#30d158;--g2:#0f7a35"><svg viewBox="0 0 24 24"><path d="M4 19h16a1 1 0 1 1 0 2H3a1 1 0 0 1-1-1V4a1 1 0 1 1 2 0zm2.3-4.7 4-4a1 1 0 0 1 1.4 0l2.3 2.3 4.3-4.3a1 1 0 0 1 1.4 1.4l-5 5a1 1 0 0 1-1.4 0L11 12.4l-3.3 3.3a1 1 0 0 1-1.4-1.4z"/></svg></span><span class="appName">Charts</span></button></div></div><div class="appsSec"><div class="appsHead">Games</div><div class="appsGrid"><button type="button" class="app" data-app="chess"><span class="appIcon" style="--g1:#30d158;--g2:#1d6b3a"><svg viewBox="0 0 24 24"><path d="M9 3.5c3.6-.9 7.5 1.7 8.4 6.6.4 2.4.3 5 .1 7.4H8.3c.1-1.7.8-2.9 2.1-3.9l1.3-1-1.4.3a3.3 3.3 0 0 1-3.2-1.1L6 10.5l2.7-3-.2-2.4zM7 19h11.5a1 1 0 1 1 0 2H7a1 1 0 1 1 0-2z"/></svg></span><span class="appName">Chess.com</span></button></div></div></div></div>
+  <div id="apps" hidden role="menu" aria-label="Apps"><div id="appsTitle">Apps</div><div id="appsBody"><div class="appsSec"><div class="appsHead">Music &amp; video</div><div class="appsGrid"><button type="button" class="app" data-app="spotify"><span class="appIcon" style="--g1:#34c759;--g2:#1a8a3a"><svg viewBox="0 0 24 24"><path d="M19 3.5v11.8a3.2 3.2 0 1 1-2-3V7.4l-7 1.6v8.3a3.2 3.2 0 1 1-2-3V6.6a1 1 0 0 1 .8-1l9-2.1A1 1 0 0 1 19 3.5z"/></svg></span><span class="appName">Spotify</span></button><button type="button" class="app" data-app="youtube"><span class="appIcon" style="--g1:#ff3b30;--g2:#c4151c"><svg viewBox="0 0 24 24"><path d="M6 4h12a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4zm4 4.6v6.8a.6.6 0 0 0 .9.5l5.6-3.4a.6.6 0 0 0 0-1l-5.6-3.4a.6.6 0 0 0-.9.5z"/></svg></span><span class="appName">YouTube</span></button></div></div><div class="appsSec"><div class="appsHead">Everyday</div><div class="appsGrid"><button type="button" class="app" data-app="weather"><span class="appIcon" style="--g1:#64d2ff;--g2:#0a84ff"><svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 18 9.5a4.3 4.3 0 0 1-.5 8.5z"/></svg></span><span class="appName">Weather</span></button><button type="button" class="app" data-app="calendar"><span class="appIcon" style="--g1:#ff6b6b;--g2:#e5383b"><svg viewBox="0 0 24 24"><path d="M7 2a1 1 0 0 1 1 1v1h8V3a1 1 0 1 1 2 0v1h1a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h1V3a1 1 0 0 1 1-1zm13 8H4v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1zM7 12h3v3H7z"/></svg></span><span class="appName">Calendar</span></button><button type="button" class="app" data-app="charts"><span class="appIcon" style="--g1:#30d158;--g2:#0f7a35"><svg viewBox="0 0 24 24"><path d="M4 19h16a1 1 0 1 1 0 2H3a1 1 0 0 1-1-1V4a1 1 0 1 1 2 0zm2.3-4.7 4-4a1 1 0 0 1 1.4 0l2.3 2.3 4.3-4.3a1 1 0 0 1 1.4 1.4l-5 5a1 1 0 0 1-1.4 0L11 12.4l-3.3 3.3a1 1 0 0 1-1.4-1.4z"/></svg></span><span class="appName">Charts</span></button></div></div><div class="appsSec"><div class="appsHead">Games</div><div class="appsGrid"><button type="button" class="app" data-app="chess"><span class="appIcon" style="--g1:#30d158;--g2:#1d6b3a"><svg viewBox="0 0 24 24"><path d="M9 3.5c3.6-.9 7.5 1.7 8.4 6.6.4 2.4.3 5 .1 7.4H8.3c.1-1.7.8-2.9 2.1-3.9l1.3-1-1.4.3a3.3 3.3 0 0 1-3.2-1.1L6 10.5l2.7-3-.2-2.4zM7 19h11.5a1 1 0 1 1 0 2H7a1 1 0 1 1 0-2z"/></svg></span><span class="appName">Chess</span></button></div></div></div></div>
   <button id="modelBtn" type="button" title="Who answers" aria-haspopup="true"></button>
   <div id="modelMenu" hidden role="menu">
     <div id="modelRow"><button type="button" class="mTile m-jarvis" data-model="jarvis" title="Jarvis" aria-label="Jarvis"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.6"/></svg></button><button type="button" class="mTile m-haiku" data-model="haiku" title="Claude Haiku" aria-label="Claude Haiku"><svg viewBox="0 0 24 24"><path d="M13.2 2.5 5 13.4h5.6L9.4 21.5l8.6-11.2h-5.7z"/></svg></button><button type="button" class="mTile m-sonnet" data-model="sonnet" title="Claude Sonnet" aria-label="Claude Sonnet"><svg viewBox="0 0 24 24"><path d="M12 2.5c.6 4.6 2.9 6.9 7.5 7.5-4.6.6-6.9 2.9-7.5 7.5-.6-4.6-2.9-6.9-7.5-7.5 4.6-.6 6.9-2.9 7.5-7.5zM18.5 15.5c.3 1.9 1.1 2.7 3 3-1.9.3-2.7 1.1-3 3-.3-1.9-1.1-2.7-3-3 1.9-.3 2.7-1.1 3-3z"/></svg></button><button type="button" class="mTile m-opus" data-model="opus" title="Claude Opus" aria-label="Claude Opus"><svg viewBox="0 0 24 24"><path d="M7.5 3.5h9l4.5 5.6L12 20.5 3 9.1zm1.1 2-2 3h3.5l1.3-3zm4.6 0 1.3 3h3.5l-2-3zm-1.2.6-1.1 2.4h2.2zM6 10.5l4.7 6-1.6-6zm5.2 0L12 16l.8-5.5zm3.7 0-1.6 6 4.7-6z"/></svg></button><span class="mSep"></span><button type="button" class="mTile m-new" data-model="new" title="New chat with Claude" aria-label="New chat"><svg viewBox="0 0 24 24"><path d="M5 4h8a1 1 0 1 1 0 2H6v12h12v-7a1 1 0 1 1 2 0v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm13.3-.7a1.6 1.6 0 0 1 2.3 2.3l-8.1 8.1-3.2.9.9-3.2z"/></svg></button></div>
@@ -1102,9 +1074,10 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
       try { const j = await (await fetch('/api/advice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw }) })).json(); if (j.say) return say(j.say); } catch {}
     }
     if (/^\W*(open|show|pull up)( me)?( my| the)? (calendar|schedule)( app)?\W*$/.test(q)) return openCalendar();
-    if (/^\W*(open|show|pull up)( me)?( my| the)? (chess(\.com| com)?)( app)?\W*$/.test(q)) return openChess();
-    // Calendar and Chess.com questions: "what's on my calendar", "what's my chess rating". (Gmail is off for now.)
-    if (!memoryAsk && /\b(calendar|schedule|what do i have|plans today|chess)\b/.test(q)) {
+    if (/^\W*((open|show|pull up)( me)?( my| the)? chess( app)?|(let'?s |i wanna |i want to )?play (some )?chess( with me)?|chess)\W*$/.test(q)) return openChess();
+    if (/\breview (my|the) (last |chess )*game\b|\bgame review\b/.test(q)) { if (window.jarvisChess) window.jarvisChess.reviewLast(); return; }
+    // Calendar questions: "what's on my calendar". (Gmail is off for now.)
+    if (!memoryAsk && /\b(calendar|schedule|what do i have|plans today)\b/.test(q)) {
       try { const j = await (await fetch('/api/info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw }) })).json(); if (j.say) return say(j.say); } catch {}
     }
     // Wake-up mode, night mode, the weather, the news and the morning briefing.
@@ -1115,7 +1088,7 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
         if (j.say) { routineSaid = j.say; return say(j.say); }
       } catch {}
     }
-    if (!memoryAsk && (/\b(lights?|lamp|leds?|room|bluetooth|mirror|brighter|dimmer|brightness|brightest|dimmest)\b/.test(q) || /\bscan\b/.test(q)) && await lights(raw)) return;
+    if (!memoryAsk && (/\b(lights?|lamp|leds?|room|bluetooth|mirror|projector|brighter|dimmer|brightness|brightest|dimmest)\b/.test(q) || /\bscan\b/.test(q)) && await lights(raw)) return;
     if (/\b(chart|graph)\b/.test(q)) {
       const syms = tstate ? tstate.symbols : ['ANT', 'NVDA'];
       const sym = syms.find(x => new RegExp('\\b' + x.toLowerCase() + '\\b').test(q)) || (/nvidia/.test(q) && 'NVDA') || (/anthropic/.test(q) && 'ANT') || syms[0];
@@ -2037,9 +2010,10 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
 
   // Calendar, Gmail and Chess.com screens.
   const screens = ['cal', 'mail', 'chess'];
-  function showScreen(id) { if (ytOpen()) setYT(false); if (lyricsOpen()) setLyrics(false); $('wx').hidden = true; screens.forEach(x => $(x).hidden = x !== id); }
+  function showScreen(id) { if (ytOpen()) setYT(false); if (lyricsOpen()) setLyrics(false); $('wx').hidden = true; if (id !== 'chess' && window.jarvisChess && window.jarvisChess.isOpen()) window.jarvisChess.close(); screens.forEach(x => $(x).hidden = x !== id); }
+  window.jarvisScreens = showScreen;
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { $(b.dataset.close).hidden = true; });
-  addEventListener('keydown', e => { if (e.key === 'Escape' && !/^(INPUT|TEXTAREA)$/.test((e.target && e.target.tagName) || '')) screens.forEach(x => $(x).hidden = true); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !/^(INPUT|TEXTAREA)$/.test((e.target && e.target.tagName) || '')) { if (window.jarvisChess && window.jarvisChess.isOpen()) window.jarvisChess.close(); screens.forEach(x => $(x).hidden = true); } });
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
   const timeOf = t => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   function dayLabel(t) {
@@ -2111,37 +2085,8 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
   $('mailRead').onclick = () => { if (!mailNow) return; const t = (mailNow.text || '').replace(/https?:\/\/\S+/g, 'a link').replace(/\s+/g, ' ').slice(0, 700); say(`Email from ${mailNow.from}. ${mailNow.subject}. ${t}${(mailNow.text || '').length > 700 ? ' The rest is on the screen.' : ''}`); };
   $('mailOff').onclick = async () => { try { await fetch('/api/gmail/disconnect', { method: 'POST' }); } catch {} openMail(); };
 
-  async function openChess() {
-    showScreen('chess'); $('chessMsg').textContent = '';
-    let j; try { j = await (await fetch('/api/chess')).json(); } catch { j = { error: "I couldn't reach the black window." }; }
-    $('chessSetup').hidden = !!j.user || !!j.error; $('chessMain').hidden = !j.user;
-    if (j.error) { $('chessSetup').hidden = false; $('chessMsg').textContent = j.error; return; }
-    if (!j.user) { $('chessUser').focus(); return; }
-    $('chessAvatar').src = j.avatar || ''; $('chessAvatar').hidden = !j.avatar; $('chessName').textContent = j.name; $('chessUserLine').textContent = '@' + j.user;
-    $('chessRatings').innerHTML = '';
-    for (const r of j.ratings) { const c = el('div', 'chessRate'); c.append(el('span', null, r.name), el('b', null, r.rating ?? '–'), el('span', null, r.best && r.best !== r.rating ? `Best ${r.best}` : r.record ? `${r.record.win || 0}W ${r.record.loss || 0}L ${r.record.draw || 0}D` : '')); $('chessRatings').append(c); }
-    $('chessPuzzle').innerHTML = ''; $('chessPuzzle').hidden = !j.puzzle;
-    if (j.puzzle) {
-      $('chessPuzzle').append(el('div', 'asHead', 'Daily puzzle'), el('div', 'calTitle', j.puzzle.title));
-      if (j.puzzle.image) { const im = el('img'); im.alt = 'Today\'s puzzle'; im.src = j.puzzle.image; $('chessPuzzle').append(im); }
-      const a = el('a', 'asBtn', 'Solve on Chess.com'); a.href = j.puzzle.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; const r = el('div', 'asRow'); r.append(a); $('chessPuzzle').append(r);
-    }
-    $('chessGames').innerHTML = '';
-    if (!j.games.length) $('chessGames').append(el('p', 'asNote', 'No recent games.'));
-    for (const g of j.games) {
-      const row = el(g.url ? 'a' : 'div', 'chessGame'); if (g.url) { row.href = g.url; row.target = '_blank'; row.rel = 'noopener noreferrer'; }
-      const info = el('div'); info.append(el('div', 'chessOpp', `${g.opponent} (${g.oppRating})`), el('div', 'chessMeta', [g.timeClass, g.how && `by ${g.how}`, `you played ${g.color}`].filter(Boolean).join('  ·  ')));
-      row.append(el('span', 'chessRes ' + g.result, g.result === 'win' ? 'W' : g.result === 'loss' ? 'L' : 'D'), info, el('span', 'chessMeta', `${g.rating}`));
-      $('chessGames').append(row);
-    }
-  }
-  $('chessUser').addEventListener('keydown', async e => {
-    if (e.key !== 'Enter' || !$('chessUser').value.trim()) return;
-    $('chessMsg').textContent = 'Checking...';
-    let j; try { j = await (await fetch('/api/chess', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: $('chessUser').value.trim() }) })).json(); } catch { j = { error: "I couldn't reach the black window." }; }
-    if (j.error) { $('chessMsg').textContent = j.error; return; }
-    $('chessUser').value = ''; openChess();
-  });
+  // Chess: play the computer and get a review from Coach Rex (chess-app.js). The engine only runs while it's open.
+  function openChess() { if (window.jarvisChess) window.jarvisChess.open(); else say("The chess app is still loading. Try again in a second."); }
   if (/[?&]gmail=connected/.test(location.search)) { history.replaceState(null, '', '/'); setTimeout(openMail, 300); }
 
   $('modelBtn').onclick = e => { e.stopPropagation(); $('apps').hidden = true; $('modelMenu').hidden = !$('modelMenu').hidden; };
@@ -2320,5 +2265,6 @@ body.lite [class*="ring"],body.lite #core{filter:none!important}
   setTimeout(() => say('Systems online. Good day, sir. How may I help?'), 800);
 })();
 </script>
+<script type="module" src="/chess-app.js"></script>
 </body>
 </html>

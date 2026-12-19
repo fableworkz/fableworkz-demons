@@ -50,7 +50,7 @@ export function parseLights(text, now = { on: true, rgb: [255, 255, 255], bright
 }
 
 // "scan for Bluetooth", "find my mirror": look for nearby Bluetooth devices. Only looks, connects to nothing.
-export const SCAN_WORDS = /\b(scan|search|look)\b.*\b(bluetooth|devices?|mirror)\b|\b(find|where'?s|wheres)\b.*\b(my )?mirror\b|\bbluetooth\b.*\b(scan|devices?|nearby|around|see)\b|\bwhat bluetooth\b/i;
+export const SCAN_WORDS = /\b(scan|search)\b.*\b(bluetooth|devices?|mirror|lights?|lamps?|projectors?)\b|\blook\b.*\b(bluetooth|devices?|mirror)\b|\bfind\b.*\b(new |other |my )?(lamp|projector)s?\b|\b(find|where'?s|wheres)\b.*\b(my )?mirror\b|\bbluetooth\b.*\b(scan|devices?|nearby|around|see)\b|\bwhat bluetooth\b/i;
 
 function closeness(rssi) {
   if (rssi == null) return 'signal unknown';

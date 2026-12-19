@@ -112,7 +112,7 @@ It works through Claude Code on this computer, with your own Claude sign-in, so 
 The grid button at the left of the message box opens **Apps**: the screens Jarvis can open, in two groups.
 - **Music & video:** Spotify (the full player: lyrics, up next and your playlists, in tabs), YouTube
 - **Everyday:** Weather (now, the next 12 hours and 5 days; it asks for your city the first time), Calendar, Charts
-- **Games:** Chess.com
+- **Games:** Chess
 
 Things you switch on or set, like modes, timers, the sleep timer, Mini Jarvis ("mini mode"), up next ("what's next") and your About me note ("edit about me"), stay as things you say or type. Say "show my apps" to open Apps by voice, or "show me the weather" for the Weather screen.
 
@@ -128,9 +128,17 @@ Setup, once: in Google Calendar on the computer, click the gear, then **Settings
 
 Gmail is turned off, so it isn't in Apps and the briefing doesn't mention email. The code is still here, so it can come back later with a short setup.
 
-## Chess.com
+## Chess
 
-Your ratings, your last 10 games (tap one to see it on Chess.com) and the daily puzzle, from Chess.com's free public data, plus a button to play on chess.com. The first time, type your Chess.com username; it's kept in `data/chesscom.json`. Say "what's my chess rating" or "how did my last games go".
+Play the computer, then get a full game review from **Coach Rex**, a loud, funny streamer-style coach who lives in Jarvis. Open **Chess** in Apps, or say "play chess".
+
+- **Opponents:** 10 levels, from Pebble (about 250) to Jarvis Max (about 2100). Pick white, black or random.
+- **While you play:** drag or click to move. **Hint** shows a good move, **Undo** takes your move back, **Flip** turns the board. If you blunder, Rex tells you and offers to take it back. Turn his comments or his voice off before the game.
+- **Game Review:** accuracy for both sides, a "you played like about 1100" rating, a graph of the game, and every move labelled Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss or Blunder. Step through with the arrows (or your arrow keys), see the better move as a green arrow, or jump to the next big moment. Say "review my last game" any time.
+
+The chess engine is Jarvis's own code (`chess-engine.js`). It only runs while the Chess app is open, so it doesn't slow your computer down otherwise. Ratings and labels are the engine's best guess, not official ratings.
+
+Piece pictures: the "cburnett" set by Colin M.L. Burnett, licensed GPLv2 or later (https://www.gnu.org/licenses/gpl-2.0.txt).
 
 ## YouTube
 

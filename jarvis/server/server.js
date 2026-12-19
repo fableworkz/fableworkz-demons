@@ -85,7 +85,7 @@ const calendar = makeCalendar({ file: path.join(root, 'data', 'calendar.json') }
 const gmail = env.JARVIS_GMAIL === '1' ? makeGmail({ env, file: path.join(root, 'data', 'google.json'), port }) : null;
 const routines = makeRoutines({ file: path.join(root, 'data', 'routines.json'), lights, music, engine, broker, symbols: cfg.symbols, analysts, calendar, gmail });
 setInterval(() => routines.tick().catch(e => console.error('Routines:', e.message)), 20000);
-createApp({ engine, root, lights, routines, analysts, chess: chesscom({ file: path.join(root, 'data', 'chesscom.json') }), calendar, gmail, youtube: youtube({ env }), brain, claude, notes: notesStore({ file: path.join(root, 'data', 'notes.json') }), music, computer: computerControl(), lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
+createApp({ engine, root, lights, routines, analysts, chess: null /* Chess.com app retired for the Chess app; chesscom.js stays for later */, calendar, gmail, youtube: youtube({ env }), brain, claude, notes: notesStore({ file: path.join(root, 'data', 'notes.json') }), music, computer: computerControl(), lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
   if (e.code === 'EADDRINUSE') { console.log(`Something else is already using port ${port}, most likely another Jarvis window. Close the other one, then run npm start again.`); process.exit(2); }
   throw e;
 }).listen(port, '127.0.0.1', async () => {
