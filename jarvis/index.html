@@ -423,6 +423,39 @@
   #player.off #pBtns, #player.off #pSeekRow, #player.off #pMore { display: none; }
   #player.off #pConnect { grid-row: 1; grid-column: 3; }
   #pDevices { right: 12px; bottom: calc(100% + 8px); }
+
+  /* ===== Stage: when music starts, the reactor shrinks into the corner and the lyrics take the middle. ===== */
+  #stage { display: none; }
+  body.stage-on #center { justify-content: flex-end; }
+  body.stage-on #hud { position: absolute; left: 0; top: 0; width: 120px; z-index: 2; }
+  body.stage-on #hud #wave { display: none; }
+  body.stage-on #statusNice { position: absolute; left: 132px; top: 30px; margin: 0; font-size: 14px; }
+  body.stage-on #stage { display: flex; flex-direction: column; flex: 1; width: 100%; min-height: 0; padding: 26px 4px 8px; }
+  #stSong { margin-left: 132px; margin-top: 16px; min-height: 40px; display: flex; flex-direction: column; opacity: 0; animation: stIn .8s .25s cubic-bezier(.2,.9,.25,1) forwards; }
+  #stTitle { font: 700 15px var(--read); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #stArtist { font-size: 13px; color: var(--muted); }
+  #stView { flex: 1; min-height: 0; overflow: hidden; position: relative; margin-top: 18px;
+    mask-image: linear-gradient(transparent, #000 22%, #000 70%, transparent); -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 70%, transparent); }
+  #stLines { position: absolute; left: 0; right: 0; top: 0; transition: transform .75s cubic-bezier(.2,.85,.25,1); will-change: transform; }
+  #stLines p { font: 800 clamp(24px, 2.9vw, 42px)/1.2 var(--read); letter-spacing: -.01em; color: rgba(255,255,255,.28); margin: 0 0 .5em; max-width: 24ch;
+    transform-origin: left center; transform: scale(.94); filter: blur(1.5px); transition: color .5s, transform .6s cubic-bezier(.2,.9,.25,1.2), filter .5s, opacity .5s;
+    opacity: 0; animation: stIn .7s cubic-bezier(.2,.9,.25,1) forwards; }
+  #stLines p.past { color: rgba(255,255,255,.2); filter: blur(2.5px); transform: scale(.9); }
+  #stLines p.now { transform: scale(1); filter: drop-shadow(0 0 18px var(--cover, rgba(255,255,255,.4)));
+    color: transparent; background: linear-gradient(90deg, #fff 0 50%, rgba(255,255,255,.4) 50% 100%); background-size: 200% 100%; background-position: 100% 0;
+    -webkit-background-clip: text; background-clip: text; animation: stIn .7s forwards, sing var(--dur, 3s) linear forwards; }
+  #stLines p.gap { height: .6em; margin: 0; display: flex; gap: .3em; align-items: center; }
+  #stLines p.gap i { width: .28em; height: .28em; border-radius: 50%; background: rgba(255,255,255,.3); }
+  #stLines p.gap.now { height: 1.1em; margin: 0 0 .5em; background: none; color: inherit; }
+  #stLines p.gap.now i { background: #fff; animation: dotPulse 1.4s ease-in-out infinite; }
+  #stLines p.gap.now i:nth-child(2) { animation-delay: .2s; } #stLines p.gap.now i:nth-child(3) { animation-delay: .4s; }
+  #stLines .big { font: 800 clamp(30px, 3.6vw, 52px)/1.15 var(--read); color: #fff; opacity: 0; animation: stIn .9s forwards; }
+  #stLines .small { font: 600 18px var(--read); color: var(--muted); margin-top: 10px; opacity: 0; animation: stIn .9s .15s forwards; }
+  body:not(.music-on) #stLines p.now { animation-play-state: running, paused; }
+  @keyframes sing { to { background-position: 0 0; } }
+  @keyframes stIn { from { opacity: 0; transform: translateY(18px) scale(.96); } to { opacity: 1; } }
+  #stLines p.past, #stLines p.now, #stLines p.next { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { #stLines, #stLines p { transition: none; animation: none; opacity: 1; } #stLines p.now { animation: none; background-position: 0 0; } }
 </style>
 </head>
 <body data-state="idle">
@@ -469,6 +502,7 @@
   </div>
   <div id="status">STANDBY</div>
   <div id="statusNice" aria-live="polite">Ready</div>
+  <div id="stage" aria-hidden="true"><div id="stSong"><b id="stTitle"></b><span id="stArtist"></span></div><div id="stView"><div id="stLines"></div></div></div>
   <section id="player" class="panel" aria-label="Music player">
     <div id="pArtWrap"><img id="pArt" alt="" hidden><span id="pArtBlank" aria-hidden="true"></span></div>
     <div id="pInfo">
@@ -795,6 +829,8 @@
     const memoryAsk = /^\W*(hey\s+)?(jarvis\W+)?(please\s+)?(remember|don'?t forget|keep in mind|forget|what do you (remember|know))\b/.test(q) && !/\bremind\b/.test(q);
     if (memoryAsk) { const said = await ask(raw); return say(said || "I couldn't do that just now. If the black window is closed, type npm start in the jarvis folder."); }
     if (/\b(report|summary|recap)\b|how did (the|my) strateg/.test(q)) return readReport();
+    if (/\b(sync|match|link)( my| the)? lights?( up)? (to|with) (the )?(music|song)|\b(lights?|room) (follow|dance to|match|react to|move with)( the)? (music|song|beat)|\bmusic lights? on\b/.test(q)) { setLightSync(true); return say(music && music.playing ? 'Your lights now follow the music.' : 'Your lights will follow the music when a song plays.'); }
+    if (/\b(stop|turn off|unsync|don'?t) (syncing |sync )?(my |the )?lights?( with the music| following the music)?\b.*\b(music|sync|song)|\bstop syncing (my |the )?lights\b|\bmusic lights? off\b|\blights back to normal\b/.test(q)) { setLightSync(false); return say('Okay, your lights are back to normal and will stay put.'); }
     if (!memoryAsk && (/\b(lights?|lamp|leds?|room|bluetooth|mirror|brighter|dimmer|brightness|brightest|dimmest)\b/.test(q) || /\bscan\b/.test(q)) && await lights(raw)) return;
     if (/\b(chart|graph)\b/.test(q)) {
       const syms = tstate ? tstate.symbols : ['ANT', 'NVDA'];
@@ -817,6 +853,8 @@
       try { const r = await fetch('/api/update', { method: 'POST' }); const j = await r.json(); return say(j.say); } catch { return say("I couldn't reach the black window."); }
     }
     if (/^\W*(hey\s+)?(jarvis\W+)?(show|open|turn on|put up)?\s*(the |me the )?lyrics( on| please)?\W*$|\bwhat are the (lyrics|words)\b/.test(q) && !/\b(hide|close|off)\b/.test(q)) { setLyrics(true); return say(music && music.item ? `Here are the lyrics for ${music.item.name}.` : 'Here are the lyrics. Play a song and they will show up.'); }
+    if (/\b(stop|turn off|hide|no more) (the )?(lyrics on the (main )?(page|screen)|stage|lyrics in the middle)\b/.test(q)) { try { localStorage.setItem('jarvis_stage', 'off'); } catch {} updateStage(music); return say("Okay, I'll stay in the middle while music plays."); }
+    if (/\b(show|turn on|bring back) (the )?(lyrics on the (main )?(page|screen)|stage|lyrics in the middle)\b/.test(q)) { try { localStorage.removeItem('jarvis_stage'); } catch {} updateStage(music); return say('Okay, lyrics in the middle while music plays.'); }
     if (/\b(show|open|see|pull up)( me)?( all)? my playlists?\b|^\W*(my )?playlists\W*$/.test(q)) { if (!lyricsOpen()) setLyrics(true); setTab('lists'); return say('Here are your playlists.'); }
     if (/\b(hide|close|turn off|stop showing)( the)? lyrics\b|^\W*lyrics off\W*$/.test(q)) { setLyrics(false); return say('Lyrics closed.'); }
     if (/\b(mini (mode|jarvis)|go small|make yourself small|shrink|minimi[sz]e yourself|pop ?out)\b/.test(q)) { if (mini && !mini.closed) return say("I'm already in the corner."); openMini(); return; }
@@ -969,7 +1007,97 @@
       $('lyLines').innerHTML = lyr.lines.map(l => l.text ? `<p>${esc(l.text)}</p>` : '<p class="gap"></p>').join('');
       $('lyLines').scrollTop = 0;
     } else lyricsMsg(lyr.kind === 'instrumental' ? 'Instrumental' : lyr.kind === 'error' ? "I couldn't load the lyrics just now." : 'No lyrics found for this song.');
+    renderStage();
   }
+
+
+  // Lights follow the music: your room takes the song's cover colour, and the brightness moves with each new lyric line.
+  // Say "stop syncing the lights" to turn it off; the lights go back to how they were.
+  let coverRgb = null, lightFail = false, lightActive = false, lightIdx = -2, lightSong = null;
+  let lightSync = (() => { try { return localStorage.getItem('jarvis_lightsync') !== 'off'; } catch { return true; } })();
+  function hueRgb(seed) { // a colour from the song, for when the cover can't be read
+    const h = [...String(seed)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % 360, f = n => { const k = (n + h / 30) % 12; return Math.round(255 * (.5 - .5 * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
+    return [f(0), f(8), f(4)];
+  }
+  async function lightsMusic(body) {
+    if (lightFail && !body.stop) return;
+    try { const r = await fetch('/api/lights/music', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); const j = await r.json(); if (j && j.ok === false && !body.stop) lightFail = true; }
+    catch { if (!body.stop) lightFail = true; }
+  }
+  function lightsFollow(bright) {
+    if (!lightSync || !coverRgb || !music || !music.playing) return;
+    lightActive = true; lightsMusic({ rgb: coverRgb, brightness: bright });
+  }
+  function lightsTick() {
+    const m = music;
+    if (lightActive && (!m || !m.item || (!m.playing && Date.now() - lastPlaying > 20000))) { lightActive = false; lightsMusic({ stop: true }); return; }
+    if (!lightSync || !m || !m.playing || !m.item || lyr.kind !== 'synced' || lyr.id !== m.item.id) return;
+    if (lightSong !== m.item.id) { lightSong = m.item.id; lightIdx = -2; }
+    const pos = musicPos();
+    let i = -1; for (let k = 0; k < lyr.lines.length; k++) { if (lyr.lines[k].t <= pos + 150) i = k; else break; }
+    if (i === lightIdx) return;
+    lightIdx = i;
+    const line = lyr.lines[i];
+    lightsFollow(!line || !line.text ? 45 : i % 2 ? 70 : 100); // breaks are dim, lines alternate bright and softer
+  }
+  setInterval(lightsTick, 150);
+  function setLightSync(on) {
+    lightSync = on; lightFail = false;
+    try { localStorage.setItem('jarvis_lightsync', on ? 'on' : 'off'); } catch {}
+    if (on) lightsFollow(85); else if (lightActive) { lightActive = false; lightsMusic({ stop: true }); }
+  }
+
+  // Stage: when music starts, the reactor glides into the corner, smaller, and the lyrics come in where it was.
+  // It stays for a little while after a pause so the screen doesn't jump around.
+  let stageOn = false, lastPlaying = 0, stageSong = null, stIdx = -2;
+  function flip(el, change) {
+    const a = el.getBoundingClientRect(); change(); const b = el.getBoundingClientRect();
+    if (!el.animate || !a.width || !b.width) return;
+    el.animate([{ transformOrigin: 'top left', transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width})` }, { transformOrigin: 'top left', transform: 'none' }],
+      { duration: 900, easing: 'cubic-bezier(.2,.9,.25,1.05)' });
+  }
+  function updateStage(m) {
+    const has = !!(m && m.connected && m.item);
+    if (has && m.playing) lastPlaying = Date.now();
+    const want = has && (m.playing || Date.now() - lastPlaying < 20000) && !reduceStage();
+    if (want !== stageOn) { stageOn = want; flip($('hud'), () => pageBody.classList.toggle('stage-on', want)); stageSong = null; }
+    if (!stageOn) return;
+    if (stageSong !== m.item.id) { stageSong = m.item.id; $('stTitle').textContent = m.item.name; $('stArtist').textContent = m.item.artists; renderStage(); }
+    loadLyrics(false);
+  }
+  const reduceStage = () => { try { return localStorage.getItem('jarvis_stage') === 'off'; } catch { return false; } };
+  function renderStage() {
+    if (!stageOn) return;
+    stIdx = -2;
+    const box = $('stLines'); box.style.transform = 'translateY(0)';
+    const m = music;
+    if (!m || !m.item || lyr.id !== m.item.id || lyr.kind === 'loading') { box.innerHTML = ''; return; }
+    if (lyr.kind === 'synced') {
+      box.innerHTML = lyr.lines.map((l, i) => l.text ? `<p data-i="${i}" style="animation-delay:${Math.min(i, 8) * 60}ms">${esc(l.text)}</p>` : `<p class="gap" data-i="${i}"><i></i><i></i><i></i></p>`).join('');
+    } else {
+      // No timed lyrics: show the song itself, big.
+      const note = lyr.kind === 'plain' ? 'Lyrics without timing. Open Lyrics to read them.' : lyr.kind === 'instrumental' ? 'Instrumental' : 'No lyrics for this one';
+      box.innerHTML = `<div class="big">${esc(m.item.name)}</div><div class="small">${esc(m.item.artists)}. ${esc(note)}.</div>`;
+    }
+  }
+  function stageTick() {
+    if (!stageOn || !music || !music.item || lyr.kind !== 'synced' || lyr.id !== music.item.id) return;
+    const pos = musicPos();
+    let i = -1; for (let k = 0; k < lyr.lines.length; k++) { if (lyr.lines[k].t <= pos + 250) i = k; else break; }
+    if (i === -1 && lyr.lines.length && !lyr.lines[0].text) i = 0;
+    if (i === stIdx) return;
+    stIdx = i;
+    const ps = $('stLines').querySelectorAll('p[data-i]');
+    ps.forEach((p, k) => { p.classList.toggle('now', k === i); p.classList.toggle('past', k < i); p.classList.toggle('next', k > i); });
+    const cur = ps[i];
+    if (cur) {
+      const nxt = lyr.lines[i + 1], left = nxt ? Math.max(400, nxt.t - pos) : 3000;
+      cur.style.setProperty('--dur', left + 'ms'); cur.style.animationDelay = '0ms';
+      $('stLines').style.transform = `translateY(${-(cur.offsetTop - $('stView').clientHeight * .32)}px)`;
+    }
+  }
+  setInterval(stageTick, 120);
+
   // Ambient glow and the left side of the lyrics view follow the song.
   function renderLyricsNow() {
     const m = music, art = m && m.connected && m.item && m.item.art;
@@ -981,6 +1109,7 @@
       setTimeout(() => { for (const i of imgs) { if (i.id !== 'lyCover' && i.id !== 'pArt') i.src = art; i.classList.remove('fading'); } if ($('lyCover').getAttribute('src') !== art) $('lyCover').src = art; }, 380);
     }
     tintFromCover(art);
+    updateStage(m);
     if (!lyricsOpen()) return;
     renderBigPlayer();
     if (tab === 'queue') loadQueue(false);
@@ -1134,7 +1263,7 @@
   let tintFor = null;
   function tintFromCover(url) {
     if (!url || url === tintFor) return;
-    tintFor = url;
+    tintFor = url; coverRgb = hueRgb(url); // a stand-in until the cover is read
     const img = new Image(); img.crossOrigin = 'anonymous';
     img.onload = () => {
       try {
@@ -1144,9 +1273,12 @@
           if (mx > 70 && sc > score) { score = sc; best = [r, g, b]; } }
         if (!best) best = [220, 235, 245];
         const lift = Math.max(1, 200 / Math.max(...best)); // keep it bright enough to read on dark
-        pageBody.style.setProperty('--cover', `rgb(${best.map(v => Math.min(255, Math.round(v * lift))).join(',')})`);
-      } catch {}
+        coverRgb = best.map(v => Math.min(255, Math.round(v * lift)));
+        pageBody.style.setProperty('--cover', `rgb(${coverRgb.join(',')})`);
+      } catch { coverRgb = hueRgb(url); }
+      lightsFollow(85);
     };
+    img.onerror = () => lightsFollow(85);
     img.src = url;
   }
 

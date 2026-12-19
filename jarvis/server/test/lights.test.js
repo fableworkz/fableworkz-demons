@@ -83,3 +83,17 @@ test('brighter and dimmer always do something', () => {
   assert.equal(parseLights('lowest brightness', full).change.brightness, 5);
   assert.equal(parseLights('max brightness', { ...full, brightness: 30 }).change.brightness, 100);
 });
+
+test('music sync sends only the newest colour while one is on its way, then puts the lights back', async () => {
+  const sent = [];
+  const spawnFn = fakeSpawn((cmd, c, p) => { sent.push(c); setTimeout(() => p.stdout.emit('data', JSON.stringify({ ok: true }) + '\n'), 5); });
+  const l = lightController({ root: '/j', env: {}, spawnFn });
+  await l.handle('make my room blue');
+  const a = l.music({ rgb: [255, 0, 0], brightness: 100 });
+  l.music({ rgb: [0, 255, 0], brightness: 70 });
+  l.music({ rgb: [0, 0, 255], brightness: 45 });
+  await a;
+  assert.deepEqual(sent.slice(1).map(c => c.rgb), [[255, 0, 0], [0, 0, 255]], 'the middle one was skipped');
+  await l.musicStop();
+  assert.deepEqual(sent.at(-1), { on: true, rgb: [0, 0, 255], brightness: 100, effect: null });
+});

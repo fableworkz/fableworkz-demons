@@ -50,7 +50,7 @@ export function parseMusic(text) {
   return null;
 }
 
-export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = () => Date.now() }) {
+export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = () => Date.now(), launchApp = null, wait = ms => new Promise(r => setTimeout(r, ms)) }) {
   const clientId = env.SPOTIFY_CLIENT_ID || '';
   const redirect = `http://127.0.0.1:${env.PORT || port}/spotify/callback`;
   let tokens = null, pending = null;
@@ -87,16 +87,31 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
   }
 
   // A device to play on: the active one, else this computer's Spotify app, else any.
+  const isWeb = d => /web player/i.test(d.name || '');
+  const desktopOf = list => list.find(d => d.type === 'Computer' && !isWeb(d));
+  async function deviceList() { const r = await call('GET', '/me/player/devices'); return (r.json && r.json.devices) || []; }
   async function device() {
-    const r = await call('GET', '/me/player/devices');
-    const list = (r.json && r.json.devices) || [];
-    return list.find(d => d.is_active) || list.find(d => d.type === 'Computer') || list[0] || null;
+    const list = await deviceList();
+    return list.find(d => d.is_active) || desktopOf(list) || list.find(d => d.type === 'Computer') || list[0] || null;
+  }
+
+  // The Spotify app on this computer: opens it quietly when nothing is open, so you don't need a browser tab to play music.
+  async function desktopDevice() {
+    let d = desktopOf(await deviceList());
+    if (d || !launchApp || !launchApp()) return d || null;
+    for (let i = 0; i < 12 && !d; i++) { await wait(1000); d = desktopOf(await deviceList()); }
+    return d || null;
   }
 
   async function withDevice(method, path, body) {
+    // Starting new music while it would land in a browser tab: use the Spotify app on this computer when it's there.
+    if (method === 'PUT' && path.startsWith('/me/player/play') && body) {
+      const list = await deviceList(), active = list.find(d => d.is_active), desk = desktopOf(list);
+      if (active && isWeb(active) && desk) return call(method, `${path}${path.includes('?') ? '&' : '?'}device_id=${encodeURIComponent(desk.id)}`, body);
+    }
     let r = await call(method, path, body);
-    if (r.status === 404) { // no active device: pick one and try again
-      const d = await device();
+    if (r.status === 404) { // no active device: pick one, opening the Spotify app if needed, and try again
+      const d = (await device()) || (await desktopDevice());
       if (!d) return { status: 404, noDevice: true };
       const sep = path.includes('?') ? '&' : '?';
       r = await call(method, `${path}${sep}device_id=${encodeURIComponent(d.id)}`, body);
@@ -126,7 +141,7 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
     };
   }
 
-  const NO_DEVICE = "I can't find Spotify open anywhere. Open the Spotify app, then ask me again.";
+  const NO_DEVICE = launchApp ? "I couldn't open the Spotify app on this computer. If it isn't installed, get the free Spotify app for Windows, then ask me again." : "I can't find Spotify open anywhere. Open the Spotify app, then ask me again.";
 
   async function act(a) {
     if (!ready()) return setupSay();

@@ -94,6 +94,14 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
         send(res, 200, { say: "Getting the newest version. I'll be back in a few seconds." });
         setTimeout(onUpdate, 300); return;
       }
+      if (req.method === 'POST' && url.pathname === '/api/lights/music') { // the lights follow the song
+        const { rgb, brightness, stop } = await readJson(req);
+        if (!lights || !lights.music) return send(res, 200, { ok: false, error: 'no_lights' });
+        if (stop) return send(res, 200, await lights.musicStop());
+        const c = Array.isArray(rgb) && rgb.length === 3 ? rgb.map(v => Math.max(0, Math.min(255, Math.round(Number(v) || 0)))) : null;
+        if (!c) return send(res, 400, { error: 'Bad colour.' });
+        return send(res, 200, await lights.music({ rgb: c, brightness: Math.max(1, Math.min(100, Math.round(Number(brightness) || 80))) }));
+      }
       if (req.method === 'POST' && url.pathname === '/api/lights') {
         let body = '';
         for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }

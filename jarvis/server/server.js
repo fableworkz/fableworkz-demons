@@ -13,6 +13,8 @@ import { spotify } from './spotify.js';
 import { computerControl } from './computer.js';
 import { lyricsSource } from './lyrics.js';
 import path from 'node:path';
+import fs from 'node:fs';
+import { spawn } from 'node:child_process';
 
 const env = loadEnv();
 const cfg = makeCfg(env);
@@ -48,7 +50,18 @@ setInterval(loop, cfg.tickMs);
 
 const port = Number(env.PORT || 8787);
 const brain = chatBrain({ env }), claude = claudeFallback({ env });
-const music = spotify({ env, file: path.join(root, 'data', 'spotify.json'), port });
+// Opens the Spotify app quietly (minimised) when music is asked for and nothing is playing anywhere. Windows only.
+function launchSpotify() {
+  if (process.platform !== 'win32') return false;
+  try {
+    const exe = path.join(process.env.APPDATA || '', 'Spotify', 'Spotify.exe');
+    const p = fs.existsSync(exe) ? spawn(exe, ['--minimized'], { detached: true, stdio: 'ignore', windowsHide: true })
+      : spawn('explorer.exe', ['spotify:'], { detached: true, stdio: 'ignore' }); // the Microsoft Store version
+    p.on('error', () => {}); p.unref();
+    return true;
+  } catch { return false; }
+}
+const music = spotify({ env, file: path.join(root, 'data', 'spotify.json'), port, launchApp: env.SPOTIFY_OPEN_APP === 'off' ? null : launchSpotify });
 createApp({ engine, root, lights: lightController({ root, env }), brain, claude, notes: notesStore({ file: path.join(root, 'data', 'notes.json') }), music, computer: computerControl(), lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).listen(port, '127.0.0.1', async () => {
   console.log(`Jarvis on http://127.0.0.1:${port}  (${live ? 'LIVE MONEY' : 'paper account'}, tracking ${cfg.symbols.join(', ')})`);
   if (await brain.available()) {

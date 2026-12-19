@@ -50,6 +50,12 @@ One-time setup, about two minutes:
 
 **Playlists.** Click **Playlists** on the music player, or say "show my playlists", to see all your Spotify playlists as covers. Hover a cover and press play to start it, or click it to see its songs, then click any song to play the playlist from there. **Play** and **Shuffle** sit at the top. Spotify only lists the songs of playlists you made; others can still be played.
 
+**Lyrics on the main page.** When a song starts, the reactor glides into the corner, smaller, and the lyrics come in where it was. Each line lights up from left to right as it's sung and the words slide up as the song goes. It goes back to normal a little while after the music stops. Say "stop the lyrics on the main page" to keep the reactor in the middle, or "show the lyrics on the main page" to bring it back.
+
+**Lights follow the music.** While a song plays, your Keepsmile lights take the colour of its cover, and the brightness moves with each new lyric line (dim during breaks in the singing). When the music stops they go back to how they were. Say "stop syncing the lights" to turn it off, or "sync my lights with the music" to turn it back on. It changes with the lyrics, not the actual sound, because the browser can't hear what Spotify plays.
+
+**No browser tab needed.** When you ask for music and nothing is playing anywhere, Jarvis opens the Spotify app on this computer by itself (minimised) and plays there. If a Spotify browser tab is playing but the app is open, new music goes to the app. This needs the Spotify app for Windows installed. Put `SPOTIFY_OPEN_APP=off` in `.env` to stop Jarvis opening it.
+
 **Keyboard.** When you're not typing: Space plays or pauses, the left and right arrows jump back or forward 10 seconds, Shift with an arrow skips songs, and L shows or hides the lyrics.
 
 There is no secret to paste: Jarvis uses Spotify's sign-in made for apps on your own computer. The sign-in is saved in `data/spotify.json` on this computer only. Keep the Spotify app open on your PC (or phone) so there is somewhere to play.

@@ -169,3 +169,28 @@ test('your playlists, the songs in one, and playing from a song', async () => {
   assert.deepEqual(JSON.parse(calls.at(-1)[2]), { context_uri: 'spotify:playlist:P1', offset: { uri: 'spotify:track:t1' } });
   assert.equal(await sp.act({ act: 'playctx', uri: 'https://evil.example' }), "I couldn't play that.");
 });
+
+test('music goes to the Spotify app on this computer, opening it when nothing is open', async () => {
+  let devices = [], launched = 0;
+  const calls = [];
+  const fetchFn = async (url, o = {}) => {
+    if (url.includes('/api/token')) return { ok: true, json: async () => ({ access_token: 'T', refresh_token: 'R', expires_in: 3600 }) };
+    calls.push(`${o.method || 'GET'} ${url.replace('https://api.spotify.com/v1', '')}`);
+    const j = b => ({ ok: true, status: 200, json: async () => b });
+    if (url.endsWith('/me/player/devices')) return j({ devices });
+    if (url.includes('/search')) return j({ tracks: { items: [{ uri: 'spotify:track:1', name: 'Luv', artists: [{ name: 'fakemink archive' }] }] } });
+    if (url.includes('/me/player/play') && !url.includes('device_id')) return { ok: false, status: 404, json: async () => ({}) };
+    return { ok: true, status: 204 };
+  };
+  const launchApp = () => { launched++; devices = [{ id: 'app', name: 'DESKTOP-PC', type: 'Computer', is_active: false }]; return true; };
+  const sp = spotify({ env: { SPOTIFY_CLIENT_ID: 'abc' }, fetchFn, now: () => 0, launchApp, wait: async () => {} });
+  await sp.finish('c', new URL(sp.loginUrl()).searchParams.get('state'));
+  assert.equal(await sp.act({ act: 'play', type: 'track', q: 'luv' }), 'Playing Luv by fakemink archive.');
+  assert.equal(launched, 1, 'opened the Spotify app');
+  assert.ok(calls.some(c => c.startsWith('PUT /me/player/play?device_id=app')));
+  // A browser tab is playing but the app is open: new music goes to the app.
+  devices = [{ id: 'web', name: 'Web Player (Chrome)', type: 'Computer', is_active: true }, { id: 'app', name: 'DESKTOP-PC', type: 'Computer', is_active: false }];
+  calls.length = 0;
+  await sp.act({ act: 'play', type: 'track', q: 'luv' });
+  assert.ok(calls.includes('PUT /me/player/play?device_id=app'), calls.join(' | '));
+});
