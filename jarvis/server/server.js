@@ -20,6 +20,11 @@ import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 
 const env = loadEnv();
+// Only one Jarvis at a time: a second copy doubles the Bluetooth, the AI model and the music player, and slows the whole computer.
+try {
+  const r = await fetch(`http://127.0.0.1:${env.PORT || 8787}/api/state`, { signal: AbortSignal.timeout(1500) });
+  if (r.ok) { console.log(`Jarvis is already running in another window (http://127.0.0.1:${env.PORT || 8787}). Close this window and use that one.`); process.exit(2); }
+} catch { /* nothing is running: carry on */ }
 const cfg = makeCfg(env);
 const live = env.ALPACA_LIVE === 'true';
 const state = loadState(() => initialState(cfg, Date.now()));
@@ -70,7 +75,10 @@ const routines = makeRoutines({ file: path.join(root, 'data', 'routines.json'), 
 setInterval(() => routines.tick().catch(e => console.error('Routines:', e.message)), 20000);
 const phone = phoneAccess({ file: path.join(root, 'data', 'phone.json'), env });
 const host = phone.on() ? '0.0.0.0' : '127.0.0.1';
-createApp({ engine, root, lights, routines, phone, brain, claude, notes: notesStore({ file: path.join(root, 'data', 'notes.json') }), music, computer: computerControl(), lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).listen(port, host, async () => {
+createApp({ engine, root, lights, routines, phone, brain, claude, notes: notesStore({ file: path.join(root, 'data', 'notes.json') }), music, computer: computerControl(), lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
+  if (e.code === 'EADDRINUSE') { console.log(`Something else is already using port ${port}, most likely another Jarvis window. Close the other one, then run npm start again.`); process.exit(2); }
+  throw e;
+}).listen(port, host, async () => {
   console.log(`Jarvis on http://127.0.0.1:${port}  (${live ? 'LIVE MONEY' : 'paper account'}, tracking ${cfg.symbols.join(', ')})`);
   if (await brain.available()) {
     console.log(`Free AI model: on (${brain.model()}), getting it ready...`);

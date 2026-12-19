@@ -62,6 +62,12 @@ One-time setup, about two minutes:
 
 There is no secret to paste: Jarvis uses Spotify's sign-in made for apps on your own computer. The sign-in is saved in `data/spotify.json` on this computer only. Keep the Spotify app open on your PC (or phone) so there is somewhere to play.
 
+## If your computer feels slow
+
+- Run only one Jarvis. Jarvis now refuses to start a second copy, and if Jarvis is open in two browser tabs, the older tab pauses itself.
+- Say "performance mode" to turn off the glass blur and glowing animations, which use the graphics card. Say "normal visuals" to bring them back.
+- If the lights can't be found, Jarvis waits a minute before searching for them again instead of searching nonstop.
+
 ## Wake-up mode and night mode
 
 Jarvis runs these by itself at set times, using this computer's clock. Keep Jarvis running (the black window) and the Jarvis page open so it can talk. If the page was just reloaded, click it once so the browser lets it speak.

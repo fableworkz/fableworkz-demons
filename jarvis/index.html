@@ -467,6 +467,11 @@
   #stTitle { font: 700 19px/1.2 var(--read); }
   #stArtist { font-size: 14px; }
   #stView { margin-top: 46px; }
+/* One Jarvis at a time, and performance mode */
+#standbyNote{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:40px;text-align:center;font:20px/1.5 "Segoe UI",system-ui,sans-serif;color:#e8f6ff;background:rgba(3,8,16,.94)}
+body.lite *,body.lite *::before,body.lite *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;animation-play-state:paused!important}
+body.lite #ambient{display:none!important}
+body.lite [class*="ring"],body.lite #core{filter:none!important}
 </style>
 </head>
 <body data-state="idle">
@@ -618,11 +623,31 @@
   new MutationObserver(syncState).observe(statusEl, { childList: true, characterData: true, subtree: true });
 
   // Waveform animation
-  function drawWave() {
+  // Only one Jarvis tab runs at a time: a second tab (or a second copy) doubled the work and made the whole computer lag.
+  // The newest tab wins; older ones pause and say so.
+  let standby = false;
+  const tabId = Math.random().toString(36).slice(2);
+  function goStandby() {
+    if (standby) return; standby = true;
+    try { if (sdkPlayer) sdkPlayer.disconnect(); } catch {}
+    try { speechSynthesis.cancel(); } catch {}
+    const n = document.createElement('div'); n.id = 'standbyNote';
+    n.textContent = 'Jarvis is open in another tab, so this one is paused to keep your computer fast. Reload this tab to use Jarvis here instead.';
+    document.body.appendChild(n); document.body.classList.add('standby');
+  }
+  try { const bc = new BroadcastChannel('jarvis-tabs'); bc.onmessage = e => { if (e.data && e.data.hello && e.data.id !== tabId) goStandby(); }; bc.postMessage({ hello: true, id: tabId }); } catch {}
+  // Performance mode: no glass blur, no glowing animations, a calmer waveform. Say "performance mode" or "normal visuals".
+  const liteOn = () => { try { return localStorage.getItem('jarvis_lite') === 'on'; } catch { return false; } };
+  document.body.classList.toggle('lite', liteOn());
+  let lastWave = 0;
+  function drawWave(ts = 0) {
+    if (standby) return;
+    if (document.hidden || ts - lastWave < (document.body.classList.contains('lite') ? 100 : 33)) { requestAnimationFrame(drawWave); return; } // about 30 frames a second is plenty
+    lastWave = ts;
     const w = wave.width, h = wave.height;
     wctx.clearRect(0, 0, w, h);
     const col = WAVE[pageBody.dataset.state] || WAVE.idle;
-    wctx.strokeStyle = col; wctx.lineWidth = 2; wctx.shadowBlur = 12; wctx.shadowColor = col;
+    wctx.strokeStyle = col; wctx.lineWidth = 2; wctx.shadowBlur = document.body.classList.contains('lite') ? 0 : 12; wctx.shadowColor = col;
     wctx.beginPath();
     const amp = (speaking ? 30 : 6) + level * 30;
     for (let x = 0; x <= w; x += 4) {
@@ -845,6 +870,8 @@
     if (nudge) { const v = Math.max(-2000, Math.min(3000, lyricOffset() + nudge * (/\ba lot\b/.test(q) ? 600 : 250))); try { localStorage.setItem('jarvis_lyric_offset', String(v)); } catch {} lyrIdx = -2; stIdx = -2; return say(nudge > 0 ? 'Okay, the lyrics will come a little later.' : 'Okay, the lyrics will come a little sooner.'); }
     if (/\b(sync|match|link)( my| the)? lights?( up)? (to|with) (the )?(music|song)|\b(lights?|room) (follow|dance to|match|react to|move with)( the)? (music|song|beat)|\bmusic lights? on\b/.test(q)) { setLightSync(true); return say(music && music.playing ? 'Your lights now follow the music.' : 'Your lights will follow the music when a song plays.'); }
     if (/\b(stop|turn off|unsync|don'?t) (syncing |sync )?(my |the )?lights?( with the music| following the music)?\b.*\b(music|sync|song)|\bstop syncing (my |the )?lights\b|\bmusic lights? off\b|\blights back to normal\b/.test(q)) { setLightSync(false); return say('Okay, your lights are back to normal and will stay put.'); }
+    if (/\b(turn off|stop|exit|no more) (performance|lite) mode\b|\b(normal|full|fancy) (visuals|graphics|look)\b/.test(q)) { try { localStorage.removeItem('jarvis_lite'); } catch {} document.body.classList.remove('lite'); return say('Full visuals are back.'); }
+    if (/\b(performance|lite|lightweight) mode\b|\breduce (the )?lag\b|\b(you'?re|jarvis is|it'?s) (so |too )?(laggy|lagging|slow)\b/.test(q)) { try { localStorage.setItem('jarvis_lite', 'on'); } catch {} document.body.classList.add('lite'); return say('Performance mode is on. I turned off the glass blur and the glowing animations, so I use much less of your computer.'); }
     // Phone control: the remote page for your phone, on your home Wi-Fi.
     if (/\b(phone (control|remote|code)|(connect|pair|link|hook up) (my |the )?phone|control (you|jarvis) from my phone)\b/.test(q)) return phoneReply(q);
     // Wake-up mode, night mode, the weather, the news and the morning briefing.
@@ -969,6 +996,7 @@
     tickMusic();
   }
   function tickMusic() {
+    if (standby) return;
     const m = music;
     if (!m || !m.item || !m.durationMs) return;
     const pos = Math.min(m.durationMs, m.progressMs + (m.playing ? Date.now() - m.seenAt : 0));
@@ -1099,6 +1127,7 @@
     lightActive = true; lightsMusic({ rgb: vivid, brightness: bright, fadeMs: fadeMs || (newColour ? 1600 : 700) }); // a new song fades in slowly, lyric pulses quicker
   }
   function lightsTick() {
+    if (standby) return;
     const m = music;
     if (lightActive && (!m || !m.item || (!m.playing && Date.now() - lastPlaying > 20000))) { lightActive = false; lightsMusic({ stop: true }); return; }
     if (!lightSync || !m || !m.playing || !m.item || lyr.kind !== 'synced' || lyr.id !== m.item.id) return;
@@ -1151,6 +1180,7 @@
     }
   }
   function stageTick() {
+    if (standby) return;
     if (!stageOn || !music || !music.item || lyr.kind !== 'synced' || lyr.id !== music.item.id) return;
     const pos = lyricPos();
     let i = -1; for (let k = 0; k < lyr.lines.length; k++) { if (lyr.lines[k].t <= pos) i = k; else break; }
@@ -1191,6 +1221,7 @@
     loadLyrics(false);
   }
   function lyricsTick() {
+    if (standby) return;
     if (!lyricsOpen() || !music || !music.item) return;
     const m = music, pos = musicPos();
     if (m.durationMs && !$('lyBar').classList.contains('drag')) { const f = (pos / m.durationMs * 100).toFixed(2) + '%'; $('lyFill').style.width = f; $('lyKnob').style.left = f; }
@@ -1405,6 +1436,7 @@
     syncMini();
   }
   function syncMini() {
+    if (standby) return;
     if (!mini || mini.closed) return;
     const d = mini.document, m$ = id => d.getElementById(id);
     if (!m$('mStatus')) return;
@@ -1659,6 +1691,7 @@
   }
 
   async function pollServer() {
+    if (standby) return;
     try {
       const r = await fetch('/api/state', { cache: 'no-store' });
       if (!r.ok) throw new Error(r.status);

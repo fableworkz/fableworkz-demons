@@ -8,7 +8,7 @@ The byte commands follow the open-source cheshire library by themooer1 (MIT lice
 https://github.com/themooer1/cheshire . Needs Python 3.10+ and: pip install bleak
 Try it by hand:  py keepsmile.py scan
 """
-import asyncio, json, os, sys
+import asyncio, json, os, sys, time
 
 try:
     from bleak import BleakClient, BleakScanner
@@ -74,12 +74,17 @@ async def find():
 class Light:
     def __init__(self):
         self.client = self.char = self.style = self.name = None
+        self.missed = 0.0  # when the light was last not found
 
     async def connect(self):
         if self.client and self.client.is_connected:
             return True
+        # Not found a moment ago: don't search again for a minute. Searching over and over slowed the whole computer.
+        if time.monotonic() - self.missed < 60:
+            return False
         dev = await find()
         if not dev:
+            self.missed = time.monotonic()
             return False
         service, char, self.style = matches(dev.name)
         self.client, self.name = BleakClient(dev), dev.name
