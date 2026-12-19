@@ -135,6 +135,7 @@ test('app: phone remote only reaches the remote, with the code, and asks no yes-
   try {
     assert.equal((await req(port, { path: '/remote', headers: { host } })).status, 200);
     assert.equal((await req(port, { path: '/api/state', headers: { host } })).status, 403, 'nothing else from the network');
+    assert.equal((await req(port, { path: '/', headers: { host } })).status, 302, 'the bare address goes to the remote');
     assert.equal((await req(port, { method: 'POST', path: '/api/proposals/x/approve', headers: { host, origin } })).status, 403);
     assert.equal((await req(port, { path: '/remote', headers: { host: `evil.example:${port}` } })).status, 403, 'names refused');
     const send = (text, code = phone.code(), o = origin) => req(port, { method: 'POST', path: '/api/remote', headers: { host, origin: o, 'x-jarvis-code': code, 'content-type': 'application/json' }, body: { text } });

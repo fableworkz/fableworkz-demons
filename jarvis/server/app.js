@@ -70,7 +70,11 @@ export function createApp({ engine, root, lights = null, brain = null, claude = 
       const url = new URL(req.url, 'http://localhost');
       // From another device (your phone): only the remote page and its commands, only with phone control on.
       if (!isLoopback(remoteAddr(req))) {
-        if (!phone || !phone.on() || !isIpHost(req.headers.host)) return send(res, 403, { error: 'Refused.' });
+        if (!phone || !phone.on() || !isIpHost(req.headers.host)) {
+          if (req.method === 'GET') return send(res, 403, '<!DOCTYPE html><meta name="viewport" content="width=device-width"><body style="font:18px system-ui;padding:24px;background:#fff;color:#111">Phone control is off. On the computer, say "turn on phone control" to Jarvis, then "connect my phone".</body>', 'text/html; charset=utf-8');
+          return send(res, 403, { error: 'Refused.' });
+        }
+        if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) { res.writeHead(302, { Location: '/remote', 'Cache-Control': 'no-store' }); return res.end(); } // the phone gets the remote, not the computer page
         if (req.method === 'GET' && url.pathname === '/remote') return send(res, 200, fs.readFileSync(path.join(root, 'remote.html')), 'text/html; charset=utf-8');
         if (!(req.method === 'POST' && url.pathname === '/api/remote')) return send(res, 403, { error: 'Refused.' });
       }
