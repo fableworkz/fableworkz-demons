@@ -66,8 +66,13 @@ test('routines: voice settings, weather and briefing', async () => {
   assert.match((await r.handle('when do you wake me')).say, /^Wake-up mode is off\. Night mode starts at 10 PM, and lights out is at 11:30 PM\./);
   assert.equal((await r.handle('set my wake up playlist to Gym Hits')).say, "Okay, I'll play gym hits for waking up.");
   const b = (await r.handle('good morning')).say;
-  assert.match(b, /^Good morning, sir\. It's 8 AM on Saturday\. In Chicago/);
-  assert.match(b, /In the news: Anthropic does a thing \(Benzinga\)\./);
+  assert.equal(b, "Good morning, sir. It's 8 AM on Saturday. It's 28 degrees and cloudy in Chicago, with a high of 34 and a 60 percent chance of rain or snow. ANT is at $100.00, up 2.0 percent today.");
+  assert.equal((await r.handle('add the news to my morning brief')).say, 'Okay, the news is in your morning brief.');
+  assert.equal((await r.handle('skip the weather')).say, "Okay, I'll leave the weather out of your morning brief.");
+  const b2 = (await r.handle('brief me')).say;
+  assert.ok(!/degrees/.test(b2)); assert.match(b2, /In the news: Anthropic does a thing \(Benzinga\)\.$/);
+  assert.match((await r.handle("what's in my morning brief")).say, /^Your morning brief has your Anthropic stock.*the news\. Left out: the weather/);
+  assert.equal(await r.handle('skip this song'), null);
   assert.equal(await r.handle('play some music'), null);
   // remembered after a restart
   const again = routines({ file, now });
@@ -75,12 +80,39 @@ test('routines: voice settings, weather and briefing', async () => {
   assert.equal(again.settings().place.name, 'Chicago'); assert.equal(again.settings().wakeMusic, 'gym hits');
 });
 
-test('routines: night mode and lights out on request', async () => {
-  const lights = fakeLights(), music = fakeMusic();
-  const r = routines({ file: tmp(), lights, music, now: () => at(23, 15) });
+test('routines: night mode, good night wind-down and lights out on request', async () => {
+  const lights = fakeLights(), music = fakeMusic(), queue = [];
+  const timers = { setTimeout: (f, ms) => { queue.push({ f, ms }); return queue.length; }, clearTimeout() {}, setInterval() {}, clearInterval() {} };
+  const r = routines({ file: tmp(), lights, music, timers, now: () => at(23, 15) });
   assert.match((await r.handle('night mode')).say, /^It's 11:15 PM, sir\. Night mode is on/);
-  assert.equal((await r.handle('good night jarvis')).say, 'Lights out. Good night, sir.');
+  assert.equal((await r.handle('good night jarvis')).say, "Good night, sir. The lights are down low and some quiet music is on. Everything turns off in 30 minutes. I'll wake you at 7 AM.");
+  assert.equal(lights.calls.at(-1).brightness, 15); assert.equal(music.calls.at(-1).to, 15);
+  assert.equal(queue.at(-1).ms, 30 * 60000); queue.at(-1).f();
+  assert.equal(lights.calls.at(-1).off, true); assert.equal(music.calls.at(-1).act, 'pause');
+  assert.equal((await r.handle('no music at night')).say, 'Okay, "good night" just dims the lights, no music.');
+  assert.equal((await r.handle('turn everything off after 10 minutes at night')).say, 'Okay, after "good night" everything turns off in 10 minutes.');
+  assert.match((await r.handle('good night')).say, /^Good night, sir\. The lights are down low\. Everything turns off in 10 minutes/);
+  assert.equal((await r.handle('lights out')).say, 'Lights out. Good night, sir.');
   assert.ok(r.holdsLights()); r.release(); assert.ok(!r.holdsLights());
+});
+
+test('morning routine: lights come up, your music starts, and it runs by itself once when you sit down', async () => {
+  const lights = fakeLights(), music = fakeMusic();
+  let now = at(8, 30);
+  const r = routines({ file: tmp(), lights, music, now: () => now, waiting: async () => ['Two money ideas are waiting for you.'] });
+  assert.equal(r.morningDue(5 * 3600000), true);
+  assert.equal(r.morningDue(20 * 60000), false, 'only after being away a few hours');
+  assert.equal((await r.handle('set my morning music to my playlist')).say, "Okay, I'll play your playlist for waking up.");
+  const say = await r.goodMorning();
+  assert.match(say, /^Good morning, sir\. It's 8:30 AM on Saturday\. Tell me your city once.*Two money ideas are waiting for you\.$/);
+  assert.equal(lights.calls.at(-1).brightness, 100); assert.equal(lights.calls.at(-1).ms, 90000);
+  assert.ok(music.calls.some(c => c.act === 'mine')); assert.equal(music.calls.at(-1).to, 30);
+  assert.equal(r.morningDue(5 * 3600000), false, 'once a day');
+  now = new Date(2026, 11, 20, 13, 0); assert.equal(r.morningDue(5 * 3600000), false, 'mornings only');
+  assert.equal((await r.handle("don't start the morning routine by itself")).say, 'Okay, the morning routine only runs when you say "good morning".');
+  now = new Date(2026, 11, 21, 8, 0); assert.equal(r.morningDue(5 * 3600000), false);
+  assert.equal((await r.handle('no music in the morning')).say, 'Okay, no music in the morning. Just the lights and the brief.');
+  const n = music.calls.length; await r.handle('good morning'); assert.equal(music.calls.length, n, 'no music now');
 });
 
 test('modes: focus with a break, party colours, movie, back to normal', async () => {

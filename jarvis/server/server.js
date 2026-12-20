@@ -141,6 +141,15 @@ const ambient = ambientLights({ root, lights, env, extras: async () => {
   return out;
 } });
 setInterval(() => ambient.tick().catch(() => {}), 5 * 60000);
+// What the morning brief says is waiting for you: money ideas, finished plans, and Claude Code work that finished since last night.
+routines.setWaiting(async () => {
+  const out = [], waiting = opps.open().length, ready = money.list().filter(p => p.status === 'ready').length;
+  if (waiting) out.push(`${waiting === 1 ? 'One money idea is' : `${waiting} money ideas are`} waiting for you.`);
+  if (ready) out.push(`${ready === 1 ? 'A money project plan is' : `${ready} money project plans are`} ready.`);
+  const done = (engine.summary().updates || []).filter(u => u.kind === 'project' && Date.now() - u.t < 16 * 3600000).length;
+  if (done) out.push(`${done === 1 ? 'One Claude Code job' : `${done} Claude Code jobs`} finished since last night.`);
+  return out;
+});
 desktop.music = async step => { const m = parseMusic(step); return m ? await music.act(m) : ''; }; // "play" steps in your modes
 const wish = wishList({ root, claude, desktop, hw, env });
 // Your Claude Code projects. When a task you said yes to finishes, it shows up (and is read out) like the other updates.

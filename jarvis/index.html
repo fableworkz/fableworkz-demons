@@ -3457,6 +3457,7 @@ body.music-min #player{display:none!important}
       // A plain "no" to a yes-or-no question or in the song game is an answer, not a goodbye.
       if (ends && !(ends === 'no' && ((pendingYes && Date.now() - pendingYes.at < 30000) || (window.jarvisQuiz && window.jarvisQuiz.active())))) {
         inConvo = false; convoAt = 0;
+        if (/\b(good ?night|night night|nighty night)\b/i.test(text)) { if (window.jarvisConvoEnded) window.jarvisConvoEnded(); return respond(text); } // "good night" winds the room down too
         if (window.jarvisConvoEnded) window.jarvisConvoEnded();
         const lt = text.toLowerCase();
         return say(/night/.test(lt) ? 'Good night, sir.' : /thank|appreciate|cheers/.test(lt) ? 'Anytime, sir.' : /bye|later|see you|see ya|peace|out/.test(lt) ? 'Later, sir.' : "Okay. I'm here when you need me.");
@@ -3744,7 +3745,7 @@ body.music-min #player{display:none!important}
     async function welcomeBack(away) {
       let j = null; try { j = await (await fetch('/api/welcome', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ awayMs: away }) })).json(); } catch {}
       if (!j || !j.say) return;
-      try { portal('', 'Welcome back', new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })); } catch {}
+      try { portal('', j.morning ? 'Good morning' : 'Welcome back', new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })); } catch {}
       say(j.say);
     }
     window.jarvisWelcome = welcomeBack;

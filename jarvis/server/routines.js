@@ -11,7 +11,15 @@ const DEFAULTS = {
   wakeMusic: 'good morning', // a playlist to search for, or one of yours by name
   nightMusic: 'chill',
   focusMusic: 'deep focus',
+  // The morning brief: what "good morning" tells you, about 30 seconds. Change it by voice ("skip the weather").
+  brief: { weather: true, stock: true, bots: true, waiting: true, calendar: true, email: false, news: false },
+  morning: { auto: true, music: true, lights: true }, // auto: the first time you sit down in the morning
+  nightMusicOn: true,
+  sleepMins: 30, // "good night": everything goes off after this
 };
+const SECTIONS = { weather: /\b(weather|forecast)\b/, stock: /\b(stocks?|anthropic|ant|price|shares)\b/, bots: /\b(bots?|practice)\b/,
+  waiting: /\b(waiting|money ideas|ideas|projects?|updates?)\b/, calendar: /\b(calendar|schedule|events?)\b/, email: /\b(e-?mails?|inbox)\b/, news: /\b(news|headlines?)\b/ };
+const SECTION_NAMES = { weather: 'the weather', stock: 'your Anthropic stock', bots: 'the practice bots', waiting: "what's waiting for you", calendar: 'your calendar', email: 'your email', news: 'the news' };
 const SUNRISE_MIN = 10; // the lights start this many minutes before wake-up time
 
 const WEATHER = { 0: 'clear', 1: 'mostly clear', 2: 'partly cloudy', 3: 'cloudy', 45: 'foggy', 48: 'foggy', 51: 'drizzling', 53: 'drizzling', 55: 'drizzling', 56: 'freezing drizzle', 57: 'freezing drizzle',
@@ -38,9 +46,11 @@ export function parseTime(text, night = false) {
   return `${pad(h)}:${pad(min)}`;
 }
 
-export function routines({ file, lights = null, music = null, engine = null, broker = null, symbols = [], analysts = null, calendar = null, gmail = null, fetchFn = fetch, now = () => new Date(), timers = globalThis }) {
+export function routines({ file, lights = null, music = null, engine = null, broker = null, symbols = [], analysts = null, calendar = null, gmail = null, fetchFn = fetch, now = () => new Date(), timers = globalThis, waiting = async () => [] }) {
+  let waitingFn = waiting; // money ideas, plans and finished Claude Code work (set by the server once those exist)
   let s = structuredClone(DEFAULTS), last = {}, hold = null, latest = null, seq = 0;
   try { if (file && fs.existsSync(file)) { const j = JSON.parse(fs.readFileSync(file, 'utf8')); s = { ...s, ...j.settings, wake: { ...s.wake, ...(j.settings || {}).wake }, night: { ...s.night, ...(j.settings || {}).night } };
+    s.brief = { ...DEFAULTS.brief, ...(j.settings || {}).brief }; s.morning = { ...DEFAULTS.morning, ...(j.settings || {}).morning };
     if (s.night.time === '21:00' && s.night.out === '22:00') s.night = { ...s.night, time: '22:00', out: '01:30' }; // the first default times, moved later as you asked
     last = j.last || {};
   } } catch {}
@@ -122,6 +132,83 @@ export function routines({ file, lights = null, music = null, engine = null, bro
     return parts.join(' ');
   }
 
+  // The short morning brief, about 30 seconds out loud: only the parts you keep on (see SECTIONS). No Claude, so it costs no usage.
+  async function morningBrief() {
+    const d = now(), hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`, b = s.brief;
+    const greet = d.getHours() < 12 ? 'Good morning' : d.getHours() < 18 ? 'Good afternoon' : 'Good evening';
+    const parts = [`${greet}, sir. It's ${spoken(hm)} on ${d.toLocaleDateString('en-US', { weekday: 'long' })}.`];
+    if (b.weather) {
+      if (!s.place) parts.push('Tell me your city once, like "my city is Chicago", and I\'ll add the weather.');
+      else try {
+        const w = await weatherData(), rain = w.days[0] && w.days[0].rain;
+        parts.push(`It's ${w.now.temp} degrees and ${w.now.sky} in ${s.place.name.split(',')[0]}${w.days[0] ? `, with a high of ${w.days[0].hi}` : ''}${rain >= 40 ? ` and a ${rain} percent chance of rain or snow` : ''}.`);
+      } catch { parts.push("I couldn't get the weather just now."); }
+    }
+    const sum = engine ? engine.summary() : {};
+    if (b.stock && symbols.length) {
+      const sym = symbols.includes('ANT') ? 'ANT' : symbols[0];
+      try { if (analysts) await analysts.maybeRefresh(sum.prices || {}); } catch {}
+      const v = analysts ? analysts.view(sym) : null, p = sum.prices && sum.prices[sym], o = sum.dayOpen && sum.dayOpen[sym];
+      const ch = p != null && o ? (p / o - 1) * 100 : null;
+      const bits = [];
+      if (p != null) bits.push(`${v ? v.name : sym} is at $${p.toFixed(2)}${ch == null || Math.abs(ch) < 0.05 ? '' : `, ${ch > 0 ? 'up' : 'down'} ${Math.abs(ch).toFixed(1)} percent today`}.`);
+      if (v && v.lean) bits.push(`My read${bits.length ? '' : ` on ${v.name || sym}`} leans ${v.lean}, ${v.confidence >= 65 ? 'fairly' : v.confidence >= 40 ? 'somewhat' : 'not very'} sure${v.risk && v.risk.level && v.risk.level !== 'unknown' ? `, with ${v.risk.level} risk` : ''}. It's a guess, not financial advice.`);
+      if (bits.length) parts.push(bits.join(' '));
+    }
+    if (b.bots && (sum.leaderboard || []).length) {
+      const lb = sum.leaderboard, avg = lb.reduce((a, r) => a + (r.returnPct || 0), 0) / lb.length;
+      parts.push(Math.abs(avg) < 0.05 ? 'The practice bots are about even so far, with pretend money.' : `The practice bots are ${avg >= 0 ? 'up' : 'down'} ${Math.abs(avg).toFixed(1)} percent on average, with pretend money.`);
+    }
+    if (b.waiting) { try { const w = (await waitingFn()).filter(Boolean).slice(0, 2); if (w.length) parts.push(w.join(' ')); } catch {} }
+    if (b.calendar && calendar && calendar.linked && calendar.linked()) { try { const c = await calendar.todaySay(); if (c) parts.push(String(c).split(/(?<=[.!?])\s/)[0]); } catch {} }
+    if (b.email && gmail && gmail.ready && gmail.ready()) { try { const { messages } = await gmail.inbox(15); const n = messages.filter(m => m.unread).length; parts.push(n ? `You have ${n} unread email${n > 1 ? 's' : ''}.` : 'No new emails.'); } catch {} }
+    if (b.news) parts.push((await news()).split('. Also: ')[0].replace(/\.?$/, '.'));
+    return parts.join(' ');
+  }
+  // Plays your morning or night music, unless something is already playing. "mine" is your own playlist ("my playlist is ...").
+  async function playFor(q, volume) {
+    if (!music || !music.ready || !music.ready()) return false;
+    try {
+      const n = music.nowPlaying ? await music.nowPlaying() : null;
+      if (n && n.playing) return false;
+      await music.act(q === 'mine' ? { act: 'mine', app: true } : { act: 'play', type: 'playlist', q, app: true });
+      await music.act({ act: 'volume', to: volume, app: true });
+      return true;
+    } catch { return false; }
+  }
+  // "Good morning", or the first time you sit down in the morning: the lights come up slowly, a song starts, and the short brief.
+  async function goodMorning() {
+    last.morning = dayOf(now()); save();
+    stopMode();
+    if (s.morning.lights && lights && lights.fade) { holdUntil('wake', 2); lights.fade({ startRgb: warm, startBrightness: 8, rgb: daylight, brightness: 100, ms: 90000, everyMs: 3000 }).catch(() => {}); }
+    if (s.morning.music) await playFor(s.wakeMusic, 30);
+    return morningBrief();
+  }
+  // Due the first time you sit down between 5 AM and noon, after being away a few hours, if it hasn't run today.
+  function morningDue(awayMs = 0) {
+    const d = now();
+    return !!(s.morning.auto && d.getHours() >= 5 && d.getHours() < 12 && awayMs >= 3 * 3600000 && last.morning !== dayOf(d));
+  }
+  // "Good night": warm, dim lights and quiet music, then everything goes off by itself.
+  let nightTimer = null;
+  async function goodNight() {
+    stopMode(); holdUntil('night', 12 * 60);
+    if (lights && lights.fade) lights.fade({ rgb: dusk, brightness: 15, ms: 60000, everyMs: 3000 }).catch(() => {});
+    const played = s.nightMusicOn ? await playFor(s.nightMusic, 15) : false;
+    const mins = s.sleepMins;
+    timers.clearTimeout(nightTimer); timers.clearTimeout(sleepTimer); sleepEnd = now().getTime() + mins * 60000;
+    nightTimer = sleepTimer = timers.setTimeout(() => {
+      nightTimer = sleepTimer = null; sleepEnd = 0;
+      if (music && music.ready && music.ready()) music.act({ act: 'pause' }).catch(() => {});
+      if (lights && lights.fade) lights.fade({ rgb: dusk, brightness: 1, ms: 60000, everyMs: 3000, off: true }).catch(() => {});
+    }, mins * 60000);
+    return `Good night, sir. The lights are down low${played ? ' and some quiet music is on' : ''}. Everything turns off in ${mins} minutes.${s.wake.on ? ` I'll wake you at ${spoken(s.wake.time)}.` : ''}`;
+  }
+  function describeBrief() {
+    const on = Object.keys(SECTIONS).filter(k => s.brief[k]).map(k => SECTION_NAMES[k]), off = Object.keys(SECTIONS).filter(k => !s.brief[k]).map(k => SECTION_NAMES[k]);
+    return `Your morning brief has ${on.length ? on.join(', ') : 'just the time'}.${off.length ? ` Left out: ${off.join(', ')}.` : ''} ${s.morning.music ? `It starts ${s.wakeMusic === 'mine' ? 'your playlist' : s.wakeMusic + ' music'}` : 'No music'}${s.morning.auto ? ', and it runs by itself the first time you sit down in the morning' : ''}. Say things like "skip the weather" or "add the news to my morning brief".`;
+  }
+
   const holdUntil = (what, mins) => { hold = { what, until: now().getTime() + mins * 60000 }; };
   const warm = [255, 150, 70], daylight = [255, 225, 180], dusk = [255, 110, 30];
 
@@ -131,19 +218,14 @@ export function routines({ file, lights = null, music = null, engine = null, bro
   }
   async function wakeUp() {
     holdUntil('wake', 30);
-    if (music && music.ready && music.ready()) {
-      await music.act({ act: 'play', type: 'playlist', q: s.wakeMusic, app: true }).catch(() => {});
-      await music.act({ act: 'volume', to: 35, app: true }).catch(() => {});
-    }
-    return post(await briefing());
+    if (s.morning.music) await playFor(s.wakeMusic, 35);
+    last.morning = dayOf(now()); save();
+    return post(await morningBrief());
   }
   async function windDown() {
     holdUntil('night', 12 * 60);
     if (lights && lights.fade) lights.fade({ rgb: dusk, brightness: 25, ms: 2 * 60000, everyMs: 3000 }).catch(() => {});
-    if (music && music.ready && music.ready()) {
-      await music.act({ act: 'play', type: 'playlist', q: s.nightMusic, app: true }).catch(() => {});
-      await music.act({ act: 'volume', to: 20, app: true }).catch(() => {});
-    }
+    if (s.nightMusicOn) await playFor(s.nightMusic, 20);
     return post(`It's ${spoken(fromMin(toMin(`${pad(now().getHours())}:${pad(now().getMinutes())}`)))}, sir. Night mode is on. Time to put your phone away and wind down, and don't forget your skin routine. Lights out at ${spoken(s.night.out)}.`);
   }
   async function lightsOut() {
@@ -224,7 +306,7 @@ export function routines({ file, lights = null, music = null, engine = null, bro
     const city = t.match(/^(?:my city is|i live in|i'?m in|set my city to|change my city to|my location is|weather for|use)\s+([a-z][a-z .,'-]{1,60}?)(?: for the weather)?\.?$/);
     if (city && (!/^use\s/.test(t) || /for the weather$/.test(t))) return { say: await setCity(city[1].replace(/[.,]+$/, '')) };
     const offOn = t.match(/\b(turn off|stop|cancel|disable|no more|don'?t|turn on|enable|start using)\b.*\b(wake ?up|alarm|waking me|night mode|bedtime|wind ?down|routines?)\b/);
-    if (offOn && !/\bnow\b/.test(t) && !/^(start|run) /.test(t)) {
+    if (offOn && !/\bnow\b/.test(t) && !/^(start|run) /.test(t) && !/\bmorning (routine|brief)/.test(t)) {
       const on = /turn on|enable|start using/.test(offOn[1]), which = /wake|alarm/.test(offOn[2]) ? ['wake'] : /routines?/.test(offOn[2]) ? ['wake', 'night'] : ['night'];
       for (const k of which) s[k].on = on;
       save();
@@ -244,8 +326,23 @@ export function routines({ file, lights = null, music = null, engine = null, bro
       s.night.time = hm; s.night.on = true; save(); return { say: `Okay, night mode starts at ${spoken(hm)}.` };
     }
     const tune = t.match(/^(?:set |use |make )?(?:my |the )?(wake ?up|morning|night|bedtime|sleep) (?:song|music|playlist)(?: to| is| as)?\s+(.{2,60})$/);
-    if (tune) { const k = /wake|morning/.test(tune[1]) ? 'wakeMusic' : 'nightMusic'; s[k] = tune[2].replace(/\s*playlist$/, '').replace(/^my\s+/, ''); save(); return { say: `Okay, I'll play ${s[k]} for ${k === 'wakeMusic' ? 'waking up' : 'night mode'}.` }; }
+    if (tune) { const k = /wake|morning/.test(tune[1]) ? 'wakeMusic' : 'nightMusic'; s[k] = /^(my|my own|my main) playlist$/.test(tune[2]) ? 'mine' : tune[2].replace(/\s*playlist$/, '').replace(/^my\s+/, ''); save();
+      if (s[k] === 'mine') return { say: `Okay, I'll play your playlist for ${k === 'wakeMusic' ? 'waking up' : 'night mode'}.` }; return { say: `Okay, I'll play ${s[k]} for ${k === 'wakeMusic' ? 'waking up' : 'night mode'}.` }; }
     if (/\b(when (do|will) you wake me|what time (is|'?s) my alarm|what are my routines|my routines|when is (night mode|lights out|my alarm|bedtime))\b/.test(t)) return { say: describe() };
+    // Changing the morning brief and the routines' music by voice.
+    const sec = Object.keys(SECTIONS).find(k => SECTIONS[k].test(t));
+    const briefy = /\b(morning|brief|briefing|routine)\b/.test(t), songy = /\b(song|track|this|that one)\b/.test(t);
+    if (sec && !songy && (briefy || t.split(' ').length <= 5) && /\b(skip|drop|leave out|cut|remove|no more|without|don'?t (tell|read|give|say)( me)?|stop (telling|reading|giving)( me)?)\b/.test(t)) { s.brief[sec] = false; save(); return { say: `Okay, I'll leave ${SECTION_NAMES[sec]} out of your morning brief.` }; }
+    if (sec && !songy && (briefy || /\bback\b/.test(t)) && /\b(add|include|bring back|put back|turn on|tell me)\b/.test(t)) { s.brief[sec] = true; save(); return { say: `Okay, ${SECTION_NAMES[sec]} is in your morning brief.` }; }
+    if (/\b(no|stop|don'?t (play|start)|without|turn off)( the)? music (in the morning|when i say good ?morning)\b|\bmorning music off\b/.test(t)) { s.morning.music = false; save(); return { say: "Okay, no music in the morning. Just the lights and the brief." }; }
+    if (/\b(play|start|turn on)( the)? music in the morning\b|\bmorning music on\b/.test(t)) { s.morning.music = true; save(); return { say: 'Okay, music starts with your morning brief again.' }; }
+    if (/\b(don'?t|stop|never) (start|run|do)(ing)? (the |my )?morning (routine|brief(ing)?) (by itself|on (its|your) own|automatically)\b/.test(t)) { s.morning.auto = false; save(); return { say: 'Okay, the morning routine only runs when you say "good morning".' }; }
+    if (/\b(start|run|do) (the |my )?morning (routine|brief(ing)?) (by itself|on (its|your) own|automatically|when i sit down)\b/.test(t)) { s.morning.auto = true; save(); return { say: 'Okay, the morning routine runs by itself the first time you sit down in the morning.' }; }
+    if (/\b(no|stop|without|turn off)( the)? music (at night|when i say good ?night)\b|\bnight music off\b/.test(t)) { s.nightMusicOn = false; save(); return { say: 'Okay, "good night" just dims the lights, no music.' }; }
+    if (/\b(play|start|turn on)( the)? music at night\b|\bnight music on\b/.test(t)) { s.nightMusicOn = true; save(); return { say: 'Okay, "good night" plays quiet music again.' }; }
+    const off = t.match(/\b(?:turn (?:everything|it all|the lights) off|lights off|everything off) (?:after|in) (\d{1,3}) ?min(?:ute)?s? (?:at night|when i say good ?night)\b/);
+    if (off) { s.sleepMins = Math.max(1, Math.min(180, +off[1])); save(); return { say: `Okay, after "good night" everything turns off in ${s.sleepMins} minutes.` }; }
+    if (/\b(what'?s in|what is in|tell me about|change) (my |the )?morning (brief(ing)?|routine)\b|^(my )?morning (brief(ing)?|routine)( settings)?$/.test(t)) return { say: describeBrief() };
     if (/^(start |run |do |begin |test )?(the )?wake ?up (mode|routine)( now)?$|^wake me up now$/.test(t)) { await sunrise(1); return { say: await wakeUp() }; }
     const fm = t.match(/^(?:start |turn on |begin )?(?:focus|study|work|lock in)(?: mode)?(?: for)?(?: (\d{1,3}|an?|half an?) ?(minutes?|mins?|hours?))?(?: now)?$|^(?:help me |let'?s |i need to |time to )(?:focus|study|lock in)(?: for (\d{1,3}|an?) ?(minutes?|mins?|hours?))?$/);
     if (fm) {
@@ -268,15 +365,19 @@ export function routines({ file, lights = null, music = null, engine = null, bro
     if (/^(normal mode|stop (focus|focusing|studying|party|gaming|movie) mode|stop (focusing|studying)|end (the )?(focus|party|movie|gaming)( mode)?|(party|movie|focus)'?s over|mode off|exit .* mode)$/.test(t)) return { say: normal() };
     if (/^(set |use |make )?(my |the )?(focus|study) (song|music|playlist)/.test(t)) { const m2 = t.match(/(?:to|is|as)\s+(.{2,60})$/); if (m2) { s.focusMusic = m2[1].replace(/\s*playlist$/, '').replace(/^my\s+/, ''); save(); return { say: `Okay, I'll play ${s.focusMusic} for focus mode.` }; } }
     if (/^(start |turn on |begin |run )?(the )?(night mode|bedtime mode|wind ?down mode|wind ?down)( now)?$/.test(t)) return { say: await windDown() };
-    if (/^(good ?night|night night|lights out( now)?|i'?m going to (sleep|bed))( jarvis)?( sir)?$/.test(t)) return { say: await lightsOut() };
-    if (/^(good ?morning|morning)( jarvis)?( sir)?$|\b(morning )?briefing\b|\bbrief me\b/.test(t)) return { say: await briefing() };
+    if (/^(lights out( now)?)( jarvis)?( sir)?$/.test(t)) return { say: await lightsOut() };
+    if (/^(good ?night|night night|nighty night|i'?m going to (sleep|bed)|time (for|to go to) bed)( jarvis)?( sir)?$/.test(t)) return { say: await goodNight() };
+    if (/^(good ?morning|morning)( jarvis)?( sir)?$/.test(t)) return { say: await goodMorning() };
+    if (/^(full|long|whole) briefing$|\bfull brief(ing)?\b/.test(t)) return { say: await briefing() };
+    if (/\b(morning )?briefing\b|\bbrief me\b|\bmorning brief\b/.test(t)) return { say: await morningBrief() };
     if (/\b(weather|forecast|temperature outside|how (cold|hot|warm) is it|is it (cold|hot|raining|snowing)|do i need a (jacket|coat|umbrella))\b/.test(t)) return { say: await weather() };
     if (/\bnews\b/.test(t)) return { say: await news() };
     return null;
   }
 
   return {
-    handle, tick, briefing, weather, weatherData, describe,
+    handle, tick, briefing, morningBrief, goodMorning, goodNight, morningDue, weather, weatherData, describe,
+    setWaiting(fn) { waitingFn = fn; },
     latest: () => latest,
     // While a routine has the lights (sunrise, night), the music doesn't take them over.
     holdsLights: () => !!(hold && now().getTime() < hold.until),
