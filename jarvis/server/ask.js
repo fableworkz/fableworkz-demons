@@ -30,13 +30,14 @@ function holdingWords(h = {}) {
 }
 
 export const HELP = 'Here are some things to try. Your room: "brighten my lights", "make my room blue", "clap test". Music: "play Blinding Lights". ' +
-  'Stocks: "how are the practice bots doing", "should I hold Anthropic", "add Apple to my watchlist". Your work: "list my projects", "how\'s my jarvis project going", "make a breakdown video". ' +
+  'Money: "open my gig desk", "find gigs", "I got paid 25 dollars". Stocks: "how are the practice bots doing", "should I hold Anthropic", "add Apple to my watchlist". Your work: "list my projects", "how\'s my jarvis project going", "make a breakdown video". ' +
   'Every day stuff: "good morning", "good night", "skip the weather", "remind me in 10 minutes to check the oven", "tell me when NVDA goes above 200", "remember that my favorite color is blue". ' +
   'While I talk you can cut in with "Jarvis" or "wait", and "thanks" ends the chat. If your monitor is off, say "my screen is off" and I\'ll read everything out. Say "what\'s new" to hear the latest, or "status check" to hear what\'s working.';
 export const WHATS_NEW = 'New lately: I give you a heads up when my read on your stocks changes, and you can keep a watchlist. I can work with your Claude Code projects and make breakdown videos, after your Yes. ' +
   'You can cut me off mid-sentence, I answer sooner when you stop talking, claps are more reliable, "brighten my lights" works, and the practice bots keep practicing all weekend. ' +
   'My free model only loads when Claude can\'t answer, to save memory; say "turn off the free model" to never use it. ' +
-  'Say "good morning" for the lights, a song and a short brief, and "good night" to wind the room down.';
+  'Say "good morning" for the lights, a song and a short brief, and "good night" to wind the room down. ' +
+  'My gig team is working toward your first $100 with freelance gigs: say "open my gig desk".';
 
 // Returns a reply, or null when the question is not about trading or stocks.
 export function answer(text, s) {

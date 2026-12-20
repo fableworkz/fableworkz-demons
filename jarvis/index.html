@@ -1252,6 +1252,22 @@ body:not(.music-on) #player{display:none!important}
 /* Money projects */
 #money{position:fixed;left:24px;top:76px;right:408px;bottom:108px;z-index:44;overflow:auto;padding:16px 18px;background:linear-gradient(180deg,rgba(6,28,90,.92),rgba(2,10,40,.96));border:1px solid var(--line);border-radius:3px;box-shadow:0 24px 60px rgba(0,0,0,.55)}
 #money[hidden]{display:none}
+/* Gig desk: the gig team's kit, the hiring posts it found with pitches, and the goal bar */
+#gigs{position:fixed;left:24px;top:76px;right:408px;bottom:108px;z-index:44;overflow:auto;padding:16px 18px;background:linear-gradient(180deg,rgba(6,28,90,.92),rgba(2,10,40,.96));border:1px solid var(--line);border-radius:3px;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+#gigs[hidden]{display:none}
+#gigs h3{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+#gigs h4{font:700 12px/1 var(--mono,monospace);letter-spacing:.22em;text-transform:uppercase;color:rgba(190,230,255,.7);margin:18px 0 8px}
+#gigGoal{display:flex;align-items:baseline;gap:12px;font:800 34px/1 var(--read)}#gigGoal small{font:500 15px var(--read);color:rgba(255,255,255,.7)}
+#gigBar{height:10px;border-radius:5px;background:rgba(255,255,255,.1);overflow:hidden;margin:10px 0 6px}#gigBar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#7dffb0);box-shadow:0 0 14px var(--accent);transition:width .8s}
+#gigNow{color:rgba(255,255,255,.78);font-size:15px}
+#gigs .gCard{background:rgba(255,255,255,.06);border-radius:12px;padding:14px 16px;margin-bottom:10px}
+#gigs .gCard b{font:700 17px/1.3 var(--read);display:block}#gigs .gCard p{font-size:14.5px;color:rgba(255,255,255,.78);margin-top:5px;line-height:1.45}
+#gigs .gCard pre{white-space:pre-wrap;font:14.5px/1.5 var(--read);background:rgba(0,0,0,.25);border-radius:8px;padding:10px 12px;margin-top:8px;color:#fff}
+#gigs .gMeta{font-size:13px;color:rgba(190,230,255,.75);margin-top:3px}
+#gigs .gBtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#gigs .gBtns button{font:600 13.5px var(--read);padding:7px 12px;border-radius:8px;background:rgba(255,255,255,.1);border:1px solid var(--line);color:#fff;cursor:pointer}
+#gigs .gBtns button.main{background:var(--accent);color:#001;border-color:transparent}
+#gigs ol{margin:0 0 0 20px;font-size:15px;line-height:1.6;color:rgba(255,255,255,.85)}
+#gigLog{display:flex;gap:8px;flex-wrap:wrap}#gigLog input{background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:8px;color:#fff;padding:8px 10px;font:15px var(--read)}#gigLog input[type=number]{width:110px}#gigLog input[type=text]{flex:1;min-width:160px}
 /* The trading floor: watchlist with charts and advice, the practice bots and what they learned, recent trades */
 #trade{position:fixed;left:24px;right:24px;top:76px;bottom:108px;z-index:44;overflow:auto;padding:16px 18px;background:linear-gradient(180deg,rgba(6,28,90,.93),rgba(2,10,40,.97));border:1px solid var(--line);border-radius:3px;box-shadow:0 24px 60px rgba(0,0,0,.55);backdrop-filter:blur(8px)}
 #trade[hidden]{display:none}
@@ -1525,6 +1541,7 @@ body.music-min #player{display:none!important}
 <section id="dash" hidden aria-label="Dashboard"><h3><span>How it's going</span><button type="button" id="dashX">Close</button></h3><div id="dashGrid"></div></section>
 <div id="jprog" hidden aria-live="polite"></div>
 <div id="npPill" aria-label="Now playing"><img id="npArt" alt=""><div class="np"><b id="npTitle"></b><span id="npArtist"></span></div><button type="button" id="npPrev" aria-label="Previous song" title="Previous"></button><button type="button" id="npPlay" aria-label="Play or pause" title="Play or pause"></button><button type="button" id="npNext" aria-label="Next song" title="Next"></button><button type="button" id="npOpen" aria-label="Open the music player" title="Open the music player"></button></div>
+<section id="gigs" hidden aria-label="Gig desk"><h3><span>Gig desk</span><button type="button" id="gigsX">Close</button></h3><div id="gigGoal"></div><div id="gigBar"><i></i></div><div id="gigNow" aria-live="polite"></div><div id="gigBody"></div></section>
 <section id="money" hidden aria-label="Money projects"><h3><span>Money projects</span><button type="button" id="moneyX">Close</button></h3><div id="moneyTotal"></div><div id="moneyList"></div></section>
 <section id="inb" hidden aria-label="Jarvis browser">
   <div class="inbBar">
@@ -1977,7 +1994,7 @@ body.music-min #player{display:none!important}
     clearTimeout(voiceTimer);
     try { if (ytOpen()) setYT(false); } catch {}
     try { if (lyricsOpen()) setLyrics(false); } catch {}
-    $('wx').hidden = true; $('chartPanel').classList.remove('open'); document.body.classList.remove('show-left'); $('desk').hidden = true; $('money').hidden = true; $('dash').hidden = true; $('trade').hidden = true; if (!$('inb').hidden) inbHide(false);
+    $('wx').hidden = true; $('chartPanel').classList.remove('open'); document.body.classList.remove('show-left'); $('desk').hidden = true; $('money').hidden = true; $('gigs').hidden = true; $('dash').hidden = true; $('trade').hidden = true; if (!$('inb').hidden) inbHide(false);
     try { if (window.jarvisChess && window.jarvisChess.isOpen()) window.jarvisChess.close(); } catch {}
     ['cal', 'mail'].forEach(x => { if ($(x)) $(x).hidden = true; });
   }
@@ -2189,9 +2206,14 @@ body.music-min #player{display:none!important}
     if (/\b(mini (mode|jarvis)|go small|make yourself small|shrink|minimi[sz]e yourself|pop ?out)\b/.test(q)) { if (mini && !mini.closed) return say("I'm already in the corner."); openMini(); return; }
     if (deskVoice(q)) return;
     if (/^(stop working|stop that|stop researching|stop filling( it)? in)$/.test(q)) { fetch('/api/agent/stop', { method: 'POST' }); return say('Stopping.'); }
+    if (/\b(gig desk|gig team|my gigs|freelance gigs?)\b|\bhow close am i to (my |the )?(goal|\$?\d+( dollars)?)\b/.test(q) && !/\b(find|look for|search|pause|stop|start)\b/.test(q)) { openGigs(); try { const j = await (await fetch('/api/gigs')).json(); return say(j.say || 'Here is your gig desk.'); } catch { return say('Here is your gig desk.'); } }
+    if (/^(find|look for|search for) (me )?(some |new )?(gigs?|freelance (gigs?|jobs?|work)|people hiring)( now)?$/.test(q)) { const j = await gpost('scout'); return say(j.say || "I couldn't start looking."); }
+    { const m = q.match(/^(?:set|change|make) my (?:money |gig )?goal (?:to )?\$?(\d{2,6})(?: dollars| bucks)?$/); if (m) { const j = await gpost('goal', { goal: Number(m[1]) }); gigPoll(false); return say(j.say); } }
+    if (/^(pause|stop) (the )?gig team$/.test(q)) { const j = await gpost('pause', { on: true }); return say(j.say); }
+    if (/^(start|resume|unpause) (the )?gig team$/.test(q)) { const j = await gpost('pause', { on: false }); return say(j.say); }
     if (/\b(show|open|see)( me)? (my )?money (projects|plans?)\b|^money projects$/.test(q)) { $('money').hidden = false; await moneyPoll(true); return say(moneyData.projects.length ? `You have ${moneyData.projects.length} money project${moneyData.projects.length > 1 ? 's' : ''}, and you've earned $${moneyData.total || 0} so far.` : "You don't have a money project yet. Tap Work on it on a money idea."); }
     { const m = q.match(/^(start|make|begin|create) a money project (for|to|on|about) (.+)$|^work on (.+) (for money|to make money)$/); if (m) { startMoney({ title: m[3] || m[4] }); return; } }
-    { const m = q.match(/^i (made|earned|got paid|got) \$?(\d+(?:\.\d{1,2})?)( dollars| bucks)?( from| on| for)? ?(.*)$/); if (m) { const j = await mpost('earned', { amount: Number(m[2]), name: m[5] || '' }); moneyPoll(false); return say(j.say); } }
+    { const m = q.match(/^i (made|earned|got paid|got) \$?(\d+(?:\.\d{1,2})?)( dollars| bucks)?( from| on| for)? ?(.*)$/); if (m) { const j = await mpost('earned', { amount: Number(m[2]), name: m[5] || '' }); moneyPoll(false); gigPoll(false); return say(j.say); } }
     if (/^how much (money )?(have i|did i) (made|make|earned|earn)( so far)?$/.test(q)) { await moneyPoll(false); return say(`You've logged $${moneyData.total || 0} from your money projects.`); }
     { const m = q.match(/^(go |please )?(research|find out about|look into|figure out|go find|work out|do|go to) (.+?) (in|with|using) (your|the|jarvis'?s?) browser$|^(use|with) (your|the) browser (to|and) (.+)$/); if (m) { m[3] = m[3] || m[9]; } if (m && m[3] && m[3].split(' ').length >= 2) { const j = await (await fetch('/api/agent/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ goal: m[3] }) })).json().catch(() => ({})); if (j.working) inbShow(''); return say(j.say || "I couldn't start."); } }
     if (/\b(close|hide|minimi[sz]e|shrink) (the |my )?(music( player)?|player|lyrics( page)?|song page)\b/.test(q) && !/\b(stop|pause)\b/.test(q)) { setMusicMin(true); return say(music && music.item ? 'Done. The music keeps playing, and the controls are in the top corner.' : 'Done.'); }
@@ -2567,6 +2589,74 @@ body.music-min #player{display:none!important}
   }
   setInterval(() => moneyPoll(false), 6000);
   $('moneyX').onclick = () => { $('money').hidden = true; };
+
+  // ---------- Gig desk (see server/gigs.js) ----------
+  let gigSince = Date.now() - 60000, gigData = null;
+  const gpost = (p, b) => fetch('/api/gigs/' + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) }).then(r => r.json()).catch(() => ({}));
+  const gEl = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const gBtn = (text, fn, main) => { const b = gEl('button', main ? 'main' : '', text); b.type = 'button'; b.onclick = fn; return b; };
+  const gCopy = text => { const b = gBtn('Copy', () => navigator.clipboard.writeText(text).then(() => { b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1500); }).catch(() => {})); return b; };
+  const gOpen = link => { inbPost('open', { url: link }); try { inbShow(new URL(link).hostname); } catch { inbShow(''); } };
+  function renderGigs() {
+    const g = gigData; if (!g || g.error) { $('gigNow').textContent = "The gig team isn't available right now."; return; }
+    $('gigGoal').innerHTML = ''; $('gigGoal').append(`$${g.total}`, gEl('small', '', `of your $${g.goal} goal`));
+    $('gigBar').firstChild.style.width = Math.min(100, g.total / g.goal * 100) + '%';
+    $('gigNow').textContent = g.paused ? 'The gig team is paused. Say "start the gig team" to pick it back up.' : g.working ? `Working: ${g.working}...` : g.kit ? 'I look for people hiring once a day. Say "find gigs" to look now.' : "I'm writing your gig kit first. It takes a few minutes.";
+    const body = $('gigBody'); body.textContent = '';
+    // Your part: only the things Jarvis never does for you.
+    body.append(gEl('h4', '', 'Your part'));
+    const ol = gEl('ol');
+    [g.kit ? 'Pick one site below and make your profile yourself, with the bio and a service from your kit.' : 'Wait for your gig kit (a bio, services and prices).',
+      g.sample ? 'Test your Roblox code sample in Studio, then show it to buyers.' : 'Make one short sample edit from your breakdown videos.',
+      'Read the hiring posts below, and send the pitches you like yourself.', 'Do the job, and when you get paid, say "I got paid" and how much.'].forEach(t => ol.append(gEl('li', '', t)));
+    body.append(ol);
+    body.append(gEl('h4', '', 'People hiring'));
+    if (!g.leads.length) body.append(gEl('p', '', g.kit ? 'Nothing yet today. I look once a day, or say "find gigs".' : 'I start looking once your gig kit is ready.'));
+    for (const l of g.leads) {
+      const c = gEl('div', 'gCard'); c.append(gEl('b', '', l.title), gEl('div', 'gMeta', [l.where, l.pay && `Pays: ${l.pay}`, l.status !== 'new' && { sent: 'You sent it', won: 'You got it' }[l.status]].filter(Boolean).join('  ·  ')));
+      if (l.why) c.append(gEl('p', '', l.why));
+      if (l.payout) c.append(gEl('p', '', `Payout: ${l.payout}`));
+      if (l.pitch) c.append(gEl('pre', '', l.pitch));
+      const b = gEl('div', 'gBtns');
+      if (l.pitch) b.append(gCopy(l.pitch));
+      b.append(gBtn('Open the post', () => gOpen(l.link), true));
+      if (l.status === 'new') b.append(gBtn('I sent it', async () => { await gpost('mark', { id: l.id, status: 'sent' }); gigPoll(true); }), gBtn('Not for me', async () => { const j = await gpost('mark', { id: l.id, status: 'skipped' }); say(j.say); gigPoll(true); }));
+      if (l.status === 'sent') b.append(gBtn('They hired me', async () => { const j = await gpost('mark', { id: l.id, status: 'won' }); say(j.say); gigPoll(true); }));
+      c.append(b); body.append(c);
+    }
+    body.append(gEl('h4', '', 'Log money you got'));
+    const lg = gEl('div'); lg.id = 'gigLog';
+    const amt = gEl('input'); amt.type = 'number'; amt.min = '1'; amt.step = '0.01'; amt.placeholder = 'Dollars'; amt.setAttribute('aria-label', 'Dollars');
+    const note = gEl('input'); note.type = 'text'; note.placeholder = 'What it was for'; note.setAttribute('aria-label', 'What it was for');
+    lg.append(amt, note, gBtn('Log it', async () => { const j = await gpost('earned', { amount: Number(amt.value), note: note.value }); say(j.say); gigPoll(true); }, true));
+    body.append(lg);
+    if (g.kit) {
+      body.append(gEl('h4', '', 'Your gig kit'));
+      const bio = gEl('div', 'gCard'); bio.append(gEl('b', '', 'Profile bio'), gEl('pre', '', g.kit.bio)); const bb = gEl('div', 'gBtns'); bb.append(gCopy(g.kit.bio)); bio.append(bb); body.append(bio);
+      for (const sv of g.kit.services) {
+        const c = gEl('div', 'gCard'), text = `${sv.title}\n\n${sv.desc}\n\n${sv.tiers.map(t => `${t.name}: $${t.price} - ${t.includes}`).join('\n')}`;
+        c.append(gEl('b', '', sv.name), gEl('pre', '', text)); const b = gEl('div', 'gBtns'); b.append(gCopy(text)); c.append(b); body.append(c);
+      }
+      if (g.kit.where.length) {
+        const c = gEl('div', 'gCard'); c.append(gEl('b', '', 'Where to list them'));
+        for (const w of g.kit.where) { const p = gEl('p', '', `${w.site}: ${w.why}${w.payout ? ` Payout: ${w.payout}` : ''}`); c.append(p); if (w.link) { const b = gEl('div', 'gBtns'); b.append(gBtn(`Open ${w.site}`, () => gOpen(w.link))); c.append(b); } }
+        body.append(c);
+      }
+      if (g.kit.samples.length) { const c = gEl('div', 'gCard'); c.append(gEl('b', '', 'Samples to show buyers')); g.kit.samples.forEach(sm => c.append(gEl('p', '', `${sm.name}: ${sm.what} ${sm.how}`))); if (g.sample) c.append(gEl('p', '', `Your Roblox code sample is saved in your Jarvis folder at ${g.sample}.`)); body.append(c); }
+      const more = gEl('div', 'gBtns'); more.append(gBtn('Find gigs now', async () => { const j = await gpost('scout'); say(j.say); }), gBtn('Write my kit again', async () => { const j = await gpost('kit'); say(j.say); })); body.append(more);
+    }
+  }
+  async function gigPoll(show) {
+    try {
+      const j = await (await fetch('/api/gigs?since=' + gigSince)).json(); gigData = j;
+      if (!$('gigs').hidden || show) renderGigs();
+      for (const e of j.events || []) { gigSince = Math.max(gigSince, e.at); toast({ kicker: 'Gig team', title: { kit: 'Gig kit ready', leads: 'People hiring', sample: 'Code sample ready', stuck: 'Gig team', none: 'Gig team' }[e.kind] || 'Gig team', text: e.text, yes: e.kind === 'kit' || e.kind === 'leads' ? 'Open it' : undefined, no: e.kind === 'kit' || e.kind === 'leads' ? 'Later' : undefined, onYes: () => openGigs(), onNo: () => {} }); }
+    } catch {}
+  }
+  function openGigs() { $('gigs').hidden = false; gigPoll(true); }
+  window.jarvisGigs = openGigs;
+  setInterval(() => gigPoll(false), 20000);
+  $('gigsX').onclick = () => { $('gigs').hidden = true; };
   async function startMoney(body) { const j = await mpost('start', body); say(j.say); moneyPoll(false); } // the browser panel opens by itself only if Jarvis needs a web page
   let agentSince = Date.now();
   setInterval(async () => {

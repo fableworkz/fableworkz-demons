@@ -56,7 +56,7 @@ export function isLongChat(q) {
   return t.split(/\s+/).length >= 16 || /^(explain|describe|write|plan|compare|summari[sz]e|help me (with|write|plan|figure|understand)|teach me|walk me through|break down|give me (a|some) (plan|list|ideas|tips|breakdown))\b|\b(step by step|in detail|pros and cons|what do you think about|tell me (all )?about|how does .+ work|why (does|do|is|are|did) )/.test(t);
 }
 
-export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null, desktop = null, wish = null, jbrowser = null, opps = null, inb = null, agent = null, money = null, ambient = null, projects = null, breakdowns = null, displays = null, load = null, perf = null, free = null }) {
+export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null, desktop = null, wish = null, jbrowser = null, opps = null, inb = null, agent = null, money = null, ambient = null, projects = null, breakdowns = null, displays = null, load = null, perf = null, free = null, gigs = null }) {
   const intentFull = intentParser({ env: process.env, fetchFn, brain, claude });
   // Claude first: on a PC like this one (12 GB of memory or less, or a local model that writes slowly), everyday chat goes
   // to Claude's quick model, which starts talking in a second or two, and the free local model is only the backup
@@ -442,7 +442,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
           if (url.pathname === '/api/money/setup') return send(res, 200, await money.setup(String(b.site || ''), { profile: !!b.profile, id: String(b.id || '') }));
           if (url.pathname === '/api/money/fill') return send(res, 200, await money.fill(String(b.id || ''), Number(b.draft) || 0));
           if (url.pathname === '/api/money/step') return send(res, 200, money.step(String(b.id || ''), Number(b.i), !!b.done));
-          if (url.pathname === '/api/money/earned') { const p = b.name ? money.findByName(String(b.name)) : null; return send(res, 200, money.earned(p ? p.id : b.id, b.amount, b.note)); }
+          if (url.pathname === '/api/money/earned') { const p = b.name ? money.findByName(String(b.name)) : null; if (!p && !b.id && gigs) return send(res, 200, gigs.earned(b.amount, b.name || b.note)); return send(res, 200, money.earned(p ? p.id : b.id, b.amount, b.note)); } // not a money project: it's gig money
         }
         return send(res, 404, { error: 'Not found.' });
       }
@@ -474,6 +474,20 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
       if (req.method === 'GET' && url.pathname === '/api/jbrowser/events') return send(res, 200, { events: jbrowser ? jbrowser.events(Number(url.searchParams.get('since')) || 0) : [] });
       if (req.method === 'POST' && url.pathname === '/api/jbrowser/open') { const { id, reveal } = await readJson(req); return send(res, 200, jbrowser ? await jbrowser.open(String(id || ''), !!reveal) : { say: 'My browser is off.' }); }
       // Money ideas Jarvis researched. Yes opens the page; signing up or sending anything stays with you.
+      // The gig desk (see gigs.js): what the gig team found and wrote, and your progress to the goal.
+      if (url.pathname.startsWith('/api/gigs')) {
+        if (!gigs) return send(res, 200, { error: 'off' });
+        if (req.method === 'GET' && url.pathname === '/api/gigs') return send(res, 200, { ...gigs.view(), say: gigs.say(), events: gigs.events(Number(url.searchParams.get('since')) || 0) });
+        if (req.method === 'POST') {
+          const b = await readJson(req);
+          if (url.pathname === '/api/gigs/mark') return send(res, 200, gigs.mark(String(b.id || ''), String(b.status || '')));
+          if (url.pathname === '/api/gigs/earned') return send(res, 200, gigs.earned(b.amount, b.note));
+          if (url.pathname === '/api/gigs/goal') return send(res, 200, gigs.setGoal(b.goal));
+          if (url.pathname === '/api/gigs/pause') return send(res, 200, gigs.pause(!!b.on));
+          if (url.pathname === '/api/gigs/scout') { gigs.scout().catch(() => {}); return send(res, 200, { say: "I'm looking for people hiring now. It takes a few minutes, and I'll tell you what I find." }); }
+          if (url.pathname === '/api/gigs/kit') { gigs.buildKit().catch(() => {}); return send(res, 200, { say: "I'm writing your gig kit now. I'll tell you when it's ready." }); }
+        }
+      }
       if (req.method === 'GET' && url.pathname === '/api/opps') return send(res, 200, opps ? { items: opps.open(), say: opps.summary() } : { items: [], say: 'Money ideas are off.' });
       if (req.method === 'POST' && url.pathname === '/api/opps/answer') { const { id, answer } = await readJson(req); return send(res, 200, opps ? await opps.answer(String(id || ''), ['yes', 'no', 'later', 'started'].includes(answer) ? answer : 'no') : { say: 'Money ideas are off.' }); }
       if (req.method === 'GET' && url.pathname === '/api/progress') return send(res, 200, { jobs: progress.list() });
