@@ -37,7 +37,7 @@ export const WHATS_NEW = 'New lately: I give you a heads up when my read on your
   'You can cut me off mid-sentence, I answer sooner when you stop talking, claps are more reliable, "brighten my lights" works, and the practice bots keep practicing all weekend. ' +
   'My free model only loads when Claude can\'t answer, to save memory; say "turn off the free model" to never use it. ' +
   'Say "good morning" for the lights, a song and a short brief, and "good night" to wind the room down. ' +
-  'My gig team is working toward your first $100 with freelance gigs: say "open my gig desk".';
+  'My gig team is working toward your first $100 with freelance gigs: say "open my gig desk". Tap Approve and send on a pitch, and I send it for you.';
 
 // Returns a reply, or null when the question is not about trading or stocks.
 export function answer(text, s) {

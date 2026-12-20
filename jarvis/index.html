@@ -2221,6 +2221,8 @@ body.music-min #player{display:none!important}
     }
     if (/^(find|look for|search for) (me )?(some |new )?(gigs?|freelance (gigs?|jobs?|work)|people hiring)( now)?$/.test(q)) { gigFollow = Date.now(); const j = await gpost('scout'); setTimeout(() => gigPoll(false), 1500); return say(j.say || "I couldn't start looking."); }
     { const m = q.match(/^(?:set|change|make) my (?:money |gig )?goal (?:to )?\$?(\d{2,6})(?: dollars| bucks)?$/); if (m) { const j = await gpost('goal', { goal: Number(m[1]) }); gigPoll(false); return say(j.say); } }
+    // Sending stays a click per pitch on the desk, so you always see exactly what goes out and to whom.
+    if (/^(send|approve|post) (all )?(my |the )?(gig )?(pitch(es)?|messages?)( for me)?$/.test(q)) { openGigs(); return say('Tap Approve and send on each pitch on the gig desk. I send one at a time, exactly as it shows, so you see what goes out and to whom.'); }
     if (/^(pause|stop) (the )?gig team$/.test(q)) { const j = await gpost('pause', { on: true }); return say(j.say); }
     if (/^(start|resume|unpause) (the )?gig team$/.test(q)) { const j = await gpost('pause', { on: false }); return say(j.say); }
     if (/\b(show|open|see)( me)? (my )?money (projects|plans?)\b|^money projects$/.test(q)) { $('money').hidden = false; await moneyPoll(true); return say(moneyData.projects.length ? `You have ${moneyData.projects.length} money project${moneyData.projects.length > 1 ? 's' : ''}, and you've earned $${moneyData.total || 0} so far.` : "You don't have a money project yet. Tap Work on it on a money idea."); }
@@ -2608,13 +2610,16 @@ body.music-min #player{display:none!important}
   const gEl = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const gBtn = (text, fn, main) => { const b = gEl('button', main ? 'main' : '', text); b.type = 'button'; b.onclick = fn; return b; };
   const gCopy = text => { const b = gBtn('Copy', () => navigator.clipboard.writeText(text).then(() => { b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1500); }).catch(() => {})); return b; };
+  const gHost = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+  // A button that does one approved thing on a site: it says what it's doing and can't be pressed twice meanwhile.
+  const gAct = (text, busyText, fn) => { const b = gBtn(text, async () => { if (b.disabled) return; b.disabled = true; b.textContent = busyText; try { await fn(); } finally { b.disabled = false; b.textContent = text; } }, true); return b; };
   const gOpen = link => { inbPost('open', { url: link }); try { inbShow(new URL(link).hostname); } catch { inbShow(''); } };
   function renderGigs() {
     const g = gigData; if (!g || g.error) { $('gigNow').textContent = "The gig team isn't available right now."; return; }
     $('gigGoal').innerHTML = ''; $('gigGoal').append(`$${g.total}`, gEl('small', '', `of your $${g.goal} goal`));
     $('gigBar').firstChild.style.width = Math.min(100, g.total / g.goal * 100) + '%';
     const st = g.status;
-    $('gigNow').textContent = g.paused ? 'The gig team is paused. Say "start the gig team" to pick it back up.' : g.working ? `Working now: ${g.working}...`
+    $('gigNow').textContent = g.acting ? `Working now: ${g.acting}... Watch it in my browser.` : g.paused ? 'The gig team is paused. Say "start the gig team" to pick it back up.' : g.working ? `Working now: ${g.working}...`
       : st && st.state === 'failed' ? `${st.what} didn't work last time: ${st.why} Tap Try again, or say "find gigs".`
       : g.kit ? 'I look for people hiring once a day. Say "find gigs" to look now.' : 'Your gig kit isn\'t written yet. Tap Start, or say "find gigs".';
     $('gigNow').classList.toggle('bad', !!(st && st.state === 'failed' && !g.working));
@@ -2623,9 +2628,9 @@ body.music-min #player{display:none!important}
     // Your part: only the things Jarvis never does for you.
     body.append(gEl('h4', '', 'Your part'));
     const ol = gEl('ol');
-    [g.kit ? 'Pick one site below and make your profile yourself, with the bio and a service from your kit.' : 'Wait for your gig kit (a bio, services and prices).',
+    [g.kit ? 'Sign up on one site below and sign in, in my browser. Then tap Approve and save, and I fill in and save your profile.' : 'Wait for your gig kit (a bio, services and prices).',
       g.sample ? 'Test your Roblox code sample in Studio, then show it to buyers.' : 'Make one short sample edit from your breakdown videos.',
-      'Read the hiring posts below, and send the pitches you like yourself.', 'Do the job, and when you get paid, say "I got paid" and how much.'].forEach(t => ol.append(gEl('li', '', t)));
+      `Read each pitch below and tap Approve and send on the ones you like. I send ${g.perDay || 5} a day at most, spaced out, so the site doesn't flag you.`, 'Do the job, and when you get paid, say "I got paid" and how much.'].forEach(t => ol.append(gEl('li', '', t)));
     body.append(ol);
     body.append(gEl('h4', '', 'People hiring'));
     if (!g.leads.length) body.append(gEl('p', '', g.kit ? 'Nothing yet today. I look once a day, or say "find gigs".' : 'I start looking once your gig kit is ready.'));
@@ -2633,13 +2638,26 @@ body.music-min #player{display:none!important}
       const c = gEl('div', 'gCard'); c.append(gEl('b', '', l.title), gEl('div', 'gMeta', [l.where, l.pay && `Pays: ${l.pay}`, l.status !== 'new' && { sent: 'You sent it', won: 'You got it' }[l.status]].filter(Boolean).join('  ·  ')));
       if (l.why) c.append(gEl('p', '', l.why));
       if (l.payout) c.append(gEl('p', '', `Payout: ${l.payout}`));
+      if (l.pitch && l.status === 'new') c.append(gEl('div', 'gMeta', `Goes to: the person who posted this, on ${l.where || gHost(l.link)} (${gHost(l.link)})`));
       if (l.pitch) c.append(gEl('pre', '', l.pitch));
       const b = gEl('div', 'gBtns');
+      // One click sends this one pitch: Jarvis opens the post, types exactly what's shown above and presses Send.
+      if (l.pitch && l.status === 'new') b.append(gAct('Approve and send', 'Sending...', async () => { inbShow(gHost(l.link)); const j = await gpost('send', { id: l.id }); say(j.say); gigPoll(true); }));
       if (l.pitch) b.append(gCopy(l.pitch));
-      b.append(gBtn('Open the post', () => gOpen(l.link), true));
-      if (l.status === 'new') b.append(gBtn('I sent it', async () => { await gpost('mark', { id: l.id, status: 'sent' }); gigPoll(true); }), gBtn('Not for me', async () => { const j = await gpost('mark', { id: l.id, status: 'skipped' }); say(j.say); gigPoll(true); }));
+      b.append(gBtn('Open the post', () => gOpen(l.link)));
+      if (l.status === 'new') b.append(gBtn('I sent it myself', async () => { await gpost('mark', { id: l.id, status: 'sent' }); gigPoll(true); }), gBtn('Not for me', async () => { const j = await gpost('mark', { id: l.id, status: 'skipped' }); say(j.say); gigPoll(true); }));
       if (l.status === 'sent') b.append(gBtn('They hired me', async () => { const j = await gpost('mark', { id: l.id, status: 'won' }); say(j.say); gigPoll(true); }));
-      c.append(b); body.append(c);
+      if (l.status === 'won' && !l.delivery) b.append(gAct('Draft the work', 'Drafting...', async () => { const j = await gpost('deliver', { id: l.id }); say(j.say); gigPoll(true); }));
+      c.append(b);
+      if (l.status === 'won' && l.delivery) {
+        c.append(gEl('div', 'gMeta', 'The work'), gEl('pre', '', l.delivery.plan));
+        c.append(gEl('div', 'gMeta', l.delivery.sentAt ? 'Delivery message (sent)' : `Delivery message. Goes to: the chat open in my browser${g.page ? ` (${g.page})` : ' (open your chat with the buyer first)'}`), gEl('pre', '', l.delivery.message));
+        const d = gEl('div', 'gBtns');
+        if (!l.delivery.sentAt) d.append(gAct('Approve and send', 'Sending...', async () => { inbShow(g.page || ''); const j = await gpost('deliver-send', { id: l.id }); say(j.say); gigPoll(true); }));
+        d.append(gCopy(l.delivery.message), gBtn('Draft it again', async () => { const j = await gpost('deliver', { id: l.id }); say(j.say); gigPoll(true); }));
+        c.append(d);
+      }
+      body.append(c);
     }
     body.append(gEl('h4', '', 'Log money you got'));
     const lg = gEl('div'); lg.id = 'gigLog';
@@ -2656,7 +2674,13 @@ body.music-min #player{display:none!important}
       }
       if (g.kit.where.length) {
         const c = gEl('div', 'gCard'); c.append(gEl('b', '', 'Where to list them'));
-        for (const w of g.kit.where) { const p = gEl('p', '', `${w.site}: ${w.why}${w.payout ? ` Payout: ${w.payout}` : ''}`); c.append(p); if (w.link) { const b = gEl('div', 'gBtns'); b.append(gBtn(`Open ${w.site}`, () => gOpen(w.link))); c.append(b); } }
+        for (const w of g.kit.where) {
+          const p = gEl('p', '', `${w.site}: ${w.why}${w.payout ? ` Payout: ${w.payout}` : ''}`); c.append(p);
+          if (w.link) {
+            c.append(gEl('div', 'gMeta', g.profiles && g.profiles[w.site] ? 'I filled in your profile here. Tap again to update it.' : `Approve and save fills your profile here with the bio and services below and presses Save. Sign up and sign in on ${w.site} yourself first.`));
+            const b = gEl('div', 'gBtns'); b.append(gAct('Approve and save', 'Filling in...', async () => { inbShow(gHost(w.link)); const j = await gpost('profile', { site: w.site }); say(j.say); gigPoll(true); }), gBtn(`Open ${w.site}`, () => gOpen(w.link))); c.append(b);
+          }
+        }
         body.append(c);
       }
       if (g.kit.samples.length) { const c = gEl('div', 'gCard'); c.append(gEl('b', '', 'Samples to show buyers')); g.kit.samples.forEach(sm => c.append(gEl('p', '', `${sm.name}: ${sm.what} ${sm.how}`))); if (g.sample) c.append(gEl('p', '', `Your Roblox code sample is saved in your Jarvis folder at ${g.sample}.`)); body.append(c); }

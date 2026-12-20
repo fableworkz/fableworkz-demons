@@ -84,3 +84,77 @@ test('when you ask, the team starts right away; a busy PC only holds the backgro
   const off = gigDesk({ root: tmp(), claude: { off: () => true }, now: () => t });
   assert.match(off.go().say, /asking Claude is turned off/);
 });
+
+// A fake browser page: a post with a message box and a Send button.
+function fakeBrowser({ box = true, sendBtn = true, host = 'www.reddit.com', sends = true } = {}) {
+  const log = []; let typed = '', url = '', boxText = '', page = 'A post';
+  return { log, inb: {
+    running: () => true, state: () => ({ url }), settle: async () => {}, working: () => {},
+    open: async u => { url = u.replace(/^https:\/\/[^/]+/, `https://${host}`); log.push(['open', u]); return { inapp: true }; },
+    pageText: async () => page,
+    messageBox: async () => box ? { x: 10, y: 20, filled: boxText.length } : null,
+    clickAt: async (x, y) => { log.push(['click', x, y]); if (x === 99 && sends) { log.push(['sent', boxText]); boxText = ''; } },
+    typeText: async t => { boxText += t; typed = t; log.push(['type', t]); },
+    boxHas: async t => boxText.includes(String(t).slice(0, 40)),
+    sendButton: async () => sendBtn ? { x: 99, y: 30, text: 'Send' } : null,
+  }, typed: () => typed };
+}
+
+test('Approve and send: one click sends exactly that pitch to that post, a few a day, spaced out', async () => {
+  const root = tmp(); let t = new Date(2026, 11, 21, 10, 0).getTime();
+  const claude = { off: () => false, limited: () => false, webThink: async p => /Scout/.test(p) ? JSON.stringify(LEADS) : JSON.stringify(KIT), think: async () => '["Hi! I can script your shop for $15.", "Hey, I can edit these for $10 each."]' };
+  const fb = fakeBrowser(), agentRuns = [];
+  const agent = { run: async o => { agentRuns.push(o); return { say: 'done' }; } };
+  const g = gigDesk({ root, claude, inb: fb.inb, agent, now: () => t, env: { GIG_SENDS_PER_DAY: 2, GIG_SEND_GAP_MIN: 10 }, wait: async () => {} });
+  g.go('scout'); while (g.busy()) await new Promise(r => setTimeout(r, 5));
+  const [a, b] = g.view().leads;
+  const r = await g.approveSend(a.id);
+  assert.match(r.say, /^Sent your pitch for "Edit my TikTok clips" on Reddit/);
+  assert.deepEqual(fb.log.find(x => x[0] === 'sent'), ['sent', a.pitch], 'exactly the pitch the desk showed');
+  assert.equal(g.view().leads.find(l => l.id === a.id).status, 'sent');
+  assert.equal(agentRuns.length, 0, 'the box was right there');
+  assert.equal((await g.approveSend(a.id)).say, 'That one is already sent.');
+  assert.match((await g.approveSend(b.id)).say, /spacing sends out.*about 10 minutes/);
+  t += 11 * 60000;
+  // b's link is on create.roblox.com, but the fake browser lands on reddit: a different site, so nothing is sent
+  assert.match((await g.approveSend(b.id)).say, /sent me to reddit\.com instead of the post, so I didn't send anything/);
+  assert.equal(g.view().sentToday, 1);
+});
+
+test('Approve and send stops instead of guessing: no box, no Send button, writing already there, or it did not go', async () => {
+  const mk = async (opts, agentSay = 'There is no way to message them here.') => {
+    const root = tmp(), fb = fakeBrowser(opts), agentRuns = [];
+    const g = gigDesk({ root, claude: { off: () => false, limited: () => false }, inb: fb.inb, agent: { run: async o => { agentRuns.push(o); return { say: agentSay }; } }, wait: async () => {} });
+    fs.mkdirSync(path.join(root, 'data'), { recursive: true });
+    const id = 'abc';
+    fs.writeFileSync(path.join(root, 'data', 'gigs.json'), JSON.stringify({ leads: [{ id, title: 'Edit my clips', where: 'Reddit', link: 'https://www.reddit.com/r/forhire/1', pitch: 'Hey, I can edit these for $10 each.', status: 'new' }] }));
+    const g2 = gigDesk({ root, claude: { off: () => false, limited: () => false }, inb: fb.inb, agent: { run: async o => { agentRuns.push(o); return { say: agentSay }; } }, wait: async () => {} });
+    return { r: await g2.approveSend(id), fb, agentRuns, g: g2 };
+  };
+  let x = await mk({ box: false });
+  assert.match(x.r.say, /couldn't find a way to message them/); assert.equal(x.agentRuns[0].mode, 'pitch', 'it tried to open the box first, without typing');
+  x = await mk({ box: false }, 'The page asks the user to log in first.');
+  assert.match(x.r.say, /wants you signed in before you can message/);
+  x = await mk({ sendBtn: false });
+  assert.match(x.r.say, /couldn't find its Send button\. Press Send yourself/); assert.ok(!x.fb.log.some(l => l[0] === 'sent'));
+  x = await mk({ sends: false });
+  assert.match(x.r.say, /still in the box, so it may not have gone/); assert.equal(x.g.view().leads[0].status, 'new', 'not marked sent');
+});
+
+test('Approve and save fills your profile with your kit; a job you got gets a plan and a delivery message', async () => {
+  const root = tmp(), runs = [];
+  const claude = { off: () => false, limited: () => false, webThink: async () => JSON.stringify(KIT), think: async p => /hired/.test(p) ? JSON.stringify({ plan: '1. Make the shop', message: 'Hi! Your shop is done.' }) : '[]' };
+  const fb = fakeBrowser();
+  const g = gigDesk({ root, claude, inb: fb.inb, agent: { run: async o => { runs.push(o); return { say: 'I filled in your bio and pressed Save.' }; } }, wait: async () => {} });
+  assert.match((await g.approveProfile('Roblox Talent Hub')).say, /Sign up and sign in there|isn't written yet/);
+  await g.buildKit();
+  const r = await g.approveProfile('Roblox Talent Hub');
+  assert.match(r.say, /^I filled in your bio and pressed Save\./);
+  assert.equal(runs[0].mode, 'gig'); assert.equal(runs[0].start, 'https://create.roblox.com/talent'); assert.match(runs[0].goal, /I edit short videos/);
+  assert.ok(g.view().profiles['Roblox Talent Hub']);
+  fs.writeFileSync(path.join(root, 'data', 'gigs.json'), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(root, 'data', 'gigs.json'), 'utf8')), leads: [{ id: 'w1', title: 'Shop system', where: 'Reddit', link: 'https://www.reddit.com/x', status: 'won', pitch: 'p' }] }));
+  const g2 = gigDesk({ root, claude, inb: fb.inb, agent: { run: async () => ({ say: '' }) }, wait: async () => {} });
+  assert.match((await g2.deliver('w1')).say, /plan and the delivery message for "Shop system" are on the gig desk/);
+  assert.match((await g2.sendDelivery('w1')).say, /^Sent your delivery message/);
+  assert.deepEqual(fb.log.find(x => x[0] === 'sent'), ['sent', 'Hi! Your shop is done.']);
+});

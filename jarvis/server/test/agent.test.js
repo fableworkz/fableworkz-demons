@@ -175,3 +175,19 @@ test('stops instead of going round in circles when the page stops changing', asy
   assert.ok(thinks <= 4, `gave up after ${thinks} tries`);
   assert.match(r.say, /going round in circles/);
 });
+
+test('gig desk modes: opening the message box never types or sends; saving an approved profile presses Save but never terms or paying', () => {
+  const els = [{ i: 0, tag: 'button', text: 'Message', field: false }, { i: 1, tag: 'button', text: 'Send', field: false }, { i: 2, tag: 'textarea', text: 'Write a message', field: true },
+    { i: 3, tag: 'button', text: 'Save & Continue', field: false }, { i: 4, tag: 'button', text: 'Publish', field: false }, { i: 5, tag: 'button', text: 'Add payout method', field: false },
+    { i: 6, tag: 'input', type: 'checkbox', text: 'I agree to the terms', field: true }, { i: 7, tag: 'button', text: 'Log in', field: false }, { i: 8, tag: 'button', text: 'Reply', field: false }];
+  assert.equal(vetoed({ action: 'click', i: 0 }, els, 'pitch'), null);
+  assert.equal(vetoed({ action: 'click', i: 8 }, els, 'pitch'), null, 'opening a reply box is fine');
+  assert.match(vetoed({ action: 'click', i: 1 }, els, 'pitch'), /yours to press/);
+  assert.match(vetoed({ action: 'type', i: 2, text: 'hi' }, els, 'pitch'), /only open the message box/);
+  assert.match(vetoed({ action: 'click', i: 7 }, els, 'pitch'), /yours to press/);
+  assert.equal(vetoed({ action: 'click', i: 3 }, els, 'gig'), null);
+  assert.equal(vetoed({ action: 'click', i: 4 }, els, 'gig'), null);
+  assert.match(vetoed({ action: 'click', i: 5 }, els, 'gig'), /yours to press/);
+  assert.match(vetoed({ action: 'click', i: 6 }, els, 'gig'), /terms box is yours/);
+  assert.match(vetoed({ action: 'click', i: 7 }, els, 'gig'), /yours to press/);
+});

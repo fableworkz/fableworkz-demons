@@ -6,13 +6,17 @@
 //            (a quick, cheap model), only ones open to an 18 year old that can pay out to you.
 //   Writer:  writes a short pitch for each request in your voice, from your gig kit.
 //   Tracker: the goal bar. You say what you got paid; Jarvis never looks at your Cash App or any account.
-// Jarvis never sends, posts, signs up, accepts terms, delivers or spends: it opens the page and you do those parts.
+// One button per item: the desk shows the whole pitch (or profile text, or delivery message) and who it goes to, with an
+// "Approve and send" button. Only that click, for that one item, makes Jarvis type it on the site and press Send or Save
+// for you. Nothing goes out in a batch or on its own, and sends are spaced out (a few a day) so the site doesn't flag you.
+// Signing up, signing in, terms, anything that pays or accepts a price, and proving you're human stay yours.
 // Kept in data/gigs.json; the code sample goes in data/gigs/.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { OFF_LIMITS } from './opportunities.js';
 import { progress } from './progress.js';
+import { isCheck } from './agent.js';
 
 const clean = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f<>]/g, ' ').trim().slice(0, n);
 const jsonIn = out => { const m = String(out || '').match(/[[{][\s\S]*[\]}]/); if (!m) return null; try { return JSON.parse(m[0]); } catch { return null; } };
@@ -75,6 +79,18 @@ export function pitchPrompt({ kit, leads, about = '' }) {
   ].filter(Boolean).join('\n\n');
 }
 
+// Drafts the work and the message you send with it, for a job you got.
+export function deliverPrompt({ kit, lead, details = '' }) {
+  return [
+    'You are the Writer on Jarvis\'s gig team. The user got hired for this job and needs to do it and deliver it.',
+    `The job: ${lead.title} (${lead.where}, pays: ${lead.pay || 'unknown'}).`,
+    details ? `What the buyer asked for, in the user's words:\n${details}` : '',
+    kit ? `Their gig kit:\n${JSON.stringify({ bio: kit.bio, services: kit.services.map(s => ({ name: s.name, tiers: s.tiers })) })}` : '',
+    'Write: a short plan to do the work (steps they can follow today; for a Roblox job include starter Luau code with --!strict and short comments), and a friendly delivery message in first person to send the buyer with the finished work, asking them to check it and pay as agreed. Only true things; no made-up details.',
+    'Reply with JSON only: {"plan":"the steps, and any code","message":"the delivery message"}',
+  ].filter(Boolean).join('\n\n');
+}
+
 export function samplePrompt() {
   return [
     'You are the Builder on Jarvis\'s gig team. Write one small, clean Roblox code sample (Luau) that a beginner freelancer can show buyers: a coin and shop system with a server-side purchase check (never trust the client), a RemoteFunction, and a DataStore save with pcall and retries.',
@@ -83,7 +99,7 @@ export function samplePrompt() {
   ].join('\n\n');
 }
 
-export function gigDesk({ root, claude = null, env = {}, now = () => Date.now(), busy = () => false, about = () => '' } = {}) {
+export function gigDesk({ root, claude = null, inb = null, agent = null, env = {}, now = () => Date.now(), busy = () => false, about = () => '', wait = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
   const file = path.join(root, 'data', 'gigs.json');
   let data = { goal: 100, kit: null, sample: '', leads: [], earned: [], lastScout: '', events: [], status: null, retryAt: 0 };
   try { data = { ...data, ...JSON.parse(fs.readFileSync(file, 'utf8')) }; } catch {}
@@ -146,7 +162,7 @@ export function gigDesk({ root, claude = null, env = {}, now = () => Date.now(),
     let pitches = null; try { pitches = jsonIn(await claude.think(pitchPrompt({ kit: data.kit, leads, about: about() }), { model: env.GIG_MODEL || 'sonnet' })); } catch {}
     for (const [i, l] of leads.entries()) data.leads.push({ ...l, id: crypto.randomBytes(5).toString('hex'), pitch: clean(Array.isArray(pitches) ? pitches[i] : '', 1500), status: 'new', at: now() });
     data.leads = data.leads.slice(-40); save(); done(true, 'Found people hiring');
-    event('leads', `${leads.length === 1 ? 'One new gig request' : `${leads.length} new gig requests`} ${Array.isArray(pitches) ? 'with pitches ready' : '(I couldn\'t write the pitches this time)'}. Read them on the gig desk, then send the ones you like yourself.`);
+    event('leads', `${leads.length === 1 ? 'One new gig request' : `${leads.length} new gig requests`} ${Array.isArray(pitches) ? 'with pitches ready' : '(I couldn\'t write the pitches this time)'}. Read them on the gig desk, and tap Approve and send on the ones you like.`);
     return leads.length;
   }
   // In the background every few minutes: builds the kit first, then the sample, then scouts once a day after 9 AM.
@@ -171,8 +187,117 @@ export function gigDesk({ root, claude = null, env = {}, now = () => Date.now(),
     return { say: steps[0] === 'kit' ? `Starting now: I'm writing your gig kit, which takes a few minutes${steps.includes('scout') ? ', then I\'ll look for people hiring' : ''}. You'll see it on the bar at the bottom.` : steps[0] === 'sample' ? "Starting now: I'm writing your Roblox code sample." : "I'm looking for people hiring now. It takes a few minutes, and I'll tell you what I find." };
   }
 
+  // ---- One button per item: you approve it, Jarvis does it on the site ----
+  // A few a day, spaced out, so the site doesn't see it as a bot (GIG_SENDS_PER_DAY, GIG_SEND_GAP_MIN).
+  const perDay = Number(env.GIG_SENDS_PER_DAY || 5), gapMs = Number(env.GIG_SEND_GAP_MIN || 10) * 60000;
+  let acting = '';
+  function pace() {
+    const today = (data.sends || []).filter(t => dayOf(t) === dayOf(now()));
+    if (today.length >= perDay) return `You've sent ${today.length} today, which is my limit so the site doesn't flag your account as a bot. I'll send more tomorrow.`;
+    const last = Math.max(0, ...(data.sends || []));
+    if (now() - last < gapMs) return `I'm spacing sends out so the site doesn't flag your account. The next one can go in about ${Math.ceil((gapMs - (now() - last)) / 60000)} minutes.`;
+    return '';
+  }
+  const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+  const signInWall = text => /\b(log ?in|sign ?in)\b.{0,40}\b(to (continue|reply|message|comment|chat|apply)|required)\b|\byou must be (logged|signed) in\b/i.test(String(text).slice(0, 4000));
+  // Types the approved text into the message box and presses that box's Send button, then checks it left the box.
+  async function typeAndSend(text, where) {
+    const box = await inb.messageBox();
+    if (!box) return { ok: false, why: 'no-box' };
+    if (box.filled) return { ok: false, say: `There's already writing in the message box on ${where}, so I didn't add to it. Clear it, then tap Approve and send again.` };
+    await inb.clickAt(box.x, box.y); await inb.typeText(text); await wait(400);
+    if (!(await inb.boxHas(text))) return { ok: false, say: `I couldn't type into the message box on ${where}. You can paste it yourself: it's copied on the desk.` };
+    const btn = await inb.sendButton();
+    if (!btn) return { ok: false, say: `I typed it into the message box on ${where}, but couldn't find its Send button. Press Send yourself, then tap "I sent it".` };
+    await inb.clickAt(btn.x, btn.y); await wait(1500);
+    if (await inb.boxHas(text)) return { ok: false, say: `I pressed ${btn.text || 'Send'} on ${where}, but your message is still in the box, so it may not have gone. Look at the panel; if it didn't send, press Send yourself.` };
+    return { ok: true, button: btn.text };
+  }
+  async function approveSend(id) {
+    const l = data.leads.find(x => x.id === String(id));
+    if (!l || !l.pitch) return { say: "That pitch isn't on the desk anymore." };
+    if (l.status !== 'new') return { say: 'That one is already sent.' };
+    if (!inb || !agent) return { say: "My browser isn't available, so I can't send it. Copy it and send it yourself." };
+    if (acting) return { say: `I'm still ${acting}. Tap it again in a minute.` };
+    const slow = pace(); if (slow) return { say: slow };
+    const where = l.where || hostOf(l.link);
+    acting = 'sending a pitch'; inb.working(true, 'Sending your pitch');
+    progress.set('gigs-send', { label: 'Sending your pitch', done: 0, total: 3, what: `Opening the post on ${where}` });
+    try {
+      const opened = await inb.open(l.link); if (!opened.inapp) return { say: opened.say };
+      if (inb.settle) await inb.settle();
+      let text = await inb.pageText();
+      if (isCheck(inb.state().url, text)) return { say: `${where} wants you to prove you're human. Do it in the panel, then tap Approve and send again.` };
+      progress.set('gigs-send', { label: 'Sending your pitch', done: 1, total: 3, what: 'Finding where to message them' });
+      let box = await inb.messageBox();
+      if (!box) {
+        inb.working(false);
+        const r = await agent.run({ goal: `Open a box to write a private message to the person who posted this: ${l.title}`, start: null, mode: 'pitch', max: 6 });
+        inb.working(true, 'Sending your pitch');
+        box = await inb.messageBox(); text = await inb.pageText();
+        if (!box) return { say: signInWall(text) || /sign ?in|log ?in/i.test(r.say || '') ? `${where} wants you signed in before you can message. Sign in in the panel, then tap Approve and send again.` : `I couldn't find a way to message them on ${where}. ${r.say || ''} Copy the pitch and send it yourself if you find a way.`.trim() };
+      }
+      const base = hostOf(l.link).split('.').slice(-2).join('.'), here = hostOf(inb.state().url);
+      if (base && !here.endsWith(base)) return { say: `${where} sent me to ${here || 'another page'} instead of the post, so I didn't send anything. If it's a sign-in page, sign in in the panel, then tap Approve and send again.` };
+      progress.set('gigs-send', { label: 'Sending your pitch', done: 2, total: 3, what: 'Typing and sending' });
+      const r = await typeAndSend(l.pitch, where);
+      if (!r.ok) return { say: r.say || `I couldn't find the message box on ${where}.` };
+      l.status = 'sent'; l.sentAt = now(); data.sends = [...(data.sends || []), now()].slice(-50); save();
+      event('sent', `Sent your pitch for "${l.title}" on ${where}. When they answer, reply in the panel or on the site.`);
+      return { ok: true, say: `Sent your pitch for "${l.title}" on ${where}. Check the panel to see it went through. When they answer, tell me "they hired me" if they do.` };
+    } catch { return { say: `Something went wrong on ${where}, so I stopped. Check the panel: if your pitch isn't sent, tap Approve and send again or send it yourself.` }; }
+    finally { acting = ''; inb.working(false); progress.end('gigs-send', 'Done'); }
+  }
+  // Fills your profile on one gig site with your kit, and presses Save (and Next or Publish where the site asks).
+  async function approveProfile(siteName, start) {
+    if (!data.kit) return { say: 'Your gig kit isn\'t written yet, so there\'s nothing to fill in. Say "find gigs" to start it.' };
+    if (!inb || !agent) return { say: "My browser isn't available, so I can't fill it in." };
+    if (acting) return { say: `I'm still ${acting}. Tap it again in a minute.` };
+    const w = data.kit.where.find(x => x.site.toLowerCase() === String(siteName || '').toLowerCase()) || null;
+    const url = /^https:\/\//.test(String(start || '')) ? String(start) : w && w.link;
+    if (!url) return { say: 'Which site? Open your profile page in my browser, then tap Approve and save again.' };
+    const k = data.kit;
+    const text = `Bio: ${k.bio}\n\n${k.services.map(sv => `${sv.name}\nGig title: ${sv.title}\nDescription: ${sv.desc}\nPackages: ${sv.tiers.map(t => `${t.name} $${t.price} (${t.includes})`).join('; ')}`).join('\n\n')}`;
+    acting = 'filling in your profile';
+    try {
+      const r = await agent.run({ goal: `Fill in the user's seller profile and gig listing on ${w ? w.site : hostOf(url)} with this approved text, then save it. If the page asks them to sign in or sign up first, use done and say so.\n\n${text}`, start: url, mode: 'gig', max: Number(env.GIG_PROFILE_STEPS || 18) });
+      data.profiles = { ...(data.profiles || {}), [w ? w.site : hostOf(url)]: now() }; save();
+      return { say: `${r.say} If it stopped partway, sign in or do the step it named in the panel, then tap Approve and save again.` };
+    } finally { acting = ''; }
+  }
+  // Drafts the work and the delivery message for a job you got.
+  async function deliver(id, details = '') {
+    const l = data.leads.find(x => x.id === String(id)); if (!l) return { say: "That job isn't on the desk anymore." };
+    if (!ready()) return { say: notReady() };
+    if (acting) return { say: `I'm still ${acting}. Try again in a minute.` };
+    acting = 'drafting the work';
+    try {
+      progress.set('gigs-deliver', { label: 'Drafting your delivery', done: 0, total: 1, what: l.title });
+      const j = jsonIn(await claude.think(deliverPrompt({ kit: data.kit, lead: l, details: clean(details, 1500) }), { model: env.GIG_MODEL || 'sonnet' }));
+      if (!j || !j.message) return { say: "I couldn't draft it this time. Try again in a minute." };
+      l.delivery = { plan: clean(j.plan, 12000), message: clean(j.message, 1500), at: now() }; save();
+      return { ok: true, say: `The plan and the delivery message for "${l.title}" are on the gig desk. Do the work, then open your chat with the buyer in my browser and tap Approve and send.` };
+    } catch { return { say: "I couldn't draft it this time." }; }
+    finally { acting = ''; progress.end('gigs-deliver', 'Done'); }
+  }
+  // Sends the delivery message in the chat that's open in Jarvis's browser (you open the chat with the buyer).
+  async function sendDelivery(id) {
+    const l = data.leads.find(x => x.id === String(id)); if (!l || !l.delivery) return { say: 'There\'s no delivery message for that job yet.' };
+    if (!inb || !inb.running()) return { say: 'Open your chat with the buyer in my browser first, then tap Approve and send.' };
+    if (acting) return { say: `I'm still ${acting}. Tap it again in a minute.` };
+    const where = hostOf(inb.state().url) || 'that page';
+    acting = 'sending your delivery'; inb.working(true, 'Sending your delivery');
+    try {
+      const r = await typeAndSend(l.delivery.message, where);
+      if (!r.ok) return { say: r.say || `I couldn't find a message box on ${where}. Open your chat with the buyer in my browser, then tap Approve and send again.` };
+      l.delivery.sentAt = now(); save();
+      return { ok: true, say: `Sent your delivery message on ${where}. Attach the files yourself if the site needs them. When they pay, tell me "I got paid" and how much.` };
+    } finally { acting = ''; inb.working(false); }
+  }
+
   const view = () => ({ goal: data.goal, total: total(), kit: data.kit, sample: data.sample, working: working || (chain ? 'Getting started' : ''), paused: !!data.paused, status: data.status,
-    leads: data.leads.filter(l => l.status !== 'skipped').slice(-12).reverse(), earned: data.earned.slice(-10).reverse(), events: data.events || [] });
+    leads: data.leads.filter(l => l.status !== 'skipped').slice(-12).reverse(), earned: data.earned.slice(-10).reverse(), events: data.events || [],
+    acting, page: inb && inb.running() && inb.state ? hostOf(inb.state().url) : '', sentToday: (data.sends || []).filter(t => dayOf(t) === dayOf(now())).length, perDay, profiles: data.profiles || {} });
 
   function say() {
     const t = total(), open = data.leads.filter(l => l.status === 'new').length, sent = data.leads.filter(l => l.status === 'sent').length, st = data.status;
@@ -187,7 +312,8 @@ export function gigDesk({ root, claude = null, env = {}, now = () => Date.now(),
   }
 
   return {
-    tick, go, buildKit, buildSample, scout, view, say, total, busy: () => !!(working || chain),
+    tick, go, buildKit, buildSample, scout, view, say, total, busy: () => !!(working || chain || acting), approveSend, approveProfile, deliver, sendDelivery,
+    browserPage: () => (inb && inb.running() ? inb.state().url : ''),
     // "I got paid 25 dollars for the intro edit": the only way money gets counted.
     earned(amount, note = '') {
       const n = Math.round(Number(amount) * 100) / 100;

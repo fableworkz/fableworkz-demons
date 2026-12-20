@@ -487,6 +487,11 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
           if (url.pathname === '/api/gigs/scout') return send(res, 200, gigs.go('scout')); // you asked: starts right away
           if (url.pathname === '/api/gigs/kit') return send(res, 200, gigs.go('kit'));
           if (url.pathname === '/api/gigs/go') return send(res, 200, gigs.go('auto'));
+          // One click on the desk, for one item you can see: Jarvis does it on the site.
+          if (url.pathname === '/api/gigs/send') return send(res, 200, await gigs.approveSend(String(b.id || '')));
+          if (url.pathname === '/api/gigs/profile') return send(res, 200, await gigs.approveProfile(String(b.site || ''), String(b.url || '')));
+          if (url.pathname === '/api/gigs/deliver') return send(res, 200, await gigs.deliver(String(b.id || ''), String(b.details || '')));
+          if (url.pathname === '/api/gigs/deliver-send') return send(res, 200, await gigs.sendDelivery(String(b.id || '')));
         }
       }
       if (req.method === 'GET' && url.pathname === '/api/opps') return send(res, 200, opps ? { items: opps.open(), say: opps.summary() } : { items: [], say: 'Money ideas are off.' });

@@ -242,6 +242,65 @@ export function inBrowser({ root, home = os.homedir(), env = process.env, platfo
       const r = await send('Runtime.evaluate', { returnByValue: true, expression: '(document.title + "\\n" + (document.body ? document.body.innerText : "")).replace(/\\n{3,}/g, "\\n\\n").slice(0, 7000)' });
       return (r.result && r.result.value) || '';
     },
+    // ---- For the gig desk's "Approve and send" (gigs.js) ----
+    // The best box on the page to write a message in (a textarea or a rich text box, also inside page widgets), scrolled
+    // into view. Search, email, name, password and code boxes are never picked.
+    async messageBox() {
+      if (!session) return null;
+      const r = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
+        const boxes = [], visit = root => root.querySelectorAll('*').forEach(el => { if (el.shadowRoot) visit(el.shadowRoot); if (el.matches('textarea,[contenteditable]:not([contenteditable=false]),[role=textbox]')) boxes.push(el); });
+        visit(document);
+        const label = el => [el.getAttribute('aria-label'), el.getAttribute('placeholder'), el.getAttribute('name'), el.id, el.getAttribute('data-placeholder')].filter(Boolean).join(' ').toLowerCase();
+        let best = null, bestScore = 0;
+        for (const el of boxes) {
+          if (el.disabled || el.readOnly || (el.parentElement && el.parentElement.closest('[contenteditable]:not([contenteditable=false])'))) continue; // the outer rich text box, not a line inside it
+          const l = label(el); if (/search|find|filter|email|e-mail|name|password|code|subject|title|url|link|phone|card/.test(l) && !/message|reply|comment|write/.test(l)) continue;
+          const st = getComputedStyle(el); if (st.visibility === 'hidden' || st.display === 'none') continue;
+          const b = el.getBoundingClientRect(); if (b.width < 60 || b.height < 16) continue;
+          const score = b.width * Math.min(b.height, 200) * (/message|reply|comment|write|proposal|cover|pitch|chat|describe|tell|respond/.test(l) ? 3 : 1);
+          if (score > bestScore) { best = el; bestScore = score; }
+        }
+        if (!best) return null;
+        best.scrollIntoView({ block: 'center' });
+        const b = best.getBoundingClientRect();
+        return { x: Math.round(b.left + Math.min(b.width / 2, 120)), y: Math.round(b.top + Math.min(b.height / 2, 20)), label: label(best).slice(0, 60), filled: String(best.value || best.innerText || '').trim().length };
+      })()` });
+      return (r.result && r.result.value) || null;
+    },
+    // Is this text in a writing box on the page? (Before Send: our pitch is there. After Send: it's gone from the box.)
+    async boxHas(text) {
+      if (!session) return false;
+      const t = JSON.stringify(String(text || '').replace(/\s+/g, ' ').trim().slice(0, 40));
+      const r = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => { let hit = false; const visit = root => root.querySelectorAll('*').forEach(el => { if (el.shadowRoot) visit(el.shadowRoot); if (!hit && el.matches('textarea,[contenteditable]:not([contenteditable=false]),[role=textbox]') && String(el.value || el.innerText || '').replace(/\\s+/g, ' ').includes(${t})) hit = true; }); visit(document); return hit; })()` });
+      return !!(r.result && r.result.value);
+    },
+    // The Send button that belongs to the box Jarvis just typed in: in the same form or close below or beside it.
+    // Only a plain Send, Reply, Comment, Post or Submit button; never one about paying, buying, signing up or agreeing.
+    async sendButton() {
+      if (!session) return null;
+      const r = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
+        const active = (() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; })();
+        if (!active) return null;
+        const ab = active.getBoundingClientRect(), btns = [];
+        const visit = root => root.querySelectorAll('*').forEach(el => { if (el.shadowRoot) visit(el.shadowRoot); if (el.matches('button,[role=button],input[type=submit]')) btns.push(el); });
+        visit(document);
+        let best = null, bestD = 1e9;
+        for (const el of btns) {
+          const t = String(el.innerText || el.value || el.getAttribute('aria-label') || el.getAttribute('title') || '').trim().replace(/\\s+/g, ' ').toLowerCase();
+          if (!/^(send|send message|send reply|reply|post reply|comment|post comment|post|submit|send proposal|message)$/.test(t)) continue;
+          if (el.disabled) continue;
+          const b = el.getBoundingClientRect(); if (b.width < 4 || b.height < 4) continue;
+          const sameForm = active.form && el.form === active.form || (active.closest('form') && active.closest('form').contains(el));
+          const d = Math.hypot((b.left + b.width / 2) - (ab.left + ab.width / 2), Math.max(0, b.top - ab.bottom, ab.top - b.bottom));
+          if (!sameForm && (d > 420 || b.top < ab.top - 60)) continue;
+          if ((sameForm ? d - 1000 : d) < bestD) { best = el; bestD = sameForm ? d - 1000 : d; }
+        }
+        if (!best) return null;
+        const b = best.getBoundingClientRect();
+        return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2), text: String(best.innerText || best.value || best.getAttribute('aria-label') || '').trim().slice(0, 30) };
+      })()` });
+      return (r.result && r.result.value) || null;
+    },
     // Moves Jarvis's cursor (drawn in the panel), then clicks or types where it is.
     async cursor(x, y, action = 'move') { push({ cursor: { x, y, action } }); await wait(action === 'move' ? 180 : 80); },
     async clickAt(x, y) {
