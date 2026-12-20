@@ -16,6 +16,9 @@ import { pickStocks } from './picker.js';
 import { advise } from './analysts.js';
 import { nightTrain, nightLine } from './night.js';
 
+// Big, busy stocks the bots also practice on after hours, a different handful each session (practice only).
+export const PRACTICE_POOL = ['AAPL', 'MSFT', 'AMZN', 'GOOGL', 'META', 'TSLA', 'AMD', 'NFLX', 'AVGO', 'JPM', 'V', 'KO', 'DIS', 'PLTR', 'UBER', 'INTC', 'COST', 'WMT', 'BAC', 'XOM', 'CRM', 'ORCL', 'SHOP', 'SNAP', 'RBLX', 'NKE', 'PYPL', 'SPY', 'QQQ', 'MU'];
+
 // Share of closed practice trades that made money, or null before any.
 export function winRate(pf) { const n = (pf.wins || 0) + (pf.losses || 0); return n ? Math.round(100 * (pf.wins || 0) / n) : null; }
 
@@ -217,8 +220,14 @@ export class Engine {
   async train(now) {
     const { state, cfg } = this;
     if (cfg.nightTrain === false || !this.broker.history) return null;
-    const syms = [...new Set([...cfg.symbols, ...(state.universe ? state.universe.picked : [])])].slice(0, 8);
-    let hist; try { hist = await this.broker.history(syms, cfg.trainDays || 10); } catch (e) { this.note(`Couldn't get past prices to practice on: ${e.message}`); return null; }
+    // Each session uses your stocks, today's picks and a rotating mix of big, busy stocks, on a different stretch of the
+    // last few weeks, so the bots learn from many stocks and many kinds of days instead of the same ten days over and over.
+    const k = state.trainRound = (state.trainRound || 0) + 1;
+    const pool = [...new Set([...(state.universe ? state.universe.picked : []), ...PRACTICE_POOL])].filter(x => !cfg.symbols.includes(x));
+    const want = Math.max(cfg.symbols.length, cfg.trainStocks || 16) - cfg.symbols.length, offset = (k * want) % Math.max(1, pool.length);
+    const syms = [...cfg.symbols, ...pool.slice(offset, offset + want), ...pool.slice(0, Math.max(0, offset + want - pool.length))].slice(0, cfg.trainStocks || 16);
+    const backDays = [0, 7, 14, 21][k % 4];
+    let hist; try { hist = await this.broker.history(syms, cfg.trainDays || 10, { backDays }); } catch (e) { this.note(`Couldn't get past prices to practice on: ${e.message}`); return null; }
     let r; try { r = nightTrain(state, cfg, hist, now); } catch (e) { this.note(`Practice run stopped: ${e.message}`); return null; }
     if (!r) return null;
     const n = state.night && !state.night.reported ? state.night : { sessions: 0, tested: 0, newLessons: 0, swapped: [], reported: false };
@@ -227,11 +236,12 @@ export class Engine {
     return r;
   }
 
-  // Overnight: a few more practice runs, one every two hours, while the market stays closed.
+  // While the market is closed (nights, weekends, holidays): a practice session about every hour, each on a different
+  // mix of stocks and a different stretch of past weeks, up to 16 sessions before the market opens again.
   async maybeTrainNight(now) {
-    const n = this.state.night;
-    if (n && !n.reported) { if (n.sessions >= 4 || now - (n.lastAt || 0) < 2 * 3600000) return; }
-    else if (n && now - (n.lastAt || 0) < 12 * 3600000) return;
+    const n = this.state.night, every = (this.cfg.trainEveryMin || 60) * 60000;
+    if (n && !n.reported) { if (n.sessions >= 16 || now - (n.lastAt || 0) < every) return; }
+    else if (n && now - (n.lastAt || 0) < every) return;
     await this.train(now);
   }
 
@@ -364,6 +374,7 @@ export class Engine {
       })),
       committee: state.committee ? { returnPct: +returnPct(state.committee.pf, state.prices).toFixed(3), trades: state.committee.pf.trades, winRate: winRate(state.committee.pf), maxDD: +((state.committee.pf.maxDD || 0) * 100).toFixed(2),
         holding: { ...state.committee.pf.positions }, votes: state.committee.votes || {}, value: +value(state.committee.pf, state.prices).toFixed(2) } : null,
+      practice: state.night ? { sessions: state.night.sessions, tested: state.night.tested, lastAt: state.night.lastAt || null, stocks: state.night.last ? state.night.last.symbols : 0, days: state.night.last ? state.night.last.days : 0, best: state.night.best || null } : null,
       proposals: state.proposals.slice(-20).reverse(),
       log: state.log.slice(-20).reverse(),
       lastReport: (state.reports || []).slice(-1)[0] || null,

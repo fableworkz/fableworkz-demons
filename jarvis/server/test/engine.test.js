@@ -248,3 +248,19 @@ test('an old population gets the new kinds and the committee, and the committee 
   assert.ok(sum.leaderboard.every(r => 'winRate' in r && 'maxDD' in r && r.kindName));
   assert.equal(orders.length, 0, 'nothing reached a broker');
 });
+
+test('after hours, each practice session uses a different mix of stocks and a different stretch of past weeks', async () => {
+  const cfg = { symbols: ['ANT', 'NVDA'], paperCash: 1000, minAgeMs: 0, costBps: 1, trainStocks: 8, trainDays: 2, trainEveryMin: 60 };
+  const state = initialState(cfg, 0); state.prices = {};
+  const asked = [];
+  const day0 = Date.UTC(2026, 11, 14, 14, 30);
+  const broker = { live: false, isOpen: async () => false, history: async (syms, days, opt) => { asked.push({ syms, backDays: opt.backDays }); return Object.fromEntries(syms.map(s => [s, Array.from({ length: 300 }, (_, m) => ({ t: day0 + m * 60000, c: 100 + Math.sin(m / 9) }))])); }, positions: async () => ({}) };
+  let t = Date.UTC(2026, 11, 19, 23);
+  const eng = new Engine({ broker, cfg, state, now: () => t });
+  for (let i = 0; i < 3; i++) { await eng.maybeTrainNight(t); t += 61 * 60000; }
+  assert.equal(asked.length, 3, 'about every hour while closed');
+  assert.ok(asked.every(a => a.syms.length === 8 && a.syms.includes('ANT') && a.syms.includes('NVDA')));
+  assert.notDeepEqual(asked[0].syms, asked[1].syms, 'a different mix each time');
+  assert.notEqual(asked[0].backDays, asked[1].backDays, 'a different stretch of past weeks');
+  assert.equal(eng.summary().practice.sessions, 3);
+});

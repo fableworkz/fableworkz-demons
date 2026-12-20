@@ -37,10 +37,11 @@ export function alpaca({ keyId, secret, live }) {
     },
     // Past 1-minute bars for warm-up practice: { SYMBOL: [{ t: ms, c: close }, ...] }, oldest first.
     // Asks for enough calendar days to cover the requested trading days, weekends included.
-    async history(symbols, tradingDays) {
-      const calendarDays = Math.ceil(tradingDays * 7 / 5) + 4;
-      const start = new Date(Date.now() - calendarDays * 86400000).toISOString();
-      const end = new Date(Date.now() - 16 * 60000).toISOString(); // free data is delayed 15 minutes
+    // backDays: how many calendar days before today the stretch ends, so practice can use older weeks too.
+    async history(symbols, tradingDays, { backDays = 0 } = {}) {
+      const calendarDays = Math.ceil(tradingDays * 7 / 5) + 4, endAt = Date.now() - backDays * 86400000 - 16 * 60000; // free data is delayed 15 minutes
+      const start = new Date(endAt - calendarDays * 86400000).toISOString();
+      const end = new Date(endAt).toISOString();
       const q = new URLSearchParams({ symbols: symbols.join(','), timeframe: '1Min', start, end, limit: '10000', feed: 'iex' });
       const out = Object.fromEntries(symbols.map(s => [s, []]));
       let token;

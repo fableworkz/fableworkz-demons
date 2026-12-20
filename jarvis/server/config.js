@@ -39,7 +39,7 @@ export function makeCfg(env) {
     tickMs: 60000,
     // The practice bots pick their own stocks each day (most traded and biggest movers), on top of TICKERS.
     pickStocks: env.PICK_STOCKS !== 'off',
-    maxPicks: Number(env.MAX_PICKS || 15),
+    maxPicks: Number(env.MAX_PICKS || 25),
     // On the paper (practice) account only, the top bot places its own practice orders and tells you why.
     // With ALPACA_LIVE=true this never happens: every real-money trade still waits for your yes in the app.
     autoPaper: env.AUTO_PAPER !== 'off',
@@ -48,6 +48,8 @@ export function makeCfg(env) {
     // While the market is closed, the bots practice on the last couple of weeks of prices (pretend money).
     nightTrain: env.NIGHT_TRAIN !== 'off',
     trainDays: Number(env.TRAIN_DAYS || 10),
+    trainStocks: Number(env.TRAIN_STOCKS || 16), // how many stocks each after-hours practice session uses
+    trainEveryMin: Number(env.TRAIN_EVERY_MIN || 60), // how often the bots practice while the market is closed
   };
 }
 

@@ -11,10 +11,19 @@ export const LESSON_MIN = 3;        // losses needed before a setup is avoided
 export const LESSON_MAX_AVG = -0.0005; // average result at or below -0.05% counts as a losing setup
 
 // Minutes since 9:30 New York time, from a timestamp.
+// (Making the time-zone formatter is slow, so it's made once, and each minute is worked out only once.)
+const NY = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
+const minuteCache = new Map();
 function minutesIntoSession(t) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
-    .formatToParts(new Date(t)).map(x => [x.type, x.value]));
-  return Number(p.hour) * 60 + Number(p.minute) - 570;
+  const key = Math.floor(t / 60000);
+  let m = minuteCache.get(key);
+  if (m === undefined) {
+    const p = Object.fromEntries(NY.formatToParts(new Date(key * 60000)).map(x => [x.type, x.value]));
+    m = Number(p.hour) * 60 + Number(p.minute) - 570;
+    if (minuteCache.size > 20000) minuteCache.clear();
+    minuteCache.set(key, m);
+  }
+  return m;
 }
 
 // Describes the market a decision is made in, in a few coarse buckets so lessons repeat.

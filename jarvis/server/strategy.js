@@ -30,6 +30,15 @@ export function ema(values, n) {
   for (let i = n; i < values.length; i++) e = values[i] * k + e * (1 - k);
   return e;
 }
+// The same, for every bar at once (null until there are n values): one pass, so it stays quick.
+export function emaSeries(values, n) {
+  const out = new Array(values.length).fill(null);
+  if (values.length < n) return out;
+  const k = 2 / (n + 1);
+  let e = 0; for (let i = 0; i < n; i++) e += values[i]; e /= n; out[n - 1] = e;
+  for (let i = n; i < values.length; i++) { e = values[i] * k + e * (1 - k); out[i] = e; }
+  return out;
+}
 // Relative Strength Index over n bars, from 0 to 100 (simple averages of gains and losses).
 export function rsi(values, n) {
   if (values.length < n + 1) return null;
@@ -84,8 +93,9 @@ export function signal(variant, closes) {
   if (variant.kind === 'macd') {
     // The gap between a fast and a slow average, compared with its own 9-bar average, as a share of the price.
     if (closes.length < variant.slow + 10) return 'hold';
-    const gaps = [];
-    for (let i = closes.length - 10; i <= closes.length; i++) { const part = closes.slice(0, i); gaps.push(ema(part, variant.fast) - ema(part, variant.slow)); }
+    const win = closes.length > variant.slow * 4 + 11 ? closes.slice(-(variant.slow * 4 + 11)) : closes; // older prices barely count, so a window is enough
+    const f = emaSeries(win, variant.fast), sl = emaSeries(win, variant.slow), gaps = [];
+    for (let i = win.length - 11; i < win.length; i++) gaps.push(f[i] - sl[i]);
     const line = gaps[gaps.length - 1], sig = ema(gaps, 9);
     if (sig === null) return 'hold';
     const edge = variant.threshold * last;
