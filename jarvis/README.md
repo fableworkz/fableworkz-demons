@@ -333,3 +333,11 @@ While Jarvis listens, the line under the core and the core itself move with your
 
 "Performance mode" (or "reduce lag") makes Jarvis use as little of your PC as it can, and everything still works: no animations or glass blur, a smaller, slower core, Claude's quick model answers instead of loading the free model, money idea and wish list hunts pause, practice on past prices runs every 3 hours, and the live picture of Jarvis's browser updates less often. It's remembered after a restart. "Performance mode off" brings everything back.
 
+## Music look and lights
+
+- Song changes: a light sweep crosses the screen, the cover flips in and the title slides up. The cover glows with the beat, and the lyrics glide line by line again, even when the PC is busy (performance mode turns the extras off but keeps the lyrics gliding).
+- The pulse follows only the song: when you talk (or Jarvis listens or talks), the beat hits wait a moment. Between beats the room stays bright (85% unless you ask for a stronger pulse), and "reset the pulse" goes back to normal.
+- A new song's colour blends in over about 2 seconds while the beats keep going, and colour changes you ask for glide in instead of cutting. Big beats only flash toward white if you say "flash on the beat".
+- Chill or hype: calm songs get a slow breathing glow and a soft colour drift instead of beat hits. Jarvis picks by how the song sounds in its first 20 seconds, and remembers what you say for a song: "chill lights" or "hype lights" ("chill lights for every song" or "hype lights for every song" for all of them, "auto song lights" to let it pick again).
+- "Play my playlist" plays the playlist you picked. Say "my playlist is" and its name once; it's kept on this PC only.
+

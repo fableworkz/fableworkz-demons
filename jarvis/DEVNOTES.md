@@ -33,3 +33,5 @@ Short notes on how the parts fit, for whoever works on the code next. Not read b
 - Claude voice: claudeOn() -> pickClaudeVoice (natural/en-US ranking), "change Claude's voice" cycles (jarvis_claude_voice). Beat white flash only with jarvis_flash=on.
 - Voice meter: micMeter() inside drawWave (own getUserMedia analyser, released 5 s after listening ends), #heard shows interim words; tone() beep/gotIt/doneListening, jarvis_sounds=off.
 - Performance mode: perf.js (data/perf.json) via POST /api/perf; claudeFirst, opps/wish paused, engine.practiceEvery 3, inb.setLite frame gap 300 ms; page liteOn() orb 220 pts/350 ms; pcStats every 15 s.
+- Music lights: pulse voice-hold (300-3000 Hz jump, speaking, listening), pulseLow default 85 (55-95), power gamma 1.6, colourFade blend in lightsFollow (2 s), lights.handle glides colour (LIGHTS_GLIDE_MS, 0 = off). Chill style: lightStyle() from jarvis_light_style (per song id), jarvis_light_style_all, or feelSong() first 20 s; breath + hueTurn drift. Song change: #stage.song-in; --beat var. Auto-busy uses body.busy (blur off only).
+- spotify.js: act 'mine' / 'setMine', data/my-playlist.json.
