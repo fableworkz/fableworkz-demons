@@ -289,3 +289,12 @@ It uses your Claude plan, like the rest of Jarvis's Claude features.
 ## Knowing when you're done
 
 When Jarvis is waiting for your answer, a goodbye ends the conversation and the mic goes back to waiting for "Hey Jarvis": "thanks", "that's all I needed", "nah I'm good", "alright bye Jarvis", "good night". If you say more in the same breath, like "thanks, now play some music", it keeps going. A "no" to a yes-or-no question is still an answer. Questions like "anything else?" at the end of an answer don't keep the mic open.
+
+## Cutting Jarvis off
+
+While Jarvis is talking you can cut in: say "Jarvis" and what you want, or just "stop", "wait" or "hold on", and it stops mid-sentence and listens. If you talk over an answer to something you just asked, it stops and takes what you said as your next request. Its own voice coming back through the mic doesn't count, and over a heads up it gave on its own, other voices (like a TV) only stop it.
+
+## Claps
+
+A double clap wakes Jarvis from inactive mode and puts your lights back. Every bit of sound is checked on the audio thread now, so a quick clap can't slip through, even when Jarvis isn't the window in front. Say "clap test" to check that your mic hears your claps. If Jarvis was restarted while you were away, a clap brings lights stuck at the dim away level back to full, and after a clap the time-of-day lighting leaves them alone for a while. "Brighten my lights" turns them all the way up.
+

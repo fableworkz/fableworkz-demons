@@ -307,10 +307,10 @@ export class Engine {
   }
 
   // While the market is closed (nights, weekends, holidays): a practice session about every hour, each on a different
-  // mix of stocks and a different stretch of past weeks, up to 16 sessions before the market opens again.
+  // mix of stocks and a different stretch of past weeks, up to 72 sessions (a whole weekend) before the market opens again.
   async maybeTrainNight(now) {
     const n = this.state.night, every = (this.cfg.trainEveryMin || 60) * 60000;
-    if (n && !n.reported) { if (n.sessions >= 16 || now - (n.lastAt || 0) < every) return; }
+    if (n && !n.reported) { if (n.sessions >= (this.cfg.maxPracticeSessions || 72) || now - (n.lastAt || 0) < every) return; }
     else if (n && now - (n.lastAt || 0) < every) return;
     await this.train(now);
   }

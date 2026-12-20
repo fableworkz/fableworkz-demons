@@ -455,9 +455,9 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
       if (req.method === 'POST' && url.pathname === '/api/lights/idle') { // inactive mode dims the room, a double clap brings it back
         let body = '';
         for await (const chunk of req) { body += chunk; if (body.length > 200) throw new Error('Too long.'); }
-        const { on } = JSON.parse(body || '{}');
+        const { on, clap } = JSON.parse(body || '{}');
         if (!lights || !lights.idle) return send(res, 200, { ok: false, error: 'no_lights' });
-        return send(res, 200, await lights.idle(!!on));
+        return send(res, 200, await lights.idle(!!on, { clap: !!clap }));
       }
       if (req.method === 'POST' && url.pathname === '/api/lights') {
         let body = '';

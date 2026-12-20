@@ -32,5 +32,7 @@ test('everyday trading questions get plain answers', () => {
   assert.match(answer('what can you do', s), /how is paper trading going/);
   assert.equal(answer('tell me about dinosaurs', s), null);
   assert.match(answer('how is paper trading going', null), /isn't running/);
-  assert.match(answer('how is paper trading going', { ...s, marketOpen: false }), /market is closed right now/);
+  assert.match(answer('how is paper trading going', { ...s, marketOpen: false }), /market is closed, so there are no live practice trades/);
+  assert.match(answer('how is paper trading going', { ...s, marketOpen: false, practice: { sessions: 5, tested: 40 } }), /practicing on past prices: 5 sessions so far, 40 strategies tested/);
+  assert.doesNotMatch(answer('how is paper trading going', { ...s, marketOpen: false }), /resting/);
 });

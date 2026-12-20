@@ -264,3 +264,15 @@ test('after hours, each practice session uses a different mix of stocks and a di
   assert.notEqual(asked[0].backDays, asked[1].backDays, 'a different stretch of past weeks');
   assert.equal(eng.summary().practice.sessions, 3);
 });
+
+test('practice keeps going through a whole weekend, not just the first 16 hours', async () => {
+  const cfg = { symbols: ['ANT'], paperCash: 1000, minAgeMs: 0, costBps: 1, trainStocks: 2, trainDays: 1, trainEveryMin: 60 };
+  const state = initialState(cfg, 0); state.prices = {};
+  let calls = 0;
+  const day0 = Date.UTC(2026, 11, 14, 14, 30);
+  const broker = { live: false, isOpen: async () => false, history: async syms => { calls++; return Object.fromEntries(syms.map(s => [s, Array.from({ length: 120 }, (_, m) => ({ t: day0 + m * 60000, c: 100 + Math.sin(m / 9) }))])); }, positions: async () => ({}) };
+  let t = Date.UTC(2026, 11, 19, 22);
+  const eng = new Engine({ broker, cfg, state, now: () => t });
+  for (let i = 0; i < 30; i++) { await eng.maybeTrainNight(t); t += 61 * 60000; }
+  assert.equal(calls, 30);
+});

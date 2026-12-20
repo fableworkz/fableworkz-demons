@@ -61,7 +61,11 @@ export function answer(text, s) {
   const best = board[0] || null, worst = board[board.length - 1] || null;
   const syms = s.symbols || [];
   const named = syms.filter(sym => new RegExp(`\\b${sym.toLowerCase()}\\b`).test(t));
-  const closedNote = s.marketOpen === false ? ' The market is closed right now, so the bots are resting until it opens.' : '';
+  // Market closed: no live practice trades, but the bots keep practicing on past prices about every hour.
+  const pr = s.practice;
+  const closedNote = s.marketOpen === false ? (pr && pr.sessions
+    ? ` The market is closed, so there are no live practice trades right now, but the bots are practicing on past prices: ${pr.sessions} session${pr.sessions === 1 ? '' : 's'} so far, ${pr.tested} strategies tested.`
+    : ' The market is closed, so there are no live practice trades right now. The bots practice on past prices about every hour until it opens.') : '';
 
   const priceOf = sym => {
     const p = s.prices && s.prices[sym], o = s.dayOpen && s.dayOpen[sym];

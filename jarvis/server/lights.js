@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 
-export const LIGHT_WORDS = /\b(lights?|lamp|leds?|led strip|room|brighter|dimmer|brightness|brightest|dimmest)\b/i;
+export const LIGHT_WORDS = /\b(lights?|lamp|leds?|led strip|room|brighter|brighten|dimmer|brightness|brightest|dimmest)\b/i;
 
 const COLORS = {
   red: [255, 0, 0], orange: [255, 100, 0], yellow: [255, 200, 0], gold: [255, 170, 0],
@@ -33,11 +33,13 @@ export function parseLights(text, now = { on: true, rgb: [255, 255, 255], bright
   else if (/\b(half|halfway)\b/.test(t)) next.brightness = 50;
   else if (/\b(min|minimum|lowest|dimmest|all the way down)\b/.test(t)) next.brightness = 5;
   else if (/\b(full|max|maximum|brightest|all the way up)\b/.test(t)) next.brightness = 100;
+  // "Brighten my lights", "make the lights bright", "light up the room": all the way up.
+  else if (/\bbrighten\b|\bbright\b|\blight (up|it up)\b/.test(t)) next.brightness = 100;
   else if (/\b(brighter|more light|turn (it|them) up|brightness up)\b/.test(t)) next.brightness = Math.min(100, (now.brightness || 100) + 25);
   else if (/\b(dimmer|darker|dim|turn (it|them) down|brightness down|lower)\b/.test(t)) next.brightness = Math.max(5, (now.brightness || 100) - 25);
   else if (/\b(low|soft|night ?light)\b/.test(t)) next.brightness = 20;
   if (next.brightness !== now.brightness) { next.on = true; what.push(`at ${next.brightness} percent`); }
-  const asked = /\b(brighter|more light|turn (it|them) up|brightness up|full|max|maximum|brightest)\b/.test(t) ? 'up'
+  const asked = /\b(brighter|brighten|bright|more light|turn (it|them) up|brightness up|full|max|maximum|brightest)\b/.test(t) ? 'up'
     : /\b(dimmer|darker|dim|turn (it|them) down|brightness down|min|minimum|lowest|dimmest)\b/.test(t) ? 'down' : null;
   // Already at the top or bottom by my count: send it anyway, since the lights may have been changed from the phone app.
   if (!what.length && asked) {
@@ -262,16 +264,21 @@ export function lightController({ root, env = process.env, spawnFn = spawn, step
     // What the lights are doing, for the time-of-day lighting: it leaves them alone while music drives them,
     // while the room is dimmed for being away, and for 2 hours after you set them yourself.
     status: () => ({ on: state.on, rgb: [...state.rgb], brightness: state.brightness, music: !!musicBefore, musicAt, idle: !!idleBefore, manualAt }),
-    async idle(on) {
+    async idle(on, { clap = false } = {}) {
       if (on) {
         if (idleBefore || !state.on) return { ok: true }; // already dim, or the lights are off
         idleBefore = { ...state };
         const r = await this.fade({ rgb: state.rgb, brightness: Math.min(8, state.brightness), ms: 4000, everyMs: 500 });
         return { ok: r.ok !== false };
       }
-      if (!idleBefore) return { ok: true };
-      const b = idleBefore; idleBefore = null;
-      const r = await this.fade({ rgb: b.rgb, brightness: b.brightness, ms: 1500, everyMs: 300 });
+      // Waking up: back to how they were. If Jarvis restarted while you were away it can't know that, so lights
+      // left at the dim "away" level come back bright. A clap counts as you choosing, so the time-of-day lighting
+      // leaves them alone for a while afterwards.
+      let b = idleBefore; idleBefore = null;
+      if (!b) { if (!(state.on && state.brightness <= 8)) return { ok: true }; b = { rgb: state.rgb, brightness: 100 }; }
+      if (clap) manualAt = Date.now();
+      let r = await this.fade({ rgb: b.rgb, brightness: b.brightness, ms: 1200, everyMs: 300 });
+      if (r.ok === false) { await sleep(400); r = await send({ on: true, rgb: b.rgb, brightness: b.brightness, effect: null }); if (r.ok) state = { on: true, rgb: [...b.rgb], brightness: b.brightness }; } // Bluetooth hiccup: one more try, straight to the end
       return { ok: r.ok !== false };
     },
     stop() { if (proc) proc.kill(); },

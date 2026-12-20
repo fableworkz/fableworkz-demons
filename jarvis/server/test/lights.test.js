@@ -159,6 +159,25 @@ test('inactive mode dims the room and a clap puts it back as it was', async () =
   await l.idle(true); await l.idle(false); assert.equal(sent.length, 0, 'lights that are off stay off');
 });
 
+test('a clap after a restart brings stuck-dim lights back bright, and holds off the time-of-day lighting', async () => {
+  const sent = [];
+  const spawnFn = fakeSpawn((cmd, c, p) => { sent.push(c); setTimeout(() => p.stdout.emit('data', JSON.stringify({ ok: true }) + '\n'), 1); });
+  const l = lightController({ root: '/j', env: {}, spawnFn, sleep: async () => {} });
+  await l.handle('make my room blue at 5 percent'); // looks like the away dim, with nothing saved (as after a restart)
+  sent.length = 0;
+  await l.idle(false, { clap: true });
+  assert.equal(sent.at(-1).brightness, 100);
+  assert.ok(Date.now() - l.status().manualAt < 1000);
+});
+
+test('"brighten my lights" turns them all the way up', async () => {
+  const { parseLights } = await import('../lights.js');
+  const now = { on: true, rgb: [255, 0, 0], brightness: 30 };
+  for (const t of ['brighten my lights', 'brighten up the room', 'make the lights bright', 'light up the room']) assert.equal(parseLights(t, now).state.brightness, 100, t);
+  assert.equal(parseLights('make the lights brighter', now).state.brightness, 55);
+  assert.equal(parseLights('brighten my lights', { ...now, brightness: 100 }).state.brightness, 100);
+});
+
 test('when the music takes over, a slow fade (like the time-of-day lighting) stops at once', async () => {
   const sent = [];
   const spawnFn = fakeSpawn((cmd, c, p) => { sent.push(c); p.stdout.emit('data', JSON.stringify({ ok: true }) + '\n'); });

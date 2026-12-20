@@ -34,3 +34,6 @@ Commands Jarvis understands (examples): "play Blinding Lights by The Weeknd", "p
 - Watchlist: parseWatch(text) in engine.js; engine.watch(sym,on) keeps state.watchlist (max 15), adds to universe() and analysts.setSymbols, not to cfg.symbols (same rules as the daily picks).
 - Projects: server/projects.js reads ~/.claude/projects/*/*.jsonl (cwd, summary, last ask). /api/projects, /api/projects/voice; work tokens 'proj-' confirmed via /api/computer {token,yes} (frontend toast + pendingYes). ASK_ARGS plan mode read-only, WORK_ARGS acceptEdits with Bash disallowed. Prompt via stdin; done -> engine.update('project').
 - Conversation end: convoEnds() in index.html (closers + fillers), 'anything else?' isn't needsAnswer.
+- Barge-in: bargeIn()/cutOff() in index.html; STOP_WORDS; cutAt skips the echo window; talk-over only becomes a command within 60s of lastCmdAt.
+- Claps: AudioWorklet 'jarvis-clap' from a Blob (CLAP_CODE), analyser fallback; 'clap test' via window.jarvisClapCheck; /api/lights/idle {on, clap}; lights.idle(false) restores stuck-dim (<=8) to 100 and sets manualAt on clap.
+- Practice cap per closed period: cfg.maxPracticeSessions || 72.

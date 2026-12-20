@@ -1918,6 +1918,13 @@ body.music-min #player{display:none!important}
       return say(r && r.say ? r.say : "I couldn't reach the black window.");
     }
     pendingYes = null;
+    if (/^\W*(clap test|test (the |my )?claps?|can you hear (me |my )?clap(ping)?)\W*$/.test(q) && window.jarvisClapCheck) {
+      say("Clap twice, like you would to wake me. I'm listening for 10 seconds.");
+      const r = await window.jarvisClapCheck();
+      if (!r) return say("I can't run the clap test right now.");
+      const heard = r.claps + r.doubles * 2;
+      return say(r.doubles ? `Got it. I heard ${r.doubles === 1 ? 'a double clap' : r.doubles + ' double claps'}, so clapping twice will wake me.` : heard ? `I heard ${heard === 1 ? 'one clap' : heard + ' claps'}, but not two close together. Clap twice, about half a second apart.` : "I didn't hear any claps. Check that Chrome can use your mic, or clap a bit louder or closer.");
+    }
     // Your Claude Code projects: "list my projects", "how's my fable workz project going", "have my jarvis project fix the typo".
     if (/\bprojects?\b/.test(q)) {
       let pr = null; try { pr = await (await fetch('/api/projects/voice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw }) })).json(); } catch {}
@@ -1997,7 +2004,7 @@ body.music-min #player{display:none!important}
     if (/\b(test|try)\b.*\bprojector\b|\bprojector (test|tests)\b(?! \d)/.test(q) && !/\b(test|number) \d/.test(q)) return projectorTest();
     if (/\b(test|number) \d{1,2}\b/.test(q) && /\b(work(ed|s)?|it was|use|right one|that one)\b/.test(q) && await lights(raw)) return;
     if (/\bnone of (them|the tests)\b/.test(q) && await lights(raw)) return;
-    if (!memoryAsk && (/\b(lights?|lamp|leds?|room|bluetooth|mirror|projector|brighter|dimmer|brightness|brightest|dimmest)\b/.test(q) || /\bscan\b/.test(q)) && await lights(raw)) return;
+    if (!memoryAsk && (/\b(lights?|lamp|leds?|room|bluetooth|mirror|projector|brighter|brighten|dimmer|brightness|brightest|dimmest)\b/.test(q) || /\bscan\b/.test(q)) && await lights(raw)) return;
     if (/\b(chart|graph)\b/.test(q)) {
       const syms = tstate ? tstate.symbols : ['ANT', 'NVDA'];
       const sym = syms.find(x => new RegExp('\\b' + x.toLowerCase() + '\\b').test(q)) || (/nvidia/.test(q) && 'NVDA') || (/anthropic/.test(q) && 'ANT') || syms[0];
@@ -3126,8 +3133,9 @@ body.music-min #player{display:none!important}
   }
   window.jarvisFindWake = findWake;
   const words = t => String(t).toLowerCase().match(/[a-z0-9']+/g) || [];
+  let cutAt = 0; // when you last cut Jarvis off: what you say right after is you, not its echo
   function isEcho(heard) { // the mic picked up Jarvis's own voice
-    if (speaking || Date.now() - talkEnd < 1500) return true;
+    if (speaking || (Date.now() - talkEnd < 1500 && Date.now() - cutAt > 3000)) return true;
     const h = words(heard), said = new Set(words(lastSaid));
     return h.length >= 3 && h.filter(w => said.has(w)).length / h.length >= 0.7;
   }
@@ -3138,7 +3146,8 @@ body.music-min #player{display:none!important}
     rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 5; rec.lang = 'en-US';
     let wakeOn = localStorage.getItem('jarvis_wake') !== 'off', running = false, blocked = false, commandUntil = 0, wokeAt = 0, retry = 250, interimWoke = -1, lastHeardAt = Date.now();
     const listening = () => Date.now() < commandUntil;
-    const early = { i: -1, text: '', timer: null, done: -1 };
+    const early = { i: -1, text: '', timer: null, done: -1, cut: -1 };
+    let lastCmdAt = 0;
     // Conversation: when Jarvis asks you something out loud, it keeps listening for your answer,
     // so you don't need "Hey Jarvis" again. It ends after about 8 quiet seconds, or when you say "that's all" or "thanks".
     // "No follow-ups" turns this off, "keep the conversation going" turns it back on.
@@ -3194,7 +3203,7 @@ body.music-min #player{display:none!important}
     const alts = r => Array.from({ length: r.length || 0 }, (_, k) => (r[k] && r[k].transcript || '').trim()).filter(Boolean);
     function wakeIn(r) { for (const t of alts(r)) { const m = findWake(t); if (m) return { text: t, m }; } return null; }
     function heardCommand(text) {
-      commandUntil = 0; show();
+      lastCmdAt = Date.now(); commandUntil = 0; show();
       const ends = inConvo && convoEnds(text);
       // A plain "no" to a yes-or-no question or in the song game is an answer, not a goodbye.
       if (ends && !(ends === 'no' && ((pendingYes && Date.now() - pendingYes.at < 30000) || (window.jarvisQuiz && window.jarvisQuiz.active())))) {
@@ -3215,6 +3224,27 @@ body.music-min #player{display:none!important}
       }
       respond(text);
     }
+    // Cutting Jarvis off: while it talks, "Jarvis" (with or without what you want), or a short "stop", "wait",
+    // "hold on" or "okay okay", stops it mid-sentence and it listens to you. Its own voice coming back through the
+    // mic doesn't count: the words have to be ones it isn't saying.
+    const STOP_WORDS = /^\W*(?:(?:hey|yo|ok(?:ay)?)\W+)?(stop|wait|hold on|hold up|shut up|be quiet|quiet|enough|pause|cancel|never ?mind|ok(?:ay)? ok(?:ay)?|alright alright|all right all right|that'?s enough|got it|i got it)(?:\W+(?:stop|wait|please|jarvis))*\W*$/i;
+    function cutOff(listenAfter) {
+      inConvo = false; answerId++; cutAt = Date.now(); try { speechSynthesis.cancel(); } catch {} speaking = false; talkEnd = Date.now() - 1500; statusEl.textContent = 'STANDBY';
+      if (window.jarvisCutOff) try { window.jarvisCutOff(); } catch {}
+      if (listenAfter) { wokeAt = Date.now() - 1500; commandUntil = Date.now() + 8000; } // listen right away, no 1.5 second skip
+      show();
+    }
+    function bargeIn(text, final) {
+      if (!speaking || !text) return false;
+      const said = new Set(words(lastSaid)), w = words(text), t = text.trim();
+      const named = /\b(jarvis|jervis|javis|garvis)\b/i.test(t) && !/\bjarvis\b/i.test(lastSaid);
+      if (named) { cutOff(true); return true; }
+      const m = t.match(STOP_WORDS);
+      if (m && w.length <= 4 && !words(m[1]).every(x => said.has(x))) { cutOff(true); return true; }
+      // Several words in a row that Jarvis isn't saying: you're talking over it.
+      if (final && w.length >= 3 && w.filter(x => !said.has(x)).length / w.length >= 0.8) { cutOff(false); return 'over'; }
+      return false;
+    }
     rec.onresult = e => {
       lastHeardAt = Date.now();
       if (training) return; // learning your voice: what you say now is practice, not commands
@@ -3222,6 +3252,7 @@ body.music-min #player{display:none!important}
         if (!e.results[i].isFinal) {
           // Half-heard: wake up right away, and keep listening while they're still talking.
           const part = (e.results[i][0] && e.results[i][0].transcript || '').trim();
+          if (part && speaking && bargeIn(part, false)) { early.cut = i; continue; }
           if (!part || speaking || isEcho(part)) continue;
           if (interimWoke !== i && wakeIn(e.results[i])) { interimWoke = i; if (!listening()) wake(); }
           else if (listening() && Date.now() - wokeAt < 25000) commandUntil = Math.max(commandUntil, Date.now() + 4000);
@@ -3230,7 +3261,7 @@ body.music-min #player{display:none!important}
           if (listening() && (early.i !== i || early.text !== part)) {
             clearTimeout(early.timer); early.i = i; early.text = part;
             early.timer = setTimeout(() => {
-              if (early.done === i || !listening() || speaking) return;
+              if (early.done === i || early.cut === i || !listening() || speaking) return;
               const f = findWake(part), cmd = f ? f.rest : part;
               if (words(cmd).length < 2) return; // one word could still be the start of something
               early.done = i; heardCommand(cmd);
@@ -3244,11 +3275,14 @@ body.music-min #player{display:none!important}
         const found = wakeIn(e.results[i]);
         const heard = found ? found.text : (e.results[i][0].transcript || '').trim();
         if (!heard) continue;
-        // "Jarvis, stop" cuts it off mid-sentence. It needs the name, so Jarvis saying "stop" won't stop itself.
-        if (speaking && /\b(jarvis|jervis|javis|garvis)\b/i.test(heard) && /\b(stop|quiet|shut up|enough|pause|cancel|nevermind|never mind)\b/i.test(heard) && !/\bjarvis\b/i.test(lastSaid)) {
-          inConvo = false; answerId++; speechSynthesis.cancel(); speaking = false; talkEnd = Date.now() - 1500; statusEl.textContent = 'STANDBY'; show(); continue;
-        }
-        if (isEcho(heard)) continue;
+        let cutHere = early.cut === i; if (cutHere) early.cut = -1;
+        // Talking over an answer to something you just asked is your next request. Over anything else (a heads up
+        // Jarvis gave on its own), it only stops talking, so a TV in the room can't ask for things.
+        if (speaking) { const b = bargeIn(heard, true); if (!b) continue; cutHere = true; if (b === 'over') { if (Date.now() - lastCmdAt < 60000) heardCommand(heard); continue; } }
+        // What you said when you cut it off: a stop word alone just stops it; anything else is your next request.
+        if (cutHere && STOP_WORDS.test(heard.replace(/\b(jarvis|jervis|javis|garvis)\b/ig, ' ').trim())) continue;
+        if (!cutHere && isEcho(heard)) continue;
+        if (cutHere && !found) { heardCommand(heard); retry = 250; continue; }
         if (found) {
           if (listening() && inConvo && convoEnds(heard)) heardCommand(heard); // "thanks Jarvis" ends it, it doesn't wake it again
           else if (found.m.rest) heardCommand(found.m.rest); else wake();
@@ -3412,16 +3446,16 @@ body.music-min #player{display:none!important}
     const body = document.body, cover = $('idleCover');
     const busy = () => { try { return !!((music && music.playing) || body.classList.contains('video-on') || speaking || micBtn.classList.contains('on')); } catch { return false; } };
     function clock() { const t = $('idleTime'); if (t) t.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
-    function lightsIdle(v) { fetch('/api/lights/idle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: v }) }).catch(() => {}); }
+    function lightsIdle(v, clapped = false) { fetch('/api/lights/idle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: v, clap: clapped }) }).catch(() => {}); }
     let idleSince = 0;
     function goIdle(force) {
       if (idle || (!force && (!on() || busy()))) return;
       idle = true; idleSince = Date.now(); clock(); body.classList.add('inactive'); lightsIdle(true); startClap();
     }
-    function wakeUp() {
+    function wakeUp(byClap) {
       lastActive = Date.now();
       if (!idle) return;
-      idle = false; body.classList.remove('inactive'); lightsIdle(false); stopClap();
+      idle = false; body.classList.remove('inactive'); lightsIdle(false, byClap === true); stopClap();
       const away = Date.now() - idleSince;
       if (away >= 20 * 60 * 1000 && localStorage.getItem('jarvis_welcome') !== 'off' && !(music && music.playing)) welcomeBack(away); // not over a song // back after a while: Jarvis says hello
     }
@@ -3432,6 +3466,14 @@ body.music-min #player{display:none!important}
       say(j.say);
     }
     window.jarvisWelcome = welcomeBack;
+    // "Clap test": for 10 seconds, Jarvis tells you which claps it heard, so you can see if your mic picks them up.
+    window.jarvisClapCheck = () => new Promise(resolve => {
+      if (idle || clapTesting) return resolve(null);
+      let claps = 0, doubles = 0, loud = 0;
+      window.jarvisClapTest = (kind, peak) => { if (kind === 'double') doubles++; else { claps++; loud = Math.max(loud, peak || 0); } };
+      clapTesting = true; startClap();
+      setTimeout(() => { clapTesting = false; stopClap(); window.jarvisClapTest = null; resolve({ claps, doubles, loud }); }, 10000);
+    });
     window.jarvisActive = wakeUp; window.jarvisGoIdle = goIdle; window.jarvisIsIdle = () => idle;
     ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach(ev => window.addEventListener(ev, wakeUp, { passive: true, capture: true }));
     cover.addEventListener('click', wakeUp);
@@ -3468,33 +3510,71 @@ body.music-min #player{display:none!important}
       }).catch(() => {});
     }
 
-    // Double clap: two short, sharp sounds between about a fifth of a second and 0.8 seconds apart.
-    // The mic is only checked for claps while inactive.
+    // Double clap: two short, sharp sounds between about 0.15 and 1 second apart. The mic is only checked for claps
+    // while inactive. Every bit of sound is looked at on the audio thread (not a timer the browser can slow down when
+    // Jarvis isn't the window in front), so a quick clap can't slip between two checks. Talking and music last
+    // longer than a clap, so they don't count. "Clap test" in the chat shows what it hears.
+    const CLAP_CODE = `class ClapDetector extends AudioWorkletProcessor {
+      constructor() { super(); this.floor = 0.004; this.hist = [0, 0, 0, 0]; this.cand = null; this.last = -1; this.t = 0; this.quiet = 0; }
+      process(inputs) {
+        const ch = inputs[0] && inputs[0][0]; if (!ch) return true;
+        const dt = ch.length / sampleRate; this.t += dt;
+        let peak = 0, sum = 0; for (let i = 0; i < ch.length; i++) { const a = Math.abs(ch[i]); if (a > peak) peak = a; sum += ch[i] * ch[i]; }
+        const rms = Math.sqrt(sum / ch.length), before = this.hist.reduce((a, b) => a + b, 0) / this.hist.length;
+        this.hist.push(rms); this.hist.shift();
+        if (this.cand) {
+          const age = this.t - this.cand.t;
+          this.cand.recent = this.cand.recent * 0.6 + rms * 0.4;
+          if (age > 0.02 && this.cand.recent < this.cand.rms * 0.4) { // it died away fast: a clap
+            const c = this.cand; this.cand = null;
+            this.port.postMessage({ clap: true, peak: c.peak });
+            if (this.last > 0 && c.t - this.last > 0.15 && c.t - this.last < 1.0) { this.port.postMessage({ double: true }); this.last = -1; }
+            else this.last = c.t;
+          } else if (age > 0.22) this.cand = null; // still going: talking, music or a long noise
+          return true;
+        }
+        if (peak > Math.max(0.06, this.floor * 12) && rms > Math.max(this.floor * 5, before * 4) && this.t - this.quiet > 0.1) { this.cand = { t: this.t, rms, peak, recent: rms }; this.quiet = this.t; return true; }
+        this.floor = this.floor * 0.995 + rms * 0.005;
+        return true;
+      }
+    }
+    registerProcessor('jarvis-clap', ClapDetector);`;
+    let clapTesting = false;
     async function startClap() {
       if (clap) return;
       clap = { stop: false };
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-        if (clap.stop || !idle) { stream.getTracks().forEach(t => t.stop()); clap = null; return; }
+        if (clap.stop || (!idle && !clapTesting)) { stream.getTracks().forEach(t => t.stop()); clap = null; return; }
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const an = ctx.createAnalyser(); an.fftSize = 512; ctx.createMediaStreamSource(stream).connect(an);
-        const buf = new Float32Array(an.fftSize);
-        let floor = 0.01, cand = null, lastClap = 0, prev = 0;
-        const timer = setInterval(() => {
-          an.getFloatTimeDomainData(buf);
-          let peak = 0, sum = 0; for (const v of buf) { const a = Math.abs(v); if (a > peak) peak = a; sum += v * v; }
-          const rms = Math.sqrt(sum / buf.length), now = performance.now();
-          if (cand) { // a clap dies away fast; talking and music don't
-            if (now - cand.t > 30 && now - cand.t < 140 && rms < cand.rms * 0.45) {
-              cand = null;
-              if (now - lastClap > 180 && now - lastClap < 800) { lastClap = 0; wakeUp(); return; }
-              lastClap = now;
-            } else if (now - cand.t >= 140) cand = null;
-          } else if (peak > Math.max(0.3, floor * 8) && rms > floor * 4 && rms > prev * 4) cand = { t: now, rms }; // sudden, out of quiet
-          if (!cand) floor = floor * 0.97 + rms * 0.03;
-          prev = rms;
-        }, 15);
-        clap.end = () => { clearInterval(timer); stream.getTracks().forEach(t => t.stop()); ctx.close().catch(() => {}); };
+        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+        const src = ctx.createMediaStreamSource(stream);
+        const onMsg = m => { if (clapTesting) { if (window.jarvisClapTest) window.jarvisClapTest(m.double ? 'double' : 'clap', m.peak); return; } if (m.double) wakeUp(true); };
+        let node = null, end = null;
+        if (ctx.audioWorklet && window.Blob && window.URL && URL.createObjectURL) {
+          const url = URL.createObjectURL(new Blob([CLAP_CODE], { type: 'application/javascript' }));
+          try { await ctx.audioWorklet.addModule(url); node = new AudioWorkletNode(ctx, 'jarvis-clap'); node.port.onmessage = e => onMsg(e.data); src.connect(node); end = () => node.disconnect(); } catch { node = null; }
+          URL.revokeObjectURL(url);
+        }
+        if (!node) { // older browsers: the same check on a slower timer
+          const an = ctx.createAnalyser(); an.fftSize = 2048; src.connect(an);
+          const buf = new Float32Array(an.fftSize);
+          let floor = 0.004, cand = null, last = 0, prev = 0;
+          const timer = setInterval(() => {
+            an.getFloatTimeDomainData(buf);
+            let peak = 0, sum = 0; for (const v of buf) { const a = Math.abs(v); if (a > peak) peak = a; sum += v * v; }
+            const rms = Math.sqrt(sum / buf.length), now = performance.now();
+            if (cand) {
+              if (now - cand.t > 20 && rms < cand.rms * 0.4) { cand = null; if (last && now - last > 150 && now - last < 1000) { last = 0; onMsg({ double: true }); } else { last = now; onMsg({ clap: true, peak }); } }
+              else if (now - cand.t > 220) cand = null;
+            } else if (peak > Math.max(0.06, floor * 12) && rms > Math.max(floor * 5, prev * 4)) cand = { t: now, rms };
+            if (!cand) floor = floor * 0.97 + rms * 0.03;
+            prev = rms;
+          }, 20);
+          end = () => clearInterval(timer);
+        }
+        clap.end = () => { try { end && end(); } catch {} stream.getTracks().forEach(t => t.stop()); ctx.close().catch(() => {}); };
+        if (clap.stop) clap.end();
       } catch { clap = null; } // no mic: a key, the mouse or "Hey Jarvis" still wakes it
     }
     function stopClap() { if (!clap) return; clap.stop = true; if (clap.end) clap.end(); clap = null; }
