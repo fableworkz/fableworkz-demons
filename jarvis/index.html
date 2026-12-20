@@ -1147,6 +1147,29 @@ body:not(.music-on) #player{display:none!important}
 #portal span small{display:block;margin-top:6px;font:400 12px var(--mono);letter-spacing:.12em;color:#fff;text-transform:none}
 @keyframes lock{0%{opacity:1;clip-path:inset(0 100% 0 0)}35%{clip-path:inset(0 0 0 0)}80%{opacity:1}100%{opacity:0;clip-path:inset(0 0 0 0)}}
 @media (prefers-reduced-motion:reduce){#portal.on i,#portal.on b{animation:none}#portal.on span{animation:none;opacity:1;clip-path:none}}
+/* The browser inside Jarvis */
+#inb{position:fixed;left:24px;top:76px;right:408px;bottom:108px;z-index:45;display:flex;flex-direction:column;background:linear-gradient(180deg,rgba(6,28,90,.92),rgba(2,10,40,.96));border:1px solid var(--line);border-radius:3px;box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 0 40px rgba(var(--crgb),.08);animation:inbIn .45s cubic-bezier(.2,.8,.2,1)}
+#inb[hidden]{display:none}
+#inb::before,#inb::after{content:"";position:absolute;width:16px;height:16px;border:0 solid var(--c);filter:drop-shadow(0 0 4px var(--c));pointer-events:none}
+#inb::before{left:-1px;top:-1px;border-left-width:2px;border-top-width:2px}#inb::after{right:-1px;bottom:-1px;border-right-width:2px;border-bottom-width:2px}
+@keyframes inbIn{from{opacity:0;transform:scale(.96);clip-path:inset(48% 0 48% 0)}to{opacity:1;transform:none;clip-path:inset(0 0 0 0)}}
+.inbBar{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid rgba(var(--crgb),.2)}
+.inbBar button{flex:none;width:34px;height:32px;display:grid;place-items:center;background:rgba(var(--crgb),.08);border:1px solid var(--line);color:var(--c);cursor:pointer;font:600 12px var(--hudf)}
+.inbBar button:hover:not(:disabled){background:rgba(var(--crgb),.22)}.inbBar button:disabled{opacity:.35;cursor:default}
+.inbBar button.wide{width:auto;padding:0 10px;letter-spacing:.1em;font-size:10.5px;text-transform:uppercase}
+.inbBar svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#inbUrl{flex:1;min-width:0;height:32px;padding:0 12px;background:rgba(0,8,30,.7);border:1px solid var(--line);color:#e8f6ff;font:400 13px var(--mono);letter-spacing:.02em;outline:none}
+#inbUrl:focus{border-color:var(--c);box-shadow:0 0 0 1px var(--c)}
+#inbLoad{height:2px;background:linear-gradient(90deg,transparent,var(--c),transparent);background-size:40% 100%;background-repeat:no-repeat;opacity:0}
+#inb.loading #inbLoad{opacity:1;animation:inbLoad 1s linear infinite}
+@keyframes inbLoad{from{background-position:-40% 0}to{background-position:140% 0}}
+#inbStage{position:relative;flex:1;min-height:0;overflow:hidden;outline:none;background:#000}
+#inbStage:focus{box-shadow:inset 0 0 0 1px rgba(var(--crgb),.5)}
+#inbImg{display:block;width:100%;height:100%;object-fit:contain;object-position:top left;user-select:none;-webkit-user-drag:none;cursor:default}
+#inbMsg{position:absolute;inset:0;display:grid;place-items:center;font:600 12px var(--hudf);letter-spacing:.2em;text-transform:uppercase;color:var(--c)}
+#inbMsg[hidden]{display:none}
+@media (max-width:1000px){#inb{right:12px;left:12px}}
+@media (prefers-reduced-motion:reduce){#inb{animation:none}#inb.loading #inbLoad{animation:none}}
 </style>
 </head>
 <body data-state="idle">
@@ -1324,6 +1347,18 @@ body:not(.music-on) #player{display:none!important}
 </div>
 <section id="desk" hidden aria-label="Found on your PC"><h3><span id="deskTitle"></span><button type="button" id="deskX" aria-label="Close">Close</button></h3><div id="deskList"></div><img id="deskShot" alt="Your screenshot" hidden></section>
 <div id="toasts" aria-live="polite"></div>
+<section id="inb" hidden aria-label="Jarvis browser">
+  <div class="inbBar">
+    <button type="button" id="inbBack" title="Back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button type="button" id="inbFwd" title="Forward" aria-label="Forward"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button type="button" id="inbReload" title="Reload" aria-label="Reload"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
+    <input id="inbUrl" autocomplete="off" spellcheck="false" aria-label="Address or search">
+    <button type="button" id="inbPop" class="wide" title="Open in its own window">Pop out</button>
+    <button type="button" id="inbX" title="Close" aria-label="Close browser"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div id="inbLoad"></div>
+  <div id="inbStage" tabindex="0"><img id="inbImg" alt="The web page" draggable="false"><div id="inbMsg">Starting browser</div></div>
+</section>
 <div id="portal" aria-hidden="true"><i></i><i></i><i></i><b></b><span>Opening browser<small id="portalHost"></small></span></div>
 <div id="keyHint" aria-hidden="true">Say "Hey Jarvis" &middot; press / to type</div>
 
@@ -1700,7 +1735,7 @@ body:not(.music-on) #player{display:none!important}
     clearTimeout(voiceTimer);
     try { if (ytOpen()) setYT(false); } catch {}
     try { if (lyricsOpen()) setLyrics(false); } catch {}
-    $('wx').hidden = true; $('chartPanel').classList.remove('open'); document.body.classList.remove('show-left'); $('desk').hidden = true;
+    $('wx').hidden = true; $('chartPanel').classList.remove('open'); document.body.classList.remove('show-left'); $('desk').hidden = true; if (!$('inb').hidden) inbHide(false);
     try { if (window.jarvisChess && window.jarvisChess.isOpen()) window.jarvisChess.close(); } catch {}
     ['cal', 'mail'].forEach(x => { if ($(x)) $(x).hidden = true; });
   }
@@ -1860,7 +1895,7 @@ body:not(.music-on) #player{display:none!important}
     if (/\b(what'?s|what is) (on )?(your|the) wish ?list\b|\bany (suggestions|ideas) for me\b|\bshow (me )?(your|the) wish ?list\b/.test(q)) { try { const j = await (await fetch('/api/wishlist')).json(); (j.items || []).forEach(i => { if (!wishShown.has(i.id)) wishToast(i); }); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
     if (/\b(find|look for|search for) (me )?(something|anything|stuff) (useful|to buy|that would help|i (could|should) buy)\b|\bwhat should i buy\b/.test(q)) { say('Give me a moment, sir.'); try { const j = await (await fetch('/api/wishlist/now', { method: 'POST' })).json(); if (j.item) wishToast(j.item); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
     const pc = await computerCall({ text: raw });
-    if (pc && pc.say) { if (pc.confirm) pendingYes = { token: pc.confirm, at: Date.now() }; if (pc.results || pc.shot) showDesk(pc.results, pc.shot); if (pc.browser) portal(pc.host); refreshMusic(800); return say(pc.say); }
+    if (pc && pc.say) { if (pc.confirm) pendingYes = { token: pc.confirm, at: Date.now() }; if (pc.results || pc.shot) showDesk(pc.results, pc.shot); if (pc.inapp) inbShow(pc.host); else if (pc.browser) portal(pc.host); if (pc.inappClose) inbHide(false); refreshMusic(800); return say(pc.say); }
     if (model() !== 'jarvis') return claudeChat(raw); // you picked a Claude model
     // Sounds like you want something done that the words above didn't catch: ask the AI which action it is.
     if (looksLikeCommand(q)) {
@@ -2007,7 +2042,7 @@ body:not(.music-on) #player{display:none!important}
   }
   window.jarvisPortal = portal;
   async function showSource() {
-    try { const j = await (await fetch('/api/jbrowser/source', { method: 'POST' })).json(); if (j.browser) portal(j.host); return j.say; } catch { return "I couldn't reach the black window."; }
+    try { const j = await (await fetch('/api/jbrowser/source', { method: 'POST' })).json(); if (j.inapp) inbShow(j.host); else if (j.browser) portal(j.host); return j.say; } catch { return "I couldn't reach the black window."; }
   }
 
 
@@ -2015,7 +2050,7 @@ body:not(.music-on) #player{display:none!important}
   const oppShown = new Set();
   function oppToast(it) {
     oppShown.add(it.id);
-    const answer = async a => { try { const j = await (await fetch('/api/opps/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: it.id, answer: a }) })).json(); if (j.browser) portal(j.host); if (a === 'yes') toast({ kicker: 'Next step', title: it.title, text: j.say }); } catch {} };
+    const answer = async a => { try { const j = await (await fetch('/api/opps/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: it.id, answer: a }) })).json(); if (j.inapp) inbShow(j.host); else if (j.browser) portal(j.host); if (a === 'yes') toast({ kicker: 'Next step', title: it.title, text: j.say }); } catch {} };
     toast({ kicker: 'Money idea', title: it.title, text: [it.payoff && `Payoff: ${it.payoff}`, it.effort && `Effort: ${it.effort}`].filter(Boolean).join('. '),
       more: [it.what, it.why, it.first && `First step: ${it.first}`, it.deadline && it.deadline !== 'none' && `Deadline: ${it.deadline}`, 'Payoffs are rough guesses from what Jarvis read.'].filter(Boolean).join(' '),
       yes: 'Show me', no: 'Not for me', onYes: () => answer('yes'), onNo: () => answer('no'), onDismiss: () => answer('later') });
@@ -2025,6 +2060,58 @@ body:not(.music-on) #player{display:none!important}
     try { const j = await (await fetch('/api/opps')).json(); (j.items || []).filter(i => !oppShown.has(i.id)).slice(0, 1).forEach(oppToast); } catch {}
   }
   setTimeout(oppCheck, 35000); setInterval(oppCheck, 120000);
+
+
+  // ---------- The browser inside Jarvis ----------
+  let inbSrc = null, inbView = { w: 1280, h: 800 };
+  const inbPost = (p, body) => fetch('/api/inb/' + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then(r => r.json()).catch(() => ({}));
+  function inbSize() {
+    const st = $('inbStage').getBoundingClientRect(), w = Math.round(st.width), h = Math.round(st.height);
+    if (w < 50 || h < 50) return;
+    if (Math.abs(w - inbView.w) > 4 || Math.abs(h - inbView.h) > 4) { inbView = { w, h }; inbPost('resize', inbView); }
+  }
+  function inbState(st) {
+    if (!st) return;
+    if (st.closed) { $('inbMsg').textContent = 'Browser closed'; $('inbMsg').hidden = false; return; }
+    if (document.activeElement !== $('inbUrl')) $('inbUrl').value = st.url && st.url !== 'about:blank' ? st.url : '';
+    $('inbBack').disabled = !st.canBack; $('inbFwd').disabled = !st.canForward;
+    $('inb').classList.toggle('loading', !!st.loading);
+  }
+  function inbShow(host) {
+    portal(host);
+    setTimeout(() => {
+      $('inb').hidden = false; $('inbMsg').hidden = !!$('inbImg').getAttribute('src');
+      if (!inbSrc) {
+        inbSrc = new EventSource('/api/inb/stream');
+        inbSrc.onmessage = e => { const m = JSON.parse(e.data); if (m.frame) { $('inbImg').src = 'data:image/jpeg;base64,' + m.frame; $('inbMsg').hidden = true; } if (m.state) inbState(m.state); };
+      }
+      requestAnimationFrame(inbSize); $('inbStage').focus();
+    }, 350);
+  }
+  function inbHide(stop) { $('inb').hidden = true; if (inbSrc) { inbSrc.close(); inbSrc = null; } if (stop) inbPost('close'); }
+  window.jarvisBrowserPanel = { show: inbShow, hide: inbHide };
+  // Clicks, scrolling and typing go to the page, in the page's own pixels.
+  const inbXY = e => { const r = $('inbImg').getBoundingClientRect(); return { x: Math.round((e.clientX - r.left) * inbView.w / r.width), y: Math.round((e.clientY - r.top) * inbView.h / r.height) }; };
+  let inbHeld = false, inbMoveAt = 0;
+  $('inbImg').addEventListener('mousedown', e => { e.preventDefault(); $('inbStage').focus(); inbHeld = true; inbPost('input', { type: 'mouse', event: 'down', button: e.button, clicks: e.detail, ...inbXY(e) }); });
+  addEventListener('mouseup', e => { if (!inbHeld) return; inbHeld = false; inbPost('input', { type: 'mouse', event: 'up', button: e.button, clicks: e.detail, ...inbXY(e) }); });
+  $('inbImg').addEventListener('mousemove', e => { const n = Date.now(); if (n - inbMoveAt < 60) return; inbMoveAt = n; inbPost('input', { type: 'mouse', event: 'move', held: inbHeld, ...inbXY(e) }); });
+  $('inbImg').addEventListener('wheel', e => { e.preventDefault(); inbPost('input', { type: 'mouse', event: 'wheel', dx: e.deltaX, dy: e.deltaY, ...inbXY(e) }); }, { passive: false });
+  $('inbImg').addEventListener('contextmenu', e => e.preventDefault());
+  $('inbStage').addEventListener('keydown', e => {
+    if (e.key === 'Escape') return; // Escape stays Jarvis's: it puts the screen away
+    e.preventDefault(); e.stopPropagation();
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') return; // pasting comes through the paste event
+    inbPost('input', { type: 'key', key: e.key, code: e.code, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, meta: e.metaKey });
+  });
+  $('inbStage').addEventListener('paste', e => { const t = e.clipboardData && e.clipboardData.getData('text'); if (t) { e.preventDefault(); inbPost('input', { type: 'text', text: t }); } });
+  $('inbUrl').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); inbPost('nav', { action: 'go', value: $('inbUrl').value }); $('inbStage').focus(); } });
+  $('inbBack').onclick = () => inbPost('nav', { action: 'back' });
+  $('inbFwd').onclick = () => inbPost('nav', { action: 'forward' });
+  $('inbReload').onclick = () => inbPost('nav', { action: 'reload' });
+  $('inbX').onclick = () => inbHide(true);
+  $('inbPop').onclick = async () => { inbHide(false); const j = await computerCall({ text: 'pop out your browser' }); if (j && j.say) say(j.say); };
+  addEventListener('resize', () => { if (!$('inb').hidden) inbSize(); });
 
   // Music and computer control go through the black window. Returns null when it isn't for them.
   let pendingYes = null;

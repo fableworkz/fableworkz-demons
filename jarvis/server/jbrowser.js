@@ -17,6 +17,8 @@ const YOURS = "(your|jarvis'?s?|the jarvis|your own)";
 export function parseBrowser(text) {
   const t = tidy(text);
   let m;
+  if (new RegExp(`^(pop out|pop|open) ${YOURS} browser( out| in a window| in its own window)$|^pop (it|the browser) out$`).test(t)) return { kind: 'popout' };
+  if (/^(close|hide|exit) (your |the |jarvis'?s? )?browser$/.test(t)) return { kind: 'close' };
   if (new RegExp(`^(open|launch|start|show)( up)? ${YOURS} browser$`).test(t)) return { kind: 'open', target: null };
   if ((m = t.match(new RegExp(`^(sign|log) ?in(to| to| on)? (.+?)( in ${YOURS} browser)?$`))) && m[5]) return { kind: 'signin', target: m[3] };
   if ((m = t.match(new RegExp(`^(sign|log) ?in(to| to| on)? (.+?) (in|on|with) ${YOURS} browser$`)))) return { kind: 'signin', target: m[3] };
@@ -44,7 +46,8 @@ export function findBrowser({ env = process.env, exists = p => fs.existsSync(p) 
 const PARTIAL = /\.(crdownload|tmp|part|download)$|^~\$|^\.|^desktop\.ini$/i;
 const INSTALLER = /\.(exe|msi|msix|appx|bat|cmd)$/i;
 
-export function jarvisBrowser({ root, platform = os.platform(), home = os.homedir(), env = process.env, spawnFn = spawn, watch = fs.watch, now = () => Date.now(), focus = null, wait = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
+export function jarvisBrowser({ root, platform = os.platform(), home = os.homedir(), env = process.env, spawnFn = spawn, watch = fs.watch, now = () => Date.now(), focus = null, wait = ms => new Promise(r => setTimeout(r, ms)), inapp = null } = {}) {
+  // inapp (inbrowser.js) shows pages in a panel inside Jarvis. Without it, or when you say "pop out", it opens as a window.
   const profile = path.join(root, 'data', 'browser'), downloads = path.join(home, 'Downloads', 'Jarvis');
   const events = [], files = new Map();
   let watcher = null;
@@ -104,7 +107,20 @@ export function jarvisBrowser({ root, platform = os.platform(), home = os.homedi
         const items = list.slice(-8).reverse().map(n => { const id = crypto.randomBytes(6).toString('hex'); files.set(id, path.join(downloads, n)); return { id, name: n, where: '~/Downloads/Jarvis' }; });
         return { say: `I've downloaded ${list.length} file${list.length > 1 ? 's' : ''}. Here they are.`, results: { title: "Jarvis's downloads", items, source: 'browser' } };
       }
+      if (a.kind === 'close') { if (inapp) await inapp.close(); return { say: 'Browser closed.', inappClose: true }; }
+      if (a.kind === 'popout') {
+        const u = (inapp && inapp.state().url && /^https?:/.test(inapp.state().url)) ? inapp.state().url : 'https://www.google.com';
+        if (inapp) await inapp.close();
+        await wait(800);
+        if (!launch(u)) return { say: "I can't find Chrome or Edge on this PC." };
+        return { say: 'Opened in its own window.', inappClose: true };
+      }
       const url = a.kind === 'open' && !a.target ? 'https://www.google.com' : urlFor(a.target, a.kind === 'search');
+      if (inapp) {
+        const r = await inapp.open(url);
+        if (a.kind === 'signin' && r.inapp) r.say = `Here's ${a.target}. Sign in yourself in the panel once, and it will remember you. I never keep your password.`;
+        return r;
+      }
       if (!launch(url)) return { say: "I can't find Chrome or Edge on this PC." };
       const host = (url.match(/^https:\/\/([^/]+)/) || [])[1] || '';
       if (a.kind === 'signin') return { say: `I opened ${a.target} in my browser. Sign in yourself there once, and it will remember you. I never type or keep your password.`, browser: true, host };
@@ -113,6 +129,7 @@ export function jarvisBrowser({ root, platform = os.platform(), home = os.homedi
     // A page Jarvis read online. Only https addresses.
     async openUrl(u) {
       if (!/^https:\/\/[^\s]+$/.test(String(u))) return { say: "I can't open that page." };
+      if (inapp) return inapp.open(u);
       if (platform !== 'win32') return { say: 'My own browser only works on Windows.' };
       if (!launch(u)) return { say: "I can't find Chrome or Edge on this PC." };
       const host = u.match(/^https:\/\/([^/]+)/)[1];

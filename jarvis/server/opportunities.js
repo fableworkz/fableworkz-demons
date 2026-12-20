@@ -79,7 +79,7 @@ export function opportunities({ root, claude = null, jbrowser = null, env = proc
       if (answer !== 'yes') { item.status = 'no'; save(); return { say: "Okay. I'll look for different kinds of ideas." }; }
       item.status = 'yes'; save();
       const r = item.link && jbrowser ? await jbrowser.openUrl(item.link) : null;
-      return { say: `${r && r.browser ? 'I opened the page. ' : ''}First step: ${item.first || 'read the page and see if it fits.'} Signing up or sending anything is yours to do.`, browser: !!(r && r.browser), host: r && r.host };
+      return { say: `${r && (r.browser || r.inapp) ? 'I opened the page. ' : ''}First step: ${item.first || 'read the page and see if it fits.'} Signing up or sending anything is yours to do.`, browser: !!(r && r.browser), inapp: !!(r && r.inapp), host: r && r.host };
     },
     summary() {
       const o = open();

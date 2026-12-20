@@ -47,7 +47,7 @@ export function isLongChat(q) {
   return t.split(/\s+/).length >= 16 || /^(explain|describe|write|plan|compare|summari[sz]e|help me (with|write|plan|figure|understand)|teach me|walk me through|break down|give me (a|some) (plan|list|ideas|tips|breakdown))\b|\b(step by step|in detail|pros and cons|what do you think about|tell me (all )?about|how does .+ work|why (does|do|is|are|did) )/.test(t);
 }
 
-export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null, desktop = null, wish = null, jbrowser = null, opps = null }) {
+export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null, desktop = null, wish = null, jbrowser = null, opps = null, inb = null }) {
   const intent = intentParser({ env: process.env, fetchFn, brain, claude });
   async function readJson(req) {
     let body = '';
@@ -317,6 +317,24 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
       }
       // Real processor, memory and disk numbers for the HUD.
       if (req.method === 'GET' && url.pathname === '/api/pcstats') return send(res, 200, desktop && desktop.stats ? await desktop.stats() : {});
+      // The browser panel inside Jarvis: a live picture of the page, and your clicks and typing sent back to it.
+      if (url.pathname.startsWith('/api/inb/')) {
+        if (!inb) return send(res, 200, { ok: false, error: 'off' });
+        if (req.method === 'GET' && url.pathname === '/api/inb/stream') {
+          if (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') return send(res, 403, { error: 'Refused.' });
+          res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+          return inb.watch(res);
+        }
+        if (req.method === 'POST') {
+          const b = await readJson(req);
+          if (url.pathname === '/api/inb/open') return send(res, 200, await inb.open(String(b.url || '')));
+          if (url.pathname === '/api/inb/nav') return send(res, 200, await inb.nav(String(b.action || ''), String(b.value || '')));
+          if (url.pathname === '/api/inb/input') return send(res, 200, await inb.input(b).catch(() => ({ ok: false })));
+          if (url.pathname === '/api/inb/resize') { await inb.resize(Number(b.w), Number(b.h)); return send(res, 200, { ok: true }); }
+          if (url.pathname === '/api/inb/close') { await inb.close(); return send(res, 200, { ok: true }); }
+        }
+        return send(res, 404, { error: 'Not found.' });
+      }
       // "Show me": opens the page Jarvis just read online, in its own browser.
       if (req.method === 'POST' && url.pathname === '/api/jbrowser/source') {
         const src = lastFrom === 'web' && claude && claude.lastSource && claude.lastSource();
