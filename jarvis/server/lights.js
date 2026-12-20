@@ -195,6 +195,11 @@ export function lightController({ root, env = process.env, spawnFn = spawn, step
       const p = parseLights(text, state);
       if (!p) return null;
       if (!p.change) return { ok: true, say: p.say };
+      // A new colour or brightness glides in over about half a second instead of cutting (on and off stay instant).
+      if (state.on && p.change.on !== false && !p.change.effect && Array.isArray(p.change.rgb) && !/^0$/.test(env.LIGHTS_GLIDE_MS || '')) {
+        const f = await this.fade({ rgb: p.change.rgb, brightness: p.change.brightness, ms: Number(env.LIGHTS_GLIDE_MS || 600), everyMs: 120 });
+        if (f.ok !== false) { state = p.state; return { ok: true, say: p.say }; }
+      }
       const r = await send(p.change);
       if (r.ok) { state = p.state; return { ok: true, say: p.say }; }
       return { ok: false, error: r.error, say: PLAIN_ERRORS[r.error] || PLAIN_ERRORS.failed };

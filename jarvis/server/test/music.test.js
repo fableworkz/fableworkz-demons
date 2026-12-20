@@ -231,3 +231,10 @@ test('new music plays inside Jarvis when its player is ready, and the key only g
   assert.deepEqual(await (await fetch(base + '/api/music/token', { headers: { 'X-Jarvis': '1' } })).json(), { token: 'T', streaming: true });
   server.close();
 });
+
+test('"play my playlist" plays the one you picked, and "my playlist is ..." picks it', async () => {
+  const { parseMusic } = await import('../spotify.js');
+  assert.deepEqual(parseMusic('play my playlist'), { act: 'mine', shuffle: false });
+  assert.deepEqual(parseMusic('my playlist is the gym mix'), { act: 'setMine', q: 'gym mix' });
+  assert.deepEqual(parseMusic('play my gym playlist'), { act: 'play', type: 'playlist', q: 'gym' });
+});

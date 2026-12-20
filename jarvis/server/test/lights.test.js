@@ -38,7 +38,7 @@ function fakeSpawn(script) {
 test('sends the command to the helper and answers in plain words', async () => {
   const sent = [];
   const spawnFn = fakeSpawn((cmd, c, p) => { sent.push(c); p.stdout.emit('data', JSON.stringify({ ok: true, device: 'KS03~1' }) + '\n'); });
-  const l = lightController({ root: '/j', env: {}, spawnFn });
+  const l = lightController({ root: '/j', env: { LIGHTS_GLIDE_MS: '0' }, spawnFn });
   assert.deepEqual(await l.handle('make my room red'), { ok: true, say: 'Done. Your lights are red.' });
   assert.equal((await l.handle('dimmer lights')).ok, true);
   assert.deepEqual(sent[1].rgb, [255, 0, 0]); // remembers the color
@@ -191,3 +191,15 @@ test('when the music takes over, a slow fade (like the time-of-day lighting) sto
   assert.ok(after.every(c => !c.rgb || c.rgb[2] === 255 || c.rgb[0] < 255), 'no more orange steps once the music took over');
   assert.ok(l.status().musicAt > 0); assert.equal(l.status().music, true);
 });
+
+test('a new colour glides in over about half a second instead of cutting', async () => {
+  const sent = [];
+  const spawnFn = fakeSpawn((cmd, c, p) => { sent.push(c); setTimeout(() => p.stdout.emit('data', JSON.stringify({ ok: true }) + '\n'), 1); });
+  const l = lightController({ root: '/j', env: {}, spawnFn, sleep: async () => {} });
+  await l.handle('make my room red'); sent.length = 0;
+  assert.equal((await l.handle('make my room blue')).say, 'Done. Your lights are blue.');
+  assert.ok(sent.length >= 4, 'several small steps');
+  assert.deepEqual(sent.at(-1).rgb, [0, 0, 255]);
+  assert.ok(sent[0].rgb[0] < 255 && sent[0].rgb[2] > 0, 'starts between red and blue');
+});
+

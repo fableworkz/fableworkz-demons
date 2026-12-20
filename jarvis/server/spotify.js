@@ -4,6 +4,7 @@
 // on this computer and are never printed. Controlling playback needs Spotify Premium.
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import path from 'node:path';
 
 // streaming, user-read-email and user-read-private let the Jarvis page itself be a Spotify player.
 const SCOPES = 'user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private streaming user-read-email user-read-private';
@@ -37,6 +38,10 @@ export function parseMusic(text) {
   const dev = t.match(/^(switch|move|change|put|send|transfer|play)( the)?( music| it| spotify| song| playback)? (to|on|onto) (my |the )?(.+?)( speaker| device)?$/);
   if (dev && !/^(spotify|repeat|loop|shuffle)$/.test(dev[6])) return { act: 'device', name: dev[6] };
   if (/^(what|which) (devices?|speakers?)( can (you|i) (play|use)| are there| do i have)?|^(list|show)( my)? (devices|speakers)$/.test(t)) return { act: 'devices' };
+  // "My playlist is ..." / "set my playlist to ...": the playlist "play my playlist" plays from now on.
+  const mine = t.match(/^(?:set |make |change )?my (?:main |go to |favou?rite |default )?playlist (?:is|to|as) (?:the |my )?(.+?)(?: playlist)?$/);
+  if (mine) return { act: 'setMine', q: mine[1] };
+  if (/^(?:play|put on|start|shuffle) (?:my |our )(?:main |favou?rite |own |usual )?(?:playlist|music|songs|mix)$|^play my stuff$/.test(t)) return { act: 'mine', shuffle: /^shuffle/.test(t) };
   const m = t.match(/^(play|put on|start)\s+(.+?)(\s+on spotify)?$/);
   if (m) {
     let q = m[2].replace(/^(some|the song|the track|a song called|song)\s+/, '').trim();
@@ -57,6 +62,7 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
   let tokens = null, pending = null;
   try { if (file && fs.existsSync(file)) tokens = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { tokens = null; }
   const save = () => { if (file) fs.writeFileSync(file, JSON.stringify(tokens)); };
+  const mineFile = path.join(file ? path.dirname(file) : '.', 'my-playlist.json'); // your playlist, on this PC only
 
   async function tokenCall(params) {
     const r = await fetchFn('https://accounts.spotify.com/api/token', {
@@ -217,8 +223,21 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
       const r = await call('PUT', '/me/player', { device_ids: [d.id], play: true });
       return r.status < 300 ? `Playing on ${d.name}.` : failed(r);
     }
+    if (a.act === 'setMine') {
+      const list = await playlists();
+      const want = a.q.toLowerCase(), hit = list.find(p => p.name.toLowerCase() === want) || list.find(p => p.name.toLowerCase().includes(want)) || list.find(p => want.includes(p.name.toLowerCase()));
+      if (!hit) return `I couldn't find a playlist called ${a.q} in your Spotify.`;
+      try { fs.writeFileSync(mineFile, JSON.stringify({ uri: `spotify:playlist:${hit.id}`, name: hit.name })); } catch {}
+      return `Got it. "Play my playlist" plays ${hit.name} from now on.`;
+    }
+    if (a.act === 'mine') {
+      let p = null; try { p = JSON.parse(fs.readFileSync(mineFile, 'utf8')); } catch {}
+      if (!p || !/^spotify:playlist:[A-Za-z0-9]+$/.test(p.uri || '')) return 'Which playlist is yours? Say "my playlist is" and its name, and I\'ll remember it.';
+      return start({ context_uri: p.uri }, `your ${p.name} playlist`);
+    }
     if (a.act === 'play') {
       let type = a.type, q = a.q;
+      if (type === 'playlist' && !q) return 'Which playlist? Say "play my playlist", or the playlist\'s name.';
       if (type === 'playlist') { // your own playlists first
         const mine = await call('GET', '/me/playlists?limit=50');
         const hit = ((mine.json && mine.json.items) || []).find(p => p && p.name && p.name.toLowerCase().includes(q.toLowerCase()));

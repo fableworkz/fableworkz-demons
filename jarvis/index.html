@@ -487,6 +487,23 @@
   @keyframes artFloat { from { transform: translateY(-50%) scale(1); } to { transform: translateY(-51.5%) scale(1.02); } }
   @media (max-width: 1100px) { body.stage-on.has-art:not(.video-on) #stArt { display: none; } body.stage-on.has-art:not(.video-on) #stView { margin-right: 0; } }
   body.lite #stArt { animation: none !important; }
+  /* A new song: a light sweep crosses the stage, the cover flips in, and the title and artist slide up out of a glow. */
+  #stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 3;
+    background: linear-gradient(100deg, transparent 0 42%, color-mix(in srgb, var(--cover, #5ac8fa) 55%, transparent) 49%, rgba(255,255,255,.55) 50%, color-mix(in srgb, var(--cover, #5ac8fa) 55%, transparent) 51%, transparent 58% 100%);
+    transform: translateX(-60%); }
+  #stage.song-in::after { animation: songSweep 1s cubic-bezier(.5,0,.2,1) both; }
+  #stage.song-in #stArt { animation: artFlip .9s cubic-bezier(.2,.9,.25,1) both !important; }
+  #stage.song-in #stTitle, #stage.song-in #stArtist { animation: titleUp .8s cubic-bezier(.2,.9,.25,1) both; }
+  #stage.song-in #stArtist { animation-delay: .12s; }
+  @keyframes songSweep { 0% { opacity: 0; transform: translateX(-60%); } 15% { opacity: 1; } 100% { opacity: 0; transform: translateX(60%); } }
+  @keyframes artFlip { from { opacity: 0; transform: translateY(-50%) perspective(900px) rotateY(-75deg) scale(.85); filter: blur(6px) brightness(1.6); } to { opacity: 1; transform: translateY(-50%) perspective(900px) rotateY(0) scale(1); filter: none; } }
+  @keyframes titleUp { from { opacity: 0; transform: translateY(18px); letter-spacing: .2em; text-shadow: 0 0 24px var(--cover, #5ac8fa); } to { opacity: 1; transform: none; } }
+  /* The cover glows with the beat (a CSS number set a few times a second, so it's cheap). */
+  body.music-on.stage-on.has-art:not(.video-on) #stArt { box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 calc(50px + var(--beat, 0) * 60px) color-mix(in srgb, var(--cover, #5ac8fa) calc(30% + var(--beat, 0) * 40%), transparent), inset 0 0 0 1px rgba(255,255,255,.08); }
+  /* HUD corner brackets around the lyrics, in the song's colour. */
+  body.music-on #stView::before, body.music-on #stView::after { content: ""; position: absolute; width: 28px; height: 28px; pointer-events: none; border: 2px solid color-mix(in srgb, var(--cover, #5ac8fa) 70%, transparent); opacity: .6; }
+  body.music-on #stView::before { left: 0; top: 0; border-right: 0; border-bottom: 0; }
+  body.music-on #stView::after { right: 0; bottom: 0; border-left: 0; border-top: 0; }
 /* Who answers (model picker) and the Apps launcher: frosted glass, Inter, rounded icon tiles */
 #bar{position:relative;z-index:30} /* always above the lyrics and YouTube views, so its buttons keep working */
 #bar #modelBtn{width:auto;height:46px;padding:0 12px 0 13px;border-radius:23px;display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.12);color:#fff}
@@ -628,7 +645,9 @@ body.video-on #stView{display:none}
 body.lite *,body.lite *::before,body.lite *::after{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}
 body.lite [class*="ring"],body.lite #core{filter:none!important}
 /* Blurred glass is the heaviest thing for the graphics chip, so performance mode drops the blur behind panels. */
-body.lite *,body.lite *::before,body.lite *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+body.lite *,body.lite *::before,body.lite *::after,body.busy *,body.busy *::before,body.busy *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+/* The lyrics still glide in performance mode: it's one cheap movement. */
+body.lite #stLines{transition:transform .6s cubic-bezier(.2,.85,.25,1)!important}
 /* Inactive mode: everything fades down while you're away; a double clap brings it back. */
 #idleCover{position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.95);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;opacity:0;pointer-events:none;transition:opacity 1.6s ease;color:rgba(255,255,255,.55);font:300 15px/1.4 inherit;letter-spacing:.04em}
 #idleCover b{font-weight:200;font-size:clamp(48px,9vw,120px);color:rgba(255,255,255,.7);letter-spacing:.02em}
@@ -1601,7 +1620,7 @@ body.music-min #player{display:none!important}
   }
   function drawOrb(ts = 0) {
     if (standby || !octx) return;
-    const lite = document.body.classList.contains('lite');
+    const lite = document.body.classList.contains('lite') || document.body.classList.contains('busy');
     if (document.hidden || document.body.classList.contains('inactive') || (window.jarvisScreenOff && window.jarvisScreenOff()) || ts - orbLast < (liteOn() ? 350 : lite || document.body.classList.contains('inb-open') ? 150 : 33)) { requestAnimationFrame(drawOrb); return; }
     const dt = Math.min(100, ts - orbLast); orbLast = ts;
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5), size = Math.round(orb.clientWidth * dpr);
@@ -1941,7 +1960,7 @@ body.music-min #player{display:none!important}
     if (a === 'open_chart') { const syms = tstate ? tstate.symbols : ['ANT', 'NVDA']; const sym = syms.find(x => x.toLowerCase() === arg.toLowerCase()) || /^[A-Z]{1,5}$/i.test(arg) && arg.toUpperCase() || syms[0]; openChart(sym); voiceOpened(() => $('chartPanel').classList.remove('open')); say(`Here is the live ${sym} chart, sir.`); return true; }
     if (a === 'song_quiz') { startQuiz(); return true; }
     if (a === 'bots_status') { say(botsReply()); return true; }
-    if (a === 'pulse') { const v = arg === 'stronger' ? Math.max(30, pulseLow() - 20) : arg === 'softer' ? Math.min(95, pulseLow() + 10) : 80; localStorage.setItem('jarvis_pulse_low', String(v)); say(arg === 'reset' ? 'The pulse is back to normal.' : `Okay, the lights now dip to ${v} percent between beats.`); return true; }
+    if (a === 'pulse') { const v = arg === 'stronger' ? Math.max(55, pulseLow() - 15) : arg === 'softer' ? Math.min(95, pulseLow() + 5) : 85; if (arg === 'reset') localStorage.removeItem('jarvis_pulse_low'); else localStorage.setItem('jarvis_pulse_low', String(v)); say(arg === 'reset' ? 'The pulse is back to normal.' : `Okay, the lights now dip to ${v} percent between beats.`); return true; }
     if (a === 'pc_command' && arg) { const pc = await computerCall({ text: arg }); if (!pc || !pc.say) return false; if (pc.confirm) pendingYes = { token: pc.confirm, at: Date.now() }; if (pc.results || pc.shot) showDesk(pc.results, pc.shot); say(pc.say); return true; }
     if (a === 'open_trading') { tradeOpen(); voiceOpened(() => { $('trade').hidden = true; }); say(pickLine(["Here's the trading floor, sir.", 'Your stocks and bots are up.', 'On screen.'])); return true; }
     if (a === 'mini') { $('miniBtn').click(); say('Mini Jarvis is on.'); return true; }
@@ -2296,8 +2315,9 @@ body.music-min #player{display:none!important}
   async function pcStats() { try { const j = await (await fetch('/api/pcstats')).json(); if (j && j.at) $('cpu').textContent = `${j.cpu}% / ${j.mem}%${j.diskFreeGB != null ? `  DISK ${j.diskFreeGB} GB FREE` : ''}`;
     if (j && j.perf === false && liteOn() && !perfSynced) { perfSynced = true; setPerf(true); } // performance mode from before this update reaches the black window too
     if (j && j.perf && !liteOn()) { try { localStorage.setItem('jarvis_lite', 'on'); } catch {} document.body.classList.add('lite'); } // turned on from another window
-    if (j && j.busy && !document.body.classList.contains('lite')) { autoLite = true; liteAt = Date.now(); document.body.classList.add('lite'); }
-    else if (j && !j.busy && autoLite && j.cpu < 50 && ++calm >= 6 && Date.now() - liteAt > 30 * 60000) { autoLite = false; calm = 0; if (localStorage.getItem('jarvis_lite') !== 'on') document.body.classList.remove('lite'); }
+    // Busy: only the heavy parts go (glass blur, the dense core); the lyrics and music animations stay.
+    if (j && j.busy && !autoLite) { autoLite = true; liteAt = Date.now(); document.body.classList.add('busy'); }
+    else if (j && !j.busy && autoLite && j.cpu < 50 && ++calm >= 6 && Date.now() - liteAt > 30 * 60000) { autoLite = false; calm = 0; document.body.classList.remove('busy'); }
     if (j && (j.busy || j.cpu >= 50)) calm = 0; } catch {} }
   pcStats(); setInterval(() => { if (!liteOn() || Date.now() % 15000 < 5000) pcStats(); }, 5000); // every 15 seconds in performance mode
 
@@ -2735,14 +2755,22 @@ body.music-min #player{display:none!important}
     } catch { if (!body.stop) { lightFailUntil = Date.now() + 60000; lastLightKey = ''; } }
   }
   let coverReady = false, lastRgb = '';
+  let colourFade = null, colourShown = null;
   function lightsFollow(bright, fadeMs, whiten = 0) {
     if (screenSync || !lightSync || !coverRgb || !coverReady || !music || !music.playing) return;
     const newColour = coverRgb.join(',') !== lastRgb; lastRgb = coverRgb.join(',');
     // The lights get the colour at full strength (brightest channel at the top), so the room isn't dim even for a dark cover.
-    const top = Math.max(1, ...coverRgb), vivid = coverRgb.map(v => Math.round(v * 255 / top)).map(v => Math.round(v + (255 - v) * whiten));
+    const top = Math.max(1, ...coverRgb), target = coverRgb.map(v => Math.round(v * 255 / top));
+    // A new song's colour blends in over about 2 seconds, and the beats keep landing during the blend, so nothing jumps.
+    const nowT = Date.now();
+    if (newColour) { colourFade = { from: colourShown || target, to: target, at: nowT }; }
+    let base = target;
+    if (colourFade) { const f = Math.min(1, (nowT - colourFade.at) / 2000), ease = f * f * (3 - 2 * f); base = colourFade.from.map((v, i) => Math.round(v + (colourFade.to[i] - v) * ease)); if (f >= 1) colourFade = null; }
+    colourShown = base;
+    const vivid = base.map(v => Math.round(v + (255 - v) * whiten));
     // Eyes barely see the step from 80% to 100% LED power, so "80" is turned into the power that looks 80% as bright.
-    const power = Math.max(1, Math.round(100 * Math.pow(Math.max(1, Math.min(100, bright)) / 100, 2.4)));
-    lightActive = true; lightsMusic({ rgb: vivid, brightness: power, fadeMs: fadeMs === 0 ? 0 : fadeMs || (newColour ? 1600 : 700) }); // a new song fades in slowly
+    const power = Math.max(1, Math.round(100 * Math.pow(Math.max(1, Math.min(100, bright)) / 100, 1.6)));
+    lightActive = true; lightsMusic({ rgb: vivid, brightness: power, fadeMs: colourFade ? Math.min(fadeMs || 300, 300) : fadeMs === 0 ? 0 : fadeMs || 700 }); // during a colour blend each step is short and smooth
   }
   // Pulse: while a song plays, the lights hit on every beat and settle back between beats, from 80% up to 100%.
   // The mic hears the speakers (only a loudness number, nothing is recorded or sent anywhere). It listens to the
@@ -2760,10 +2788,17 @@ body.music-min #player{display:none!important}
       an.fftSize = 1024; an.smoothingTimeConstant = 0.15; ctx.createMediaStreamSource(stream).connect(an);
       const freq = new Uint8Array(an.frequencyBinCount), wave = new Float32Array(an.fftSize);
       const hz = ctx.sampleRate / an.fftSize, b0 = Math.max(1, Math.floor(40 / hz)), b1 = Math.max(b0 + 1, Math.ceil(160 / hz));
-      const st = { avg: 0, lo: 1, hi: 0.05, prev: 0, env: 0, lastBeat: 0, flashUntil: 0 };
+      const v0 = Math.floor(300 / hz), v1 = Math.ceil(3000 / hz); // where a speaking voice is loudest
+      const st = { avg: 0, lo: 1, hi: 0.05, prev: 0, env: 0, lastBeat: 0, flashUntil: 0, vAvg: 0, voiceUntil: 0 };
       Object.assign(pulse, { stream, ctx, timer: setInterval(() => {
         an.getByteFrequencyData(freq); an.getFloatTimeDomainData(wave);
         let e = 0; for (let k = b0; k <= b1; k++) e += freq[k]; e /= (b1 - b0 + 1) * 255; // bass energy, 0 to 1
+        let ve = 0; for (let k = v0; k <= v1; k++) ve += freq[k]; ve /= (v1 - v0 + 1) * 255;
+        // Your voice (or Jarvis's) isn't the song: a sudden jump in the voice range, or Jarvis listening or talking,
+        // holds the beats for a moment, so the lights follow only the music.
+        const voiceJump = ve > st.vAvg * 1.35 + 0.02 && ve > e * 0.8;
+        st.vAvg += (ve - st.vAvg) * 0.03;
+        if (voiceJump || speaking || micBtn.classList.contains('on')) st.voiceUntil = Date.now() + 450;
         let sum = 0; for (let k = 0; k < wave.length; k++) sum += wave[k] * wave[k];
         const rms = Math.sqrt(sum / wave.length), now = Date.now();
         if (rms > 0.004) pulse.heardAt = now;
@@ -2771,7 +2806,7 @@ body.music-min #player{display:none!important}
         st.hi = Math.max(st.hi * 0.996, e); st.lo = Math.min(st.lo + 0.0015, e); // its own loud and quiet parts
         const span = Math.max(0.04, st.hi - st.lo), rise = e - st.prev; st.prev = e;
         const strength = Math.max(0, Math.min(1, (e - st.avg) / Math.max(0.02, st.hi - st.avg)));
-        const beat = e > st.avg * 1.18 + 0.01 && rise > span * 0.08 && now - st.lastBeat > 200;
+        const beat = e > st.avg * 1.18 + 0.01 && rise > span * 0.08 && now - st.lastBeat > 200 && now > st.voiceUntil;
         if (beat) { st.lastBeat = now; pulse.beats++; st.env = Math.max(st.env, 0.65 + 0.35 * strength); if (strength > 0.7) st.flashUntil = now + 110; }
         else st.env *= 0.8;                                              // falls back to the low point in about a quarter second
         const base = Math.max(0, Math.min(1, (e - st.lo) / span)) * 0.3;   // a little lift from the overall loudness
@@ -2782,7 +2817,15 @@ body.music-min #player{display:none!important}
     } catch { if (pulse) pulse.denied = true; }
   }
   let lastPulseSent = 0, lastPulseBright = -1, lastPulseFlash = false;
+  // The song change animation (see #stage.song-in).
+  function songChange() {
+    const st = $('stage'); if (!st || liteOn()) return;
+    st.classList.remove('song-in'); void st.offsetWidth; st.classList.add('song-in');
+    setTimeout(() => st.classList.remove('song-in'), 1100);
+  }
+  let beatVarAt = 0;
   function pulseToLights(beat) {
+    const nowB = Date.now(); if (pulse && nowB - beatVarAt > 100 && !liteOn()) { beatVarAt = nowB; document.body.style.setProperty('--beat', pulse.level.toFixed(2)); }
     if (!lightSync || !music || !music.playing || standby || videoOn) return;
     const lo = pulseLow(), b = Math.round(lo + (100 - lo) * pulse.level), now = Date.now();
     const changed = Math.abs(b - lastPulseBright) >= 3 || pulse.flash !== lastPulseFlash;
@@ -2791,7 +2834,7 @@ body.music-min #player{display:none!important}
     lightsFollow(b, beat ? 0 : 160, pulse.flash && localStorage.getItem('jarvis_flash') === 'on' ? 0.45 : 0); // hits land at once, the fall back is smooth; the white flash is off unless you turn it on
   }
   // How low the lights go between beats (out of 100): 80 unless you've asked for a stronger or softer pulse.
-  const pulseLow = () => { const v = Number(localStorage.getItem('jarvis_pulse_low')); return v >= 30 && v <= 95 ? v : 80; };
+  const pulseLow = () => { const v = Number(localStorage.getItem('jarvis_pulse_low')); return v >= 55 && v <= 95 ? v : 85; }; // between beats the room stays bright
   function stopPulse() {
     if (!pulse) return;
     pulse.stop = true; clearInterval(pulse.timer);
@@ -2805,6 +2848,7 @@ body.music-min #player{display:none!important}
     if (lightActive && (!m || !m.item || (!m.playing && Date.now() - lastPlaying > 20000))) { lightActive = false; stopPulse(); lightsMusic({ stop: true }); return; }
     if (!lightSync || !m || !m.playing || !m.item) { stopPulse(); return; }
     startPulse();
+    if (colourFade) lightsFollow(lastPulseBright > 0 ? lastPulseBright : pulseLow(), 300); // keep a new song's colour blending in, even between beats
     if (pulse && !pulse.denied && Date.now() - pulse.heardAt < 4000) return; // the beat follower is driving the lights
     if (lyr.kind !== 'synced' || lyr.id !== m.item.id) { // no lyrics to go by: a slow, even breath
       const lo = pulseLow(), b = Math.round((lo + 100) / 2 + (100 - lo) / 2 * Math.sin(Date.now() / 1100));
@@ -2843,7 +2887,7 @@ body.music-min #player{display:none!important}
     const want = has && (m.playing || Date.now() - lastPlaying < 20000) && !reduceStage() && !musicMin;
     if (want !== stageOn) { stageOn = want; flip($('hud'), () => pageBody.classList.toggle('stage-on', want)); stageSong = null; }
     if (!stageOn) return;
-    if (stageSong !== m.item.id) { stageSong = m.item.id; $('stTitle').textContent = m.item.name; $('stArtist').textContent = m.item.artists; renderStage(); }
+    if (stageSong !== m.item.id) { const first = !stageSong; stageSong = m.item.id; $('stTitle').textContent = m.item.name; $('stArtist').textContent = m.item.artists; renderStage(); if (!first) songChange(); }
     loadLyrics(false);
   }
   // Close the music player and keep listening: a small now-playing pill stays in the corner.
