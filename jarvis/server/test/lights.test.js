@@ -203,3 +203,15 @@ test('a new colour glides in over about half a second instead of cutting', async
   assert.ok(sent[0].rgb[0] < 255 && sent[0].rgb[2] > 0, 'starts between red and blue');
 });
 
+
+test('"connect to my light again" drops the old Bluetooth link and finds the light now', async () => {
+  const sent = [];
+  const spawnFn = fakeSpawn((cmd, c, p) => { sent.push(c); p.stdout.emit('data', JSON.stringify({ ok: true, device: 'KS03~1' }) + '\n'); });
+  const l = lightController({ root: '/j', env: { LIGHTS_GLIDE_MS: '0' }, spawnFn });
+  const r = await l.handle('connect to my light again');
+  assert.deepEqual(sent.at(-1), { reconnect: true });
+  assert.match(r.say, /Reconnected/);
+  const bad = lightController({ root: '/j', env: {}, spawnFn: fakeSpawn((cmd, c, p) => p.stdout.emit('data', JSON.stringify({ ok: false, error: 'not_found' }) + '\n')) });
+  assert.match((await bad.handle("my lights aren't working")).say, /couldn't find your lights/);
+  assert.equal((await l.handle('make my room blue')).say, 'Done. Your lights are blue.');
+});

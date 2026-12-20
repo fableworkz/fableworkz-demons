@@ -56,6 +56,8 @@ export function parseLights(text, now = { on: true, rgb: [255, 255, 255], bright
 export const SCAN_WORDS = /\b(scan|search)\b.*\b(bluetooth|devices?|mirror|lights?|lamps?|projectors?)\b|\blook\b.*\b(bluetooth|devices?|mirror)\b|\bfind\b.*\b(new |other |my )?(lamp|projector)s?\b|\b(find|where'?s|wheres)\b.*\b(my )?mirror\b|\bbluetooth\b.*\b(scan|devices?|nearby|around|see)\b|\bwhat bluetooth\b/i;
 
 // Your star projector (a Rossetta RS-KLD10 shows up as RS-KLD10-APP).
+// "Connect to my light again", "reconnect the lights", "my lights aren't working": drop the old Bluetooth link and find the light now.
+export const RECONNECT_WORDS = /\b(re-?connect|connect( back)?( to)?|pair)\b.*\b(lights?|lamps?|led|leds|bulbs?|strip)\b|\b(lights?|lamps?|leds?)\b.*\b(aren'?t|are not|isn'?t|is not|won'?t|not|stopped)\b.*\b(working|responding|connect(ed|ing)?|listening|changing)\b|\blights? (disconnected|dropped|lost)\b/i;
 export const PROBE_WORDS = /\b(check|connect|set ?up|add|hook up)\b.*\b(projector|star ?light|galaxy ?light)\b/i;
 // "Projector test 3": try light language 3 on it. "Test 3 worked": use it from now on.
 export const PROJECTOR_TRY = /\bprojector test (\d{1,2})\b/i;
@@ -154,6 +156,11 @@ export function lightController({ root, env = process.env, spawnFn = spawn, step
         const r = await send({ scan: true });
         if (r.ok) return { ok: true, say: describeScan(r.devices), devices: r.devices };
         return { ok: false, error: r.error, say: r.error === 'failed' ? "I couldn't scan for Bluetooth. Make sure Bluetooth is turned on, then try again." : (PLAIN_ERRORS[r.error] || PLAIN_ERRORS.failed).replace('control your lights', 'scan for Bluetooth') };
+      }
+      if (RECONNECT_WORDS.test(String(text)) && !/\b(projector|star ?light|galaxy ?light|mirror)\b/i.test(String(text))) {
+        const r = await send({ reconnect: true });
+        if (r.ok) return { ok: true, say: `Reconnected to your lights${r.device ? ` (${r.device})` : ''}. They should work again.` };
+        return { ok: false, error: r.error, say: PLAIN_ERRORS[r.error] || PLAIN_ERRORS.failed };
       }
       const tryN = PROJECTOR_TRY.exec(String(text));
       if (tryN) {

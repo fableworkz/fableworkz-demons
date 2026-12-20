@@ -3364,7 +3364,10 @@ body.music-min #player{display:none!important}
     rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 5; rec.lang = 'en-US';
     let wakeOn = localStorage.getItem('jarvis_wake') !== 'off', running = false, blocked = false, commandUntil = 0, wokeAt = 0, retry = 250, interimWoke = -1, lastHeardAt = Date.now();
     const listening = () => Date.now() < commandUntil;
-    const early = { i: -1, text: '', timer: null, done: -1, cut: -1 };
+    const early = { i: -1, text: '', timer: null, done: -1, cut: -1, cmd: '', offUntil: 0 };
+    // Words a sentence doesn't end on ("what's on your", "make my", "play the"): Jarvis waits for the rest instead of answering half of it.
+    const DANGLING = /\b(my|your|our|their|the|a|an|some|to|of|for|with|without|into|by|and|or|but|if|than|what'?s|whats|which|make|put|set|turn|open|show|tell|give|add|remind|i'?m|it'?s|let'?s|how|when|where|who|why)\s*$/i;
+    const held = { text: '', timer: null };
     let lastCmdAt = 0;
     // Conversation: when Jarvis asks you something out loud, it keeps listening for your answer,
     // so you don't need "Hey Jarvis" again. It ends after about 8 quiet seconds, or when you say "that's all" or "thanks".
@@ -3440,6 +3443,13 @@ body.music-min #player{display:none!important}
     function wakeIn(r) { for (const t of alts(r)) { const m = findWake(t); if (m) return { text: t, m }; } return null; }
     const NEVERMIND = /^\W*(?:(?:oh|ok(?:ay)?|wait|actually|no)\W+)?(never ?mind|cancel( that| it)?|forget (it|that|about it)|scratch that|stop|hold on|wait|don'?t worry about it)(?:\W+(?:jarvis|please))?\W*$/i;
     function heardCommand(text) {
+      // Half a sentence ("make my"): hold it for up to 3 seconds and join it to what you say next.
+      if (held.text) { clearTimeout(held.timer); const before = held.text; held.text = ''; if (!String(text).toLowerCase().startsWith(before.toLowerCase())) text = `${before} ${text}`; }
+      if (DANGLING.test(String(text).trim()) && !heardCommand.flush) {
+        held.text = String(text).trim(); commandUntil = Math.max(commandUntil, Date.now() + 6000); show(); showHeard(held.text);
+        held.timer = setTimeout(() => { const t = held.text; held.text = ''; if (t) { heardCommand.flush = true; try { heardCommand(t); } finally { heardCommand.flush = false; } } }, 3000);
+        return;
+      }
       lastCmdAt = Date.now(); commandUntil = 0; show(); gotIt(); showHeard(text, true);
       // Still thinking about the last thing: "nevermind" drops it; anything else replaces it.
       if (window.jarvisThinking && window.jarvisThinking()) { window.jarvisCancelThinking(); if (NEVERMIND.test(text)) return say('Okay, never mind.'); }
@@ -3498,25 +3508,39 @@ body.music-min #player{display:none!important}
           if (listening()) { const f0 = findWake(part); showHeard(f0 ? f0.rest : part); }
           else if (listening() && Date.now() - wokeAt < 25000) commandUntil = Math.max(commandUntil, Date.now() + 4000);
           // Speed: Chrome waits a second or more after you stop talking before it says it's sure. When the words
-          // haven't changed for 0.8 seconds, Jarvis goes ahead with them, and ignores Chrome's late copy.
-          if (listening() && (early.i !== i || early.text !== part)) {
+          // haven't changed for a while and you've gone quiet, Jarvis goes ahead with them, and ignores Chrome's late copy.
+          // It's patient on purpose: never on half a sentence ("make my"), longer with music on (the voice detector can
+          // mistake singing for you), and if it ever goes too early it switches this off for 10 minutes and waits for Chrome.
+          if (listening() && Date.now() > early.offUntil && (early.i !== i || early.text !== part)) {
             clearTimeout(early.timer); early.i = i; early.text = part;
-            // With the voice detector (vad.js) it goes after half a second once you've actually gone quiet, and waits a bit
-            // longer while you're still talking, so a pause in the middle of a sentence isn't taken as the end.
-            const v = window.jarvisVoice && window.jarvisVoice.ready ? window.jarvisVoice : null, t0 = Date.now();
+            const music = pageBody.classList.contains('music-on');
+            const v = !music && window.jarvisVoice && window.jarvisVoice.ready ? window.jarvisVoice : null, t0 = Date.now();
             const go = () => {
               if (early.done === i || early.cut === i || !listening() || speaking) return;
-              if (v && v.quietFor() < 300 && Date.now() - t0 < (pageBody.classList.contains('music-on') ? 300 : 1500)) { early.timer = setTimeout(go, 150); return; }
+              if (v && v.quietFor() < 700) { if (Date.now() - t0 < 2500) early.timer = setTimeout(go, 150); return; } // still talking: let Chrome finish
               const f = findWake(part), cmd = f ? f.rest : part;
-              if (words(cmd).length < 2) return; // one word could still be the start of something
-              early.done = i; heardCommand(cmd);
+              if (words(cmd).length < 2 || DANGLING.test(cmd.trim())) return; // could still be the start of something
+              early.done = i; early.cmd = cmd; heardCommand(cmd);
             };
-            early.timer = setTimeout(go, v && v.quietFor() !== Infinity ? 500 : 800);
+            early.timer = setTimeout(go, music ? 1500 : v && v.quietFor() !== Infinity ? 700 : 1100);
           }
           continue;
         }
         clearTimeout(early.timer);
-        if (early.done === i) { early.done = -1; continue; } // already acted on it
+        if (early.done === i) { // already acted on it
+          early.done = -1;
+          // Chrome heard more than Jarvis went ahead with ("what's on your" then "what's on your wish list"): it went too early.
+          // Drop that answer, answer the whole thing, and wait for Chrome for the next 10 minutes.
+          const t = (e.results[i][0].transcript || '').trim(), f = findWake(t), full = f ? f.rest : t;
+          if (early.cmd && words(full).length > words(early.cmd).length && full.toLowerCase().startsWith(early.cmd.toLowerCase().slice(0, Math.max(3, early.cmd.length - 2)))) {
+            early.offUntil = Date.now() + 10 * 60000;
+            if (window.jarvisThinking && window.jarvisThinking()) window.jarvisCancelThinking();
+            if (speaking) cutOff(false);
+            heardCommand(full); retry = 250;
+          }
+          early.cmd = '';
+          continue;
+        }
         if (interimWoke === i) interimWoke = -1;
         const found = wakeIn(e.results[i]);
         const heard = found ? found.text : (e.results[i][0].transcript || '').trim();

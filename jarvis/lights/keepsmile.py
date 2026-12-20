@@ -305,6 +305,16 @@ async def serve():
                     projector.missed = 0.0
             if c.get("scan"):
                 reply = await nearby()
+            elif c.get("reconnect"):  # "connect to my light again": drop the old link and search right now
+                if light.client:
+                    try:
+                        await light.client.disconnect()
+                    except Exception:
+                        pass
+                light.client = light.char = None
+                light.missed = 0.0
+                ok = await light.connect()
+                reply = {"ok": True, "device": light.name} if ok else {"ok": False, "error": "not_found"}
             elif c.get("try"):
                 reply = await projector.try_candidate(int(c["try"]))
             elif c.get("probe"):
