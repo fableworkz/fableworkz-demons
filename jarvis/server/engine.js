@@ -11,6 +11,7 @@ import { trade, avoids, context, learned } from './learn.js';
 import { startDay, buildReport, dayKey } from './report.js';
 import { newInvest, investTick, investSummary } from './invest.js';
 import { pickStocks } from './picker.js';
+import { nightTrain, nightLine } from './night.js';
 
 export function initialState(cfg, now) {
   const variants = seedVariants();
@@ -43,9 +44,11 @@ export class Engine {
     const now = this.now();
     this.expireProposals(now);
     if (!(await this.broker.isOpen())) {
-      if (state.marketOpen === true) { this.closeDay(now); await this.wrapUp(now); } // the market just closed: write the day's report
+      if (state.marketOpen === true) { this.closeDay(now); await this.train(now); await this.wrapUp(now); } // the market just closed: report, practice, wrap-up
+      else await this.maybeTrainNight(now);
       state.marketOpen = false; this.save(state); return;
     }
+    if (state.marketOpen === false) this.morningNote();
     state.marketOpen = true;
     if (this.analysts) { try { await this.analysts.maybeRefresh(state.prices); } catch (e) { this.note(`Couldn't check analyst news: ${e.message}`); } }
 
@@ -182,6 +185,36 @@ export class Engine {
     return `Why: my top bot (${describe(champ)}, ${ret >= 0 ? 'up' : 'down'} ${Math.abs(ret).toFixed(1)}% so far) says ${side} now${pick && side === 'buy' ? `, and ${symbol} is ${pick}` : ''}.${this.viewLine(symbol)}`;
   }
 
+  // Practice on past prices while the market is closed (see night.js). Pretend money only.
+  async train(now) {
+    const { state, cfg } = this;
+    if (cfg.nightTrain === false || !this.broker.history) return null;
+    const syms = [...new Set([...cfg.symbols, ...(state.universe ? state.universe.picked : [])])].slice(0, 8);
+    let hist; try { hist = await this.broker.history(syms, cfg.trainDays || 10); } catch (e) { this.note(`Couldn't get past prices to practice on: ${e.message}`); return null; }
+    let r; try { r = nightTrain(state, cfg, hist, now); } catch (e) { this.note(`Practice run stopped: ${e.message}`); return null; }
+    if (!r) return null;
+    const n = state.night && !state.night.reported ? state.night : { sessions: 0, tested: 0, newLessons: 0, swapped: [], reported: false };
+    n.sessions++; n.tested += r.tested; n.newLessons += r.newLessons; n.swapped = n.swapped.concat(r.swapped); n.best = r.best; n.last = r; n.lastAt = now;
+    state.night = n;
+    return r;
+  }
+
+  // Overnight: a few more practice runs, one every two hours, while the market stays closed.
+  async maybeTrainNight(now) {
+    const n = this.state.night;
+    if (n && !n.reported) { if (n.sessions >= 4 || now - (n.lastAt || 0) < 2 * 3600000) return; }
+    else if (n && now - (n.lastAt || 0) < 12 * 3600000) return;
+    await this.train(now);
+  }
+
+  // When the market opens: what the bots practiced overnight.
+  morningNote() {
+    const n = this.state.night;
+    if (!n || n.reported || n.sessions < 2) { if (n) n.reported = true; return; }
+    n.reported = true;
+    this.update('learn', `Overnight the practice bots ran ${n.sessions} practice sessions on past prices and tested ${n.tested} strategies. Best: ${n.best.desc} at ${n.best.ret >= 0 ? '+' : ''}${n.best.ret.toFixed(1)}%.${n.newLessons ? ` ${n.newLessons} new setups to stay out of.` : ''}${n.swapped.length ? ` ${n.swapped.length} better strategies swapped in.` : ''} Pretend money only.`);
+  }
+
   // At the close: a short wrap-up of the day for you.
   async wrapUp(now) {
     const { state } = this;
@@ -197,7 +230,8 @@ export class Engine {
       if (a && a.lastEquity > 0) { const d = a.equity - a.lastEquity; acct = ` The practice account ${d >= 0 ? 'is up' : 'is down'} $${Math.abs(d).toFixed(2)} (${(d / a.lastEquity * 100).toFixed(2)}%) today, now worth $${a.equity.toLocaleString('en-US', { maximumFractionDigits: 0 })}.`; }
     } catch {}
     const did = trades.length ? `The bots made ${trades.length} practice trade${trades.length === 1 ? '' : 's'}${bought.length ? `, buying ${bought.join(', ')}` : ''}${sold.length ? `${bought.length ? ' and' : ','} selling ${sold.join(', ')}` : ''}.` : 'The bots made no practice trades today.';
-    this.update('wrap', `Today's wrap-up: ${did}${acct} Practice money only, not financial advice.`);
+    const learnt = state.night && !state.night.reported && state.night.last ? ` After the close, ${nightLine(state.night.last).replace(/^They/, 'the bots')}` : '';
+    this.update('wrap', `Today's wrap-up: ${did}${acct}${learnt} Practice money only, not financial advice.`);
   }
 
   propose(symbol, side, champ, now, heldQty = 0) {

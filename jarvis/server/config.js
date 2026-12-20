@@ -45,6 +45,9 @@ export function makeCfg(env) {
     autoPaper: env.AUTO_PAPER !== 'off',
     maxAutoTradesPerDay: Number(env.MAX_AUTO_TRADES_PER_DAY || 20),
     maxPositions: Number(env.MAX_POSITIONS || 8),
+    // While the market is closed, the bots practice on the last couple of weeks of prices (pretend money).
+    nightTrain: env.NIGHT_TRAIN !== 'off',
+    trainDays: Number(env.TRAIN_DAYS || 10),
   };
 }
 
