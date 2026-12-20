@@ -1927,6 +1927,8 @@ body:not(.music-on) #player{display:none!important}
     { const m = q.match(/^i (made|earned|got paid|got) \$?(\d+(?:\.\d{1,2})?)( dollars| bucks)?( from| on| for)? ?(.*)$/); if (m) { const j = await mpost('earned', { amount: Number(m[2]), name: m[5] || '' }); moneyPoll(false); return say(j.say); } }
     if (/^how much (money )?(have i|did i) (made|make|earned|earn)( so far)?$/.test(q)) { await moneyPoll(false); return say(`You've logged $${moneyData.total || 0} from your money projects.`); }
     { const m = q.match(/^(go |please )?(research|find out about|look into|figure out|go find|work out|do|go to) (.+?) (in|with|using) (your|the|jarvis'?s?) browser$|^(use|with) (your|the) browser (to|and) (.+)$/); if (m) { m[3] = m[3] || m[9]; } if (m && m[3] && m[3].split(' ').length >= 2) { const j = await (await fetch('/api/agent/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ goal: m[3] }) })).json().catch(() => ({})); if (j.working) inbShow(''); return say(j.say || "I couldn't start."); } }
+    if (/\b(keep|start|resume|continue) (looking|hunting|searching)( for)?( (new|more))? (money ideas|ways to make money|opportunities|side hustles?)\b|\b(start|resume) the money hunt\b/.test(q)) { try { const j = await (await fetch('/api/opps/hunt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: true }) })).json(); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
+    if (/\b(stop|pause|quit) (looking|hunting|searching)( for)? (money ideas|ways to make money|opportunities|side hustles?)\b|\b(stop|pause) the money hunt\b/.test(q)) { try { const j = await (await fetch('/api/opps/hunt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: false }) })).json(); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
     if (/\b(any|what are|show me|tell me) (your |the |my )?(money|income|side hustle|earning) (ideas|opportunities)\b|\bmoney ideas\b/.test(q) && !/\b(find|look for|search)\b/.test(q)) { try { const j = await (await fetch('/api/opps')).json(); (j.items || []).forEach(i => { if (!oppShown.has(i.id)) oppToast(i); }); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
     if (/\b(find|look for|search for|get) (me )?(a |some |new )?(ways? to make money|money (ideas|opportunities)|side hustles?|(an )?opportunit(y|ies)|gigs?)\b|\bhow (can|could) i make (some )?money\b|\bmake me money\b/.test(q)) { say("I'm on it. This takes a minute or two."); try { const j = await (await fetch('/api/opps/now', { method: 'POST' })).json(); if (j.item) oppToast(j.item); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
     if (/^(show me|open|pull up|bring up)( the| that)? (page|site|website|source|article)$|^(show me|pull it up|let me see it|show it to me)$/.test(q)) return say(await showSource());
@@ -2098,6 +2100,9 @@ body:not(.music-on) #player{display:none!important}
     try { const j = await (await fetch('/api/opps')).json(); (j.items || []).filter(i => !oppShown.has(i.id)).slice(0, 1).forEach(oppToast); } catch {}
   }
   setTimeout(oppCheck, 35000); setInterval(oppCheck, 120000);
+  // Tells Jarvis you're at your PC, so the money hunt only runs while you're around (not while the screen is idle).
+  const here = () => { if (!document.hidden && !(window.jarvisIsIdle && window.jarvisIsIdle())) fetch('/api/here', { method: 'POST' }).catch(() => {}); };
+  setTimeout(here, 5000); setInterval(here, 120000);
 
 
   // ---------- The browser inside Jarvis ----------

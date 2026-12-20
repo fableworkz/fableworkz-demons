@@ -108,7 +108,7 @@ const inb = /^window$/i.test(env.BROWSER_MODE || '') ? null : inBrowser({ root, 
 const jbrowser = jarvisBrowser({ root, env, focus: dir => desktop.focusProfile(dir), inapp: inb });
 jbrowser.startWatch();
 const opps = opportunities({ root, claude, jbrowser, env });
-setInterval(() => opps.tick().catch(e => console.error('Money ideas:', e.message)), 15 * 60000);
+setInterval(() => opps.tick().catch(e => console.error('Money ideas:', e.message)), 5 * 60000); // the hunt itself paces to about one idea every 30 minutes
 setTimeout(() => opps.tick().catch(() => {}), 3 * 60000);
 const agent = inb ? agentRunner({ inb, claude, env }) : null;
 process.on('exit', () => { if (inb) inb.quit(); }); // don't leave Jarvis's browser running after Jarvis closes

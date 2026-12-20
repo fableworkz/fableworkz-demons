@@ -385,6 +385,8 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
       // Money ideas Jarvis researched. Yes opens the page; signing up or sending anything stays with you.
       if (req.method === 'GET' && url.pathname === '/api/opps') return send(res, 200, opps ? { items: opps.open(), say: opps.summary() } : { items: [], say: 'Money ideas are off.' });
       if (req.method === 'POST' && url.pathname === '/api/opps/answer') { const { id, answer } = await readJson(req); return send(res, 200, opps ? await opps.answer(String(id || ''), ['yes', 'no', 'later', 'started'].includes(answer) ? answer : 'no') : { say: 'Money ideas are off.' }); }
+      if (req.method === 'POST' && url.pathname === '/api/here') { if (opps && opps.seen) opps.seen(); return send(res, 200, { ok: true }); }
+      if (req.method === 'POST' && url.pathname === '/api/opps/hunt') { const { on } = await readJson(req); return send(res, 200, opps && opps.hunt ? opps.hunt(!!on) : { say: 'Money ideas are off.' }); }
       if (req.method === 'POST' && url.pathname === '/api/opps/now') { const item = opps ? await opps.now() : null; return send(res, 200, item ? { item, say: `I found one: ${item.title}.` } : { say: "I couldn't find a good new one right now. I'll keep looking." }); }
       // The wish list: things Jarvis thinks would help. Yes only opens the store; you buy it yourself.
       if (req.method === 'GET' && url.pathname === '/api/wishlist') return send(res, 200, wish ? { items: wish.open(), say: wish.summary() } : { items: [], say: 'The wish list is off.' });
