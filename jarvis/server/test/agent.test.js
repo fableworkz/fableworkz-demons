@@ -132,3 +132,38 @@ test('falls back to starting Claude each step when the kept-open session fails',
   const r = await agentRunner({ inb: fakeInb(log), claude, env: {} }).run({ goal: 'g', start: 'https://jam.example' });
   assert.match(r.say, /slow way/);
 });
+
+test('setting up an account: Jarvis fills name, email and profile; the password, terms, Create account and IDs stay yours', async () => {
+  const { vetoed } = await import('../agent.js');
+  const form = [
+    { i: 0, tag: 'input', type: 'text', text: 'First name', field: true }, { i: 1, tag: 'input', type: 'email', text: 'Email', field: true },
+    { i: 2, tag: 'input', type: 'password', text: 'Password', field: true, secret: true }, { i: 3, tag: 'input', type: 'tel', text: 'Phone number', field: true },
+    { i: 4, tag: 'input', type: 'checkbox', text: 'I agree to the Terms of Service', field: true }, { i: 5, tag: 'button', type: 'button', text: 'Continue' },
+    { i: 6, tag: 'button', type: 'button', text: 'Create my account' }, { i: 7, tag: 'input', type: 'text', text: 'Date of birth', field: true },
+    { i: 8, tag: 'button', type: 'button', text: 'Publish gig' }, { i: 9, tag: 'button', type: 'button', text: 'Skills' },
+  ];
+  assert.equal(vetoed({ action: 'type', i: 0, text: 'Sam' }, form, 'setup'), null);
+  assert.equal(vetoed({ action: 'type', i: 1, text: 'a@b.c' }, form, 'setup'), null);
+  assert.match(vetoed({ action: 'type', i: 2, text: 'x' }, form, 'setup'), /password/);
+  assert.match(vetoed({ action: 'type', i: 3, text: '555' }, form, 'setup'), /yours to fill in/);
+  assert.match(vetoed({ action: 'type', i: 7, text: '1/1/2008' }, form, 'setup'), /yours to fill in/);
+  assert.match(vetoed({ action: 'click', i: 4 }, form, 'setup'), /terms box is yours/);
+  assert.match(vetoed({ action: 'click', i: 5 }, form, 'setup'), /yours to press/);
+  assert.match(vetoed({ action: 'click', i: 6 }, form, 'setup'), /yours to press/);
+  assert.match(vetoed({ action: 'click', i: 8 }, form, 'profile'), /yours to press/);
+  assert.equal(vetoed({ action: 'click', i: 9 }, form, 'profile'), null);
+  // a run: fills name and email, skips the phone, stops at Create account and lists what's left
+  const log = [], plan = ['{"actions":[{"action":"type","i":0,"text":"Sam"},{"action":"type","i":3,"text":"555"}]}', '{"action":"type","i":1,"text":"sam@example.com"}', '{"action":"click","i":6}'];
+  const inb = { open: async () => ({ inapp: true }), working() {}, elements: async () => form, pageText: async () => 'Join', state: () => ({ url: 'https://gigs.example/join' }), clickAt: async () => log.push('click'), typeText: async t => log.push(['type', t]), scrollBy() {}, back() {}, go() {} };
+  const r = await agentRunner({ inb, claude: { think: async () => plan.shift() }, env: {} }).run({ goal: 'g', start: 'https://gigs.example/join', mode: 'setup' });
+  assert.deepEqual(log.filter(x => x[0] === 'type').map(x => x[1]), ['Sam', 'sam@example.com']);
+  assert.match(r.say, /Create my account" button is yours to press/); assert.match(r.say, /Left for you: the "Phone number" field is yours to fill in/);
+});
+
+test('money projects: Jarvis never sets up bank, payment or trading accounts', async () => {
+  const { moneyWork } = await import('../moneywork.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mw-'));
+  const m = moneyWork({ root, agent: { run: async () => { throw new Error('should not run'); } } });
+  assert.match((await m.setup('Cash App')).say, /don't set up bank, payment or trading accounts/);
+  assert.match((await m.setup('Robinhood')).say, /don't set up/);
+});

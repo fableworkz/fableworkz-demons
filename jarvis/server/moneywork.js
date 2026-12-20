@@ -31,6 +31,17 @@ export function parsePlan(out) {
   return { summary: clean(j.summary, 400), steps, drafts, earn: clean(j.earn, 50), deadline: clean(j.deadline, 40) };
 }
 
+// Where to start for well known gig sites. Anything else starts from a web search.
+export const SITES = {
+  upwork: { signup: 'https://www.upwork.com/nx/signup/?dest=home', profile: 'https://www.upwork.com/freelancers/settings/profile' },
+  fiverr: { signup: 'https://www.fiverr.com/join', profile: 'https://www.fiverr.com/seller_onboarding/overview' },
+  freelancer: { signup: 'https://www.freelancer.com/signup', profile: 'https://www.freelancer.com/users/settings' },
+  peopleperhour: { signup: 'https://www.peopleperhour.com/site/register', profile: 'https://www.peopleperhour.com/dashboard' },
+  contra: { signup: 'https://contra.com/sign-up', profile: 'https://contra.com/settings' },
+  etsy: { signup: 'https://www.etsy.com/join', profile: 'https://www.etsy.com/your/account' },
+  ebay: { signup: 'https://signup.ebay.com/pa/crte', profile: 'https://www.ebay.com/mys/home' },
+};
+
 export function moneyWork({ root, claude = null, agent = null, opps = null, env = process.env, now = () => Date.now() } = {}) {
   const file = path.join(root, 'data', 'money.json');
   let data = { projects: [] };
@@ -79,6 +90,28 @@ export function moneyWork({ root, claude = null, agent = null, opps = null, env 
       data.projects.unshift(p); data.projects = data.projects.slice(0, 30); save();
       research(p).catch(() => { progress.end('money-' + p.id, 'Got stuck'); p.status = 'stuck'; save(); });
       return { say: `On it. I'm researching ${t} online now, then I'll write a plan and the drafts. The bar at the bottom shows how far along I am, and I'll tell you when they're ready.`, id: p.id, working: true };
+    },
+    // "Set up my Upwork account": Jarvis opens the sign-up page and fills in your name, email and profile from your
+    // about-me note and the project's drafts. The password, terms box, Create account, any email or phone check, ID and
+    // payout details stay yours. Once you're signed in, "fill out my Upwork profile" fills the profile, stopping before Publish.
+    async setup(site, { profile = false, id = '' } = {}) {
+      if (!agent) return { say: "I can't work in my browser right now." };
+      const name = clean(site, 60).replace(/\b(account|profile|page)\b/gi, '').trim();
+      if (!name) return { say: 'Which site should I set up?' };
+      if (/\b(bank|brokerage|trading|crypto|coinbase|robinhood|cash ?app|paypal|venmo|credit|loan|zelle)\b/i.test(name)) return { say: "I don't set up bank, payment or trading accounts. That one's yours to do yourself." };
+      const key = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const p = id ? find(id) : data.projects.find(x => x.title.toLowerCase().includes(name.toLowerCase())) || data.projects[0] || null;
+      const start = profile ? (SITES[key] && SITES[key].profile) || `https://html.duckduckgo.com/html/?q=${encodeURIComponent(name + ' edit profile')}` : (SITES[key] && SITES[key].signup) || `https://html.duckduckgo.com/html/?q=${encodeURIComponent(name + ' sign up')}`;
+      const drafts = p && p.drafts && p.drafts.length ? `\n\nApproved drafts you may use:\n${p.drafts.map(d => `${d.title || d.kind}: ${d.text}`).join('\n\n').slice(0, 3000)}` : '';
+      const me = about();
+      const goal = profile
+        ? `Fill in the user's ${name} profile${p ? ` for this money project: ${p.title}` : ''}, using what they wrote about themselves and the approved drafts.${me ? `\n\nWhat they wrote about themselves:\n${me.slice(0, 1500)}` : ''}${drafts}`
+        : `Get the ${name} sign-up form ready for the user: find the sign-up form (if it asks how they want to sign up, pick sign up with email), and fill in their name and email${p ? `, for this money project: ${p.title}` : ''}.${me ? `\n\nWhat they wrote about themselves:\n${me.slice(0, 1500)}` : ''}`;
+      const r = await agent.run({ goal, start, mode: profile ? 'profile' : 'setup' });
+      const yours = profile
+        ? ' Check it over, then press Publish or Submit yourself when it looks right.'
+        : " Your part: type a password you choose, tick the terms box if you agree, press Create account, and do any email or phone check. I don't keep passwords. When you're signed in, say fill out my " + name + ' profile.';
+      return { say: `${r.say}${yours}` };
     },
     // Fills in the form on the project's page with a draft. Stops before Submit: that click is yours.
     async fill(id, draftIdx = 0) {

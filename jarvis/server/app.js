@@ -367,6 +367,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
         if (req.method === 'POST') {
           const b = await readJson(req);
           if (url.pathname === '/api/money/start') return send(res, 200, await money.start({ oppId: b.oppId, title: b.title, what: b.what }));
+          if (url.pathname === '/api/money/setup') return send(res, 200, await money.setup(String(b.site || ''), { profile: !!b.profile, id: String(b.id || '') }));
           if (url.pathname === '/api/money/fill') return send(res, 200, await money.fill(String(b.id || ''), Number(b.draft) || 0));
           if (url.pathname === '/api/money/step') return send(res, 200, money.step(String(b.id || ''), Number(b.i), !!b.done));
           if (url.pathname === '/api/money/earned') { const p = b.name ? money.findByName(String(b.name)) : null; return send(res, 200, money.earned(p ? p.id : b.id, b.amount, b.note)); }

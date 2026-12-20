@@ -1188,6 +1188,37 @@ body:not(.music-on) #player{display:none!important}
 /* Money projects */
 #money{position:fixed;left:24px;top:76px;right:408px;bottom:108px;z-index:44;overflow:auto;padding:16px 18px;background:linear-gradient(180deg,rgba(6,28,90,.92),rgba(2,10,40,.96));border:1px solid var(--line);border-radius:3px;box-shadow:0 24px 60px rgba(0,0,0,.55)}
 #money[hidden]{display:none}
+/* The trading floor: watchlist with charts and advice, the practice bots and what they learned, recent trades */
+#trade{position:fixed;left:24px;right:24px;top:76px;bottom:108px;z-index:44;overflow:auto;padding:16px 18px;background:linear-gradient(180deg,rgba(6,28,90,.93),rgba(2,10,40,.97));border:1px solid var(--line);border-radius:3px;box-shadow:0 24px 60px rgba(0,0,0,.55);backdrop-filter:blur(8px)}
+#trade[hidden]{display:none}
+#trade .tHead{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:14px}
+#trade .tHead h3{margin:0;font:700 13px var(--hudf);letter-spacing:.2em;text-transform:uppercase;color:var(--c);margin-right:auto}
+#trade .tHead .k{font-size:13px;color:rgba(255,255,255,.65)}#trade .tHead .k b{font:700 18px var(--read);color:#fff;margin-left:6px}
+#trade .tHead button{background:none;border:1px solid var(--c);color:var(--c);font:600 10px var(--hudf);letter-spacing:.12em;padding:5px 10px;cursor:pointer;text-transform:uppercase}
+#trade .tHead button:hover,#trade .tHead button:focus-visible{background:rgba(var(--crgb),.15)}
+#trade h4{margin:16px 0 8px;font:600 11px var(--hudf);letter-spacing:.18em;text-transform:uppercase;color:rgba(255,255,255,.6)}
+#tWatch{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.tCard{border:1px solid rgba(var(--crgb),.2);border-left:2px solid var(--c);background:linear-gradient(90deg,rgba(var(--crgb),.08),rgba(var(--crgb),.02));padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.tCard .top{display:flex;align-items:baseline;gap:10px}.tCard .sym{font:700 20px var(--read);color:#fff}.tCard .nm{font-size:13px;color:rgba(255,255,255,.55)}
+.tCard .px{margin-left:auto;font:600 18px var(--read);color:#fff;font-variant-numeric:tabular-nums}.tCard .chg{font-size:13px;font-variant-numeric:tabular-nums}
+.tCard svg{width:100%;height:64px;display:block}
+.tCard .chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:600 11px var(--hudf);letter-spacing:.08em;padding:3px 8px;border:1px solid rgba(var(--crgb),.35);color:var(--c);text-transform:uppercase}
+.chip.buy{border-color:#4dffb5;color:#4dffb5}.chip.sell{border-color:#ff7b8a;color:#ff7b8a}.chip.hold{border-color:#ffd27a;color:#ffd27a}
+.chip.rlow{color:#4dffb5;border-color:rgba(77,255,181,.5)}.chip.rmedium{color:#ffd27a;border-color:rgba(255,210,122,.5)}.chip.rhigh{color:#ff7b8a;border-color:rgba(255,123,138,.5)}
+.tCard .conf{height:4px;background:rgba(var(--crgb),.18)}.tCard .conf i{display:block;height:100%;background:var(--c)}
+.tCard p{margin:0;font-size:13.5px;line-height:1.45;color:rgba(255,255,255,.8)}
+.tCard .acts{display:flex;gap:8px}.tCard .acts button{background:none;border:1px solid rgba(var(--crgb),.4);color:var(--c);font:600 10px var(--hudf);letter-spacing:.1em;padding:4px 9px;cursor:pointer;text-transform:uppercase}
+#tCols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+@media (max-width:1000px){#tCols{grid-template-columns:1fr}#trade{left:12px;right:12px}}
+#tBots{width:100%;border-collapse:collapse;font-size:13.5px}
+#tBots th{text-align:left;font:600 10px var(--hudf);letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.5);padding:6px 8px;border-bottom:1px solid rgba(var(--crgb),.25)}
+#tBots td{padding:8px;border-bottom:1px solid rgba(var(--crgb),.1);vertical-align:top;color:rgba(255,255,255,.85)}
+#tBots td.n{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}#tBots th.n{text-align:right}
+#tBots .les{font-size:12px;color:rgba(255,255,255,.55);margin-top:3px}
+.up{color:#4dffb5}.down{color:#ff7b8a}
+#tLog p,#tInvest p{margin:0 0 6px;font-size:13px;line-height:1.4;color:rgba(255,255,255,.78)}#tLog time{color:rgba(255,255,255,.45);margin-right:6px;font-variant-numeric:tabular-nums}
+#trade .fine{margin-top:14px;font-size:12px;color:rgba(255,255,255,.5)}
 /* The dashboard: how practice trading, money projects and the money hunt are going, at a glance */
 #dash{position:fixed;left:50%;top:76px;transform:translateX(-50%);width:min(880px,calc(100vw - 32px));max-height:calc(100vh - 200px);overflow:auto;z-index:45;padding:16px 18px;background:linear-gradient(180deg,rgba(6,28,90,.92),rgba(2,10,40,.96));border:1px solid var(--line);border-radius:3px;box-shadow:0 24px 60px rgba(0,0,0,.55);backdrop-filter:blur(8px)}
 #dash[hidden]{display:none}
@@ -1204,14 +1235,16 @@ body:not(.music-on) #player{display:none!important}
 .dTile .up{color:#4dffb5}.dTile .down{color:#ff7b8a}
 .dTile .note{font-size:12px;color:rgba(255,255,255,.5)}
 /* The progress bar: how close Jarvis is to finishing what it's doing */
-#jprog{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);z-index:46;width:min(520px,calc(100vw - 32px));display:flex;flex-direction:column;gap:6px;pointer-events:none}
+#jprog{position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:46;width:min(560px,calc(100vw - 560px));min-width:300px;display:flex;flex-direction:column;gap:4px;pointer-events:none}
 .jp.watch{pointer-events:auto;cursor:pointer}.jp.watch:hover{border-color:var(--c)}
 #jprog[hidden]{display:none}
-.jp{background:rgba(2,12,44,.88);border:1px solid rgba(var(--crgb),.35);padding:7px 10px 8px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.jp{background:rgba(2,12,44,.9);border:1px solid rgba(var(--crgb),.35);padding:4px 10px 5px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
 .jp .t{display:flex;justify-content:space-between;gap:10px;font:600 11px var(--hudf);letter-spacing:.08em;color:var(--c);white-space:nowrap}
 .jp .t b{overflow:hidden;text-overflow:ellipsis;font-weight:600}
-.jp .w{font:400 12px var(--read);color:rgba(255,255,255,.75);margin:3px 0 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.jp .bar{height:4px;background:rgba(var(--crgb),.18);overflow:hidden}
+.jp .w{font:400 11px var(--read);font-style:normal;color:rgba(255,255,255,.7);margin-left:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:0;flex:1;min-width:0}
+.jp .t{align-items:baseline;margin-bottom:4px}
+.jp .t span{flex:none}
+.jp .bar{height:3px;background:rgba(var(--crgb),.18);overflow:hidden}
 .jp .bar i{display:block;height:100%;width:0;background:var(--c);box-shadow:0 0 10px var(--c);transition:width .6s ease}
 .jp.done .bar i{background:#4dffb5;box-shadow:0 0 10px #4dffb5}
 .jp .bar{position:relative}
@@ -1420,6 +1453,7 @@ body.music-min #player{display:none!important}
 </div>
 <section id="desk" hidden aria-label="Found on your PC"><h3><span id="deskTitle"></span><button type="button" id="deskX" aria-label="Close">Close</button></h3><div id="deskList"></div><img id="deskShot" alt="Your screenshot" hidden></section>
 <div id="toasts" aria-live="polite"></div>
+<section id="trade" hidden aria-label="Trading floor"><div class="tHead"><h3>Trading floor, practice money</h3><span class="k">Bots<b id="tBotsN">--</b></span><span class="k">Average<b id="tAvg">--</b></span><span class="k">Best<b id="tBest">--</b></span><span class="k">Market<b id="tMkt">--</b></span><button type="button" id="tReport">Today's report</button><button type="button" id="tApprovals" hidden>Approvals waiting</button><button type="button" id="tClose">Close</button></div><h4>Watchlist and Jarvis's read</h4><div id="tWatch"></div><div id="tCols"><div><h4>Practice bots and what they learned</h4><table id="tBots"><thead><tr><th>#</th><th>Strategy</th><th class="n">Return</th><th class="n">Trades</th><th>Holding</th></tr></thead><tbody></tbody></table></div><div><h4>Recent practice trades</h4><div id="tLog"></div><h4>Long-term investing</h4><div id="tInvest"></div></div></div><p class="fine">Practice money only. Jarvis's read is for learning and is not financial advice. A real trade only ever happens when you click Approve yourself.</p></section>
 <section id="dash" hidden aria-label="Dashboard"><h3><span>How it's going</span><button type="button" id="dashX">Close</button></h3><div id="dashGrid"></div></section>
 <div id="jprog" hidden aria-live="polite"></div>
 <div id="npPill" aria-label="Now playing"><img id="npArt" alt=""><div class="np"><b id="npTitle"></b><span id="npArtist"></span></div><button type="button" id="npPrev" aria-label="Previous song" title="Previous"></button><button type="button" id="npPlay" aria-label="Play or pause" title="Play or pause"></button><button type="button" id="npNext" aria-label="Next song" title="Next"></button><button type="button" id="npOpen" aria-label="Open the music player" title="Open the music player"></button></div>
@@ -1813,7 +1847,7 @@ body.music-min #player{display:none!important}
     clearTimeout(voiceTimer);
     try { if (ytOpen()) setYT(false); } catch {}
     try { if (lyricsOpen()) setLyrics(false); } catch {}
-    $('wx').hidden = true; $('chartPanel').classList.remove('open'); document.body.classList.remove('show-left'); $('desk').hidden = true; $('money').hidden = true; $('dash').hidden = true; if (!$('inb').hidden) inbHide(false);
+    $('wx').hidden = true; $('chartPanel').classList.remove('open'); document.body.classList.remove('show-left'); $('desk').hidden = true; $('money').hidden = true; $('dash').hidden = true; $('trade').hidden = true; if (!$('inb').hidden) inbHide(false);
     try { if (window.jarvisChess && window.jarvisChess.isOpen()) window.jarvisChess.close(); } catch {}
     ['cal', 'mail'].forEach(x => { if ($(x)) $(x).hidden = true; });
   }
@@ -1837,7 +1871,7 @@ body.music-min #player{display:none!important}
     if (a === 'bots_status') { say(botsReply()); return true; }
     if (a === 'pulse') { const v = arg === 'stronger' ? Math.max(30, pulseLow() - 20) : arg === 'softer' ? Math.min(95, pulseLow() + 10) : 80; localStorage.setItem('jarvis_pulse_low', String(v)); say(arg === 'reset' ? 'The pulse is back to normal.' : `Okay, the lights now dip to ${v} percent between beats.`); return true; }
     if (a === 'pc_command' && arg) { const pc = await computerCall({ text: arg }); if (!pc || !pc.say) return false; if (pc.confirm) pendingYes = { token: pc.confirm, at: Date.now() }; if (pc.results || pc.shot) showDesk(pc.results, pc.shot); say(pc.say); return true; }
-    if (a === 'open_trading') { document.body.classList.add('show-left'); voiceOpened(() => document.body.classList.remove('show-left')); say(pickLine(["Here's the trading floor, sir.", 'Your stocks and bots are up.', 'On screen.'])); return true; }
+    if (a === 'open_trading') { tradeOpen(); voiceOpened(() => { $('trade').hidden = true; }); say(pickLine(["Here's the trading floor, sir.", 'Your stocks and bots are up.', 'On screen.'])); return true; }
     if (a === 'mini') { $('miniBtn').click(); say('Mini Jarvis is on.'); return true; }
     if (a === 'music_play' || a === 'music_pause' || a === 'music_next') {
       const text = a === 'music_play' ? `play ${arg || 'music'}` : a === 'music_pause' ? 'pause' : 'next song';
@@ -1977,6 +2011,8 @@ body.music-min #player{display:none!important}
     if (/\b(show|open|bring back|expand) (the |my )?(music player|player|lyrics page|song page)\b/.test(q)) { setMusicMin(false); return say('Here it is.'); }
     if (/\b(show|open|pull up) (me )?(my |the )?(dashboard|stats|analytics|overview|progress)\b|\bhow('?s| is) everything (going|doing|looking)\b/.test(q)) { await dashOpen(); return say(dashLine || 'Here\'s how everything is going.'); }
     { const m = q.match(/\b(?:i )?(?:can )?(?:only )?(?:get paid|take money|receive money|get money|be paid|cash out)(?: only)? (?:through|via|with|to|on|by|using) (.+)$/); if (m) { try { const j = await (await fetch('/api/opps/payout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: m[1] }) })).json(); return say(j.say); } catch { return say("I couldn't reach the black window."); } } }
+    { const m = q.match(/^(?:set up|setup|make|create|open|sign me up for|get me) (?:me )?(?:an? |my )?(.+?) account(?: for me)?$|^sign me up (?:for|on) (.+)$/); if (m && !/\b(bank|brokerage|trading|crypto|cash ?app|paypal|venmo|credit)\b/.test(m[1] || m[2] || '')) { say("On it. I'll get the sign-up ready in my browser. The password, terms and Create account stay yours."); try { const j = await (await fetch('/api/money/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site: m[1] || m[2] }) })).json(); return say(j.say); } catch { return say("I couldn't reach the black window."); } } }
+    { const m = q.match(/^(?:fill out|fill in|finish|set up|complete) my (.+?) profile$/); if (m) { say("On it. I'll fill in your profile in my browser and stop before Publish."); try { const j = await (await fetch('/api/money/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site: m[1], profile: true }) })).json(); return say(j.say); } catch { return say("I couldn't reach the black window."); } } }
     if (/\b(keep|start|resume|continue) (looking|hunting|searching)( for)?( (new|more))? (money ideas|ways to make money|opportunities|side hustles?)\b|\b(start|resume) the money hunt\b/.test(q)) { try { const j = await (await fetch('/api/opps/hunt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: true }) })).json(); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
     if (/\b(stop|pause|quit) (looking|hunting|searching)( for)? (money ideas|ways to make money|opportunities|side hustles?)\b|\b(stop|pause) the money hunt\b/.test(q)) { try { const j = await (await fetch('/api/opps/hunt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: false }) })).json(); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
     if (/\b(any|what are|show me|tell me) (your |the |my )?(money|income|side hustle|earning) (ideas|opportunities)\b|\bmoney ideas\b/.test(q) && !/\b(find|look for|search)\b/.test(q)) { try { const j = await (await fetch('/api/opps')).json(); (j.items || []).forEach(i => { if (!oppShown.has(i.id)) oppToast(i); }); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
@@ -2171,7 +2207,7 @@ body.music-min #player{display:none!important}
     box.hidden = false;
     const took = s => s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s}s`;
     box.innerHTML = jobs.slice(0, 3).map(j => { const seg = 100 / j.total, from = Math.min(100 - seg, (j.done / j.total) * 100);
-      return `<div class="jp${j.finished ? ' done' : ''}${j.id === 'browser' && !j.finished ? ' watch" title="Watch Jarvis work' : ''}" data-id="${esc(j.id)}"><div class="t"><b>${esc(j.label)}</b><span>${j.finished ? 'Done' : `${j.upTo ? `Step ${Math.min(j.done + 1, j.total)} of up to ${j.total}` : `Part ${Math.min(j.done + 1, j.total)} of ${j.total}`} · ${took(j.secs || 0)}`}</span></div><div class="w">${esc(j.what || '')}</div><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${j.pct}" style="--from:${from}%;--seg:${seg}%"><i style="width:${Math.max(2, j.pct)}%"></i></div></div>`; }).join('');
+      return `<div class="jp${j.finished ? ' done' : ''}${j.id === 'browser' && !j.finished ? ' watch" title="Watch Jarvis work' : ''}" data-id="${esc(j.id)}"><div class="t"><b>${esc(j.label)}</b><i class="w">${esc(j.what || '')}</i><span>${j.finished ? 'Done' : `${j.upTo ? `Step ${Math.min(j.done + 1, j.total)} of up to ${j.total}` : `Part ${Math.min(j.done + 1, j.total)} of ${j.total}`} · ${took(j.secs || 0)}`}</span></div><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${j.pct}" style="--from:${from}%;--seg:${seg}%"><i style="width:${Math.max(2, j.pct)}%"></i></div></div>`; }).join('');
   }
   setInterval(progTick, 1500);
   $('jprog').addEventListener('click', e => { const j = e.target.closest('.jp.watch'); if (j) { inbUserHid = false; inbShow(''); } });
@@ -3833,6 +3869,45 @@ body.music-min #player{display:none!important}
   });
   setModel(model());
 
+  // ---- The trading floor ----
+  const tPct = n => n == null || isNaN(n) ? '--' : `${n > 0 ? '+' : ''}${Number(n).toFixed(2)}%`;
+  const tCls = n => n > 0 ? 'up' : n < 0 ? 'down' : '';
+  function spark(closes) {
+    if (!closes || closes.length < 2) return '<svg viewBox="0 0 300 64" aria-hidden="true"><text x="0" y="36" fill="rgba(255,255,255,.4)" font-size="12">No price history yet</text></svg>';
+    const lo = Math.min(...closes), hi = Math.max(...closes), span = hi - lo || 1;
+    const pts = closes.map((c, i) => `${(i / (closes.length - 1) * 298 + 1).toFixed(1)},${(60 - (c - lo) / span * 56).toFixed(1)}`);
+    const color = closes[closes.length - 1] >= closes[0] ? '#4dffb5' : '#ff7b8a';
+    return `<svg viewBox="0 0 300 64" preserveAspectRatio="none" role="img" aria-label="Price over the last ${closes.length} days"><polyline points="${pts.join(' ')} 299,63 1,63" fill="${color}" opacity=".08"/><polyline points="${pts.join(' ')}" fill="none" stroke="${color}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+  const NAMES = { ANT: 'Anthropic', NVDA: 'NVIDIA' };
+  function renderTradeScreen() {
+    const t = tstate; if (!t || $('trade').hidden) return;
+    const lb = t.leaderboard || [], avg = lb.length ? lb.reduce((a, r) => a + (r.returnPct || 0), 0) / lb.length : null;
+    $('tBotsN').textContent = lb.length; $('tAvg').textContent = tPct(avg); $('tAvg').className = tCls(avg);
+    $('tBest').textContent = lb[0] ? tPct(lb[0].returnPct) : '--'; $('tBest').className = lb[0] ? tCls(lb[0].returnPct) : '';
+    $('tMkt').textContent = t.marketOpen ? 'Open' : 'Closed';
+    const waiting = (t.proposals || []).filter(p => p.status === 'pending' || !p.status).length;
+    $('tApprovals').hidden = !waiting; $('tApprovals').textContent = `${waiting} approval${waiting === 1 ? '' : 's'} waiting`;
+    const syms = [...new Set([...(t.symbols || []), ...(t.watching || [])])].slice(0, 6);
+    $('tWatch').innerHTML = syms.map(sym => {
+      const p = t.prices && t.prices[sym], o = t.dayOpen && t.dayOpen[sym], day = p && o ? (p / o - 1) * 100 : null, v = (t.analysts || {})[sym];
+      return `<div class="tCard"><div class="top"><span class="sym">${esc(sym)}</span><span class="nm">${esc(NAMES[sym] || '')}</span><span class="px">${p != null ? '$' + Number(p).toFixed(2) : '--'}</span><span class="chg ${tCls(day)}">${day != null ? tPct(day) : ''}</span></div>${spark(v && v.closes)}${v ? `<div class="chips"><span class="chip ${esc(v.lean)}">Leaning ${esc(v.lean)}</span><span class="chip r${esc(v.risk && v.risk.level || '')}">Risk ${esc(v.risk && v.risk.level || 'unknown')}</span><span class="chip">Confidence ${v.confidence ?? '--'}%</span></div><div class="conf" title="How confident Jarvis is in this read"><i style="width:${Math.max(0, Math.min(100, v.confidence || 0))}%"></i></div><p>${esc((v.reasons || []).slice(0, 3).join('; ') || 'No analyst news lately.')}.</p>${v.risk && v.risk.level !== 'unknown' ? `<p>Risk: ${esc(v.risk.why)}.</p>` : ''}${v.change ? `<p>Would change my mind: ${esc(v.change)}.</p>` : ''}` : '<p>Jarvis is still reading the news on this one.</p>'}<div class="acts"><button type="button" data-chart="${esc(sym)}">Live chart</button>${v && v.say ? `<button type="button" data-say="${esc(sym)}">Read it to me</button>` : ''}</div></div>`;
+    }).join('');
+    $('tBots').tBodies[0].innerHTML = lb.slice(0, 10).map((r, i) => {
+      const hold = Object.entries(r.holding || {}).filter(([, q]) => q).map(([s, q]) => `${+Number(q).toFixed(2)} ${s}`).join(', ') || 'Cash';
+      return `<tr><td>${i + 1}</td><td>${esc(r.desc || r.id)}${r.lessons && r.lessons.length ? `<div class="les">Learned to skip ${esc(r.lessons.slice(0, 2).join('; '))}${r.lessons.length > 2 ? ` and ${r.lessons.length - 2} more` : ''}</div>` : ''}</td><td class="n ${tCls(r.returnPct)}">${tPct(r.returnPct)}</td><td class="n">${r.trades ?? 0}</td><td>${esc(hold)}</td></tr>`;
+    }).join('') || '<tr><td colspan="5">The practice bots start when the market opens.</td></tr>';
+    $('tLog').innerHTML = (t.log || []).slice(0, 8).map(l => `<p><time>${new Date(l.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time>${esc(l.msg || l.text || '')}</p>`).join('') || '<p>No practice trades yet today.</p>';
+    const inv = t.invest;
+    $('tInvest').innerHTML = inv && inv.steady ? `<p>Buying a little every ${inv.everyDays} days: put in $${inv.steady.putIn.toLocaleString()}, worth $${inv.steady.worthNow.toLocaleString()} (<span class="${tCls(inv.steady.gainPct)}">${tPct(inv.steady.gainPct)}</span>).</p><p>All at once: worth $${inv.lump.worthNow.toLocaleString()} (<span class="${tCls(inv.lump.gainPct)}">${tPct(inv.lump.gainPct)}</span>).</p>` : '<p>Starts the next time the market is open.</p>';
+  }
+  function tradeOpen() { $('trade').hidden = false; renderTradeScreen(); }
+  window.jarvisTrade = tradeOpen;
+  $('tClose').onclick = () => { $('trade').hidden = true; };
+  $('tReport').onclick = () => readReport();
+  $('tApprovals').onclick = () => { $('trade').hidden = true; document.body.classList.add('show-left'); };
+  $('tWatch').onclick = e => { const c = e.target.closest('[data-chart]'); if (c) { openChart(c.dataset.chart); return; } const s2 = e.target.closest('[data-say]'); if (s2 && tstate && tstate.analysts && tstate.analysts[s2.dataset.say]) say(tstate.analysts[s2.dataset.say].say); };
+
   async function pollServer() {
     if (standby) return;
     try {
@@ -3841,7 +3916,7 @@ body.music-min #player{display:none!important}
       tstate = await r.json();
       if (tstate.version && seenVersion && tstate.version !== seenVersion) return location.reload(); // Jarvis just updated itself
       seenVersion = tstate.version || seenVersion;
-      renderTrading();
+      renderTrading(); renderTradeScreen();
       checkAlerts(tstate);
       sayRoutine(tstate.routine);
     } catch {
