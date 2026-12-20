@@ -86,7 +86,8 @@ export function parseComputer(text) {
   return null;
 }
 
-export function computerControl({ platform = os.platform(), spawnFn = spawn, now = () => Date.now() } = {}) {
+export function computerControl({ platform = os.platform(), spawnFn = spawn, now = () => Date.now(), desktop = null } = {}) {
+  // desktop (desktop.js) takes everything the fixed list below doesn't know: any app, files, windows, the browser.
   const waiting = new Map(); // token -> { action, at }
   function run([cmd, args]) {
     return new Promise(resolve => {
@@ -100,8 +101,10 @@ export function computerControl({ platform = os.platform(), spawnFn = spawn, now
   }
   return {
     async handle(text) {
+      const d = desktop && desktop.parse(text);
+      if (d && /^(screenshot|lastshot|refuse|shop)$/.test(d.kind)) return desktop.handle(text); // these show a preview or need care
       const a = parseComputer(text);
-      if (!a) return null;
+      if (!a) return desktop ? desktop.handle(text) : null;
       if (!a.run) return { say: a.say };
       if (platform !== 'win32') return { say: 'Controlling the computer only works on Windows.' };
       if (a.confirm) {
@@ -118,6 +121,7 @@ export function computerControl({ platform = os.platform(), spawnFn = spawn, now
     },
     // The yes (or no) to an action that was waiting.
     async confirm(token, yes) {
+      if (!waiting.has(token) && desktop) { const r = await desktop.confirm(token, yes); if (r) return r; }
       const w = waiting.get(token);
       waiting.delete(token);
       if (!w || now() - w.at > 30000) return { say: 'That expired. Ask me again if you still want it.' };

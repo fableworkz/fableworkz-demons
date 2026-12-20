@@ -3,7 +3,7 @@
 // so nothing it says can make Jarvis trade, buy, send or delete anything.
 
 export const ACTIONS = ['open_weather', 'open_calendar', 'open_chess', 'open_youtube', 'open_music', 'open_chart', 'song_quiz', 'close',
-  'music_play', 'music_pause', 'music_next', 'lights', 'bots_status', 'open_trading', 'youtube_search', 'none'];
+  'music_play', 'music_pause', 'music_next', 'lights', 'bots_status', 'open_trading', 'pc_command', 'youtube_search', 'none'];
 
 const clean = v => String(v == null ? '' : v).replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
 
@@ -14,6 +14,7 @@ export function intentPrompt(text) {
     'open_music opens the music player. music_play plays something: arg is the song, artist or playlist ("some music" means arg "music").',
     'lights: arg is the request said plainly, like "make the lights blue" or "dim the lights". open_chart: arg is a stock ticker if they named one.',
     'open_trading shows the day trading and investing panels (stocks, practice bots, portfolio) on screen.',
+    'pc_command works the Windows PC: arg is the request rewritten as a short plain command, one of these shapes: "open <app>", "open my <file or folder>", "open my downloads", "switch to <app>", "close <app>", "snap <app> left", "minimize <app>", "make <app> full screen", "search my pc for <words>", "new tab", "go back", "refresh", "set the volume to <n>", "brightness <n>", "take a screenshot", "what\'s open", "buy <item> on amazon".',
     'youtube_search: arg is what to search for. close means close or hide what is on screen, or go back to the main screen.',
     'If it is a question, small talk, or anything else, use "none".',
     `They said: ${JSON.stringify(clean(text))}`,

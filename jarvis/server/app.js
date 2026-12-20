@@ -32,7 +32,7 @@ export function isLongChat(q) {
   return t.split(/\s+/).length >= 16 || /^(explain|describe|write|plan|compare|summari[sz]e|help me (with|write|plan|figure|understand)|teach me|walk me through|break down|give me (a|some) (plan|list|ideas|tips|breakdown))\b|\b(step by step|in detail|pros and cons|what do you think about|tell me (all )?about|how does .+ work|why (does|do|is|are|did) )/.test(t);
 }
 
-export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null }) {
+export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null, desktop = null, wish = null }) {
   const intent = intentParser({ env: process.env, fetchFn, brain, claude });
   async function readJson(req) {
     let body = '';
@@ -294,6 +294,20 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
         if (m && music) return send(res, 200, { say: await music.act(m) });
         const r = computer ? await computer.handle(q) : null;
         return send(res, 200, r || { notComputer: true });
+      }
+      // The wish list: things Jarvis thinks would help. Yes only opens the store; you buy it yourself.
+      if (req.method === 'GET' && url.pathname === '/api/wishlist') return send(res, 200, wish ? { items: wish.open(), say: wish.summary() } : { items: [], say: 'The wish list is off.' });
+      if (req.method === 'POST' && url.pathname === '/api/wishlist/answer') { const { id, answer } = await readJson(req); return send(res, 200, wish ? await wish.answer(String(id || ''), ['yes', 'no', 'later'].includes(answer) ? answer : 'no') : { say: 'The wish list is off.' }); }
+      if (req.method === 'POST' && url.pathname === '/api/wishlist/now') { const item = wish ? await wish.now() : null; return send(res, 200, item ? { item, say: `I found something: ${item.title}.` } : { say: "I couldn't come up with anything new right now." }); }
+      // Files and screenshots Jarvis found: opened only by the id Jarvis gave them, never by a path the page sends.
+      if (req.method === 'POST' && url.pathname === '/api/desktop/open') {
+        const { id, reveal } = await readJson(req);
+        return send(res, 200, desktop ? await desktop.open(String(id || ''), !!reveal) : { say: 'Desktop control is off.' });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/desktop/image') {
+        const f = desktop && desktop.imagePath(url.searchParams.get('id') || '');
+        if (!f) return send(res, 404, { error: 'Not found.' });
+        try { res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }); return res.end(fs.readFileSync(f)); } catch { return send(res, 404, { error: 'Not found.' }); }
       }
       // "Update yourself": the black window gets the newest version and starts again. The page reloads by itself after.
       if (req.method === 'POST' && url.pathname === '/api/update') {

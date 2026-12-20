@@ -1104,6 +1104,34 @@ body:not(.music-on) #player{display:none!important}
 @media (min-width:1001px){#center{grid-column:1 / span 2!important}#left{position:relative;z-index:6}}
 #keyHint{position:fixed;left:50%;bottom:4px;transform:translateX(-50%);font:400 10px var(--mono);letter-spacing:.12em;color:rgba(var(--crgbl),.38);pointer-events:none}
 @media (prefers-reduced-motion:reduce){#left{transition:none}}
+/* Things Jarvis found on the PC (files, open apps, screenshots), and its corner notifications with Yes and No. */
+#desk{position:fixed;left:50%;bottom:108px;transform:translateX(-50%);width:min(640px,calc(100vw - 32px));max-height:52vh;overflow:auto;z-index:40;padding:14px 16px 12px;background:linear-gradient(180deg,rgba(8,36,110,.88),rgba(3,14,52,.94));border:1px solid var(--line);border-radius:3px;box-shadow:0 18px 50px rgba(0,0,0,.5),inset 0 0 30px rgba(var(--crgb),.08);backdrop-filter:blur(8px)}
+#desk[hidden]{display:none}
+#desk h3{margin:0 0 10px;font:700 12px var(--hudf);letter-spacing:.14em;text-transform:uppercase;color:var(--c);display:flex;justify-content:space-between;align-items:center}
+#desk h3 button{background:none;border:1px solid var(--line);color:var(--c);font:600 11px var(--hudf);padding:3px 9px;cursor:pointer}
+.dkRow{display:grid;grid-template-columns:22px 1fr auto;gap:10px;align-items:center;padding:8px 6px;border-top:1px solid rgba(var(--crgb),.12)}
+.dkRow:first-of-type{border-top:0}
+.dkRow i{font-style:normal;color:rgba(var(--crgbl),.7);font:400 11px var(--mono)}
+.dkName{min-width:0}.dkName b{display:block;font:600 14px var(--read);color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dkName span{display:block;font:400 11px var(--mono);color:rgba(var(--crgbl),.55);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dkBtns{display:flex;gap:6px}.dkBtns button{background:rgba(var(--crgb),.1);border:1px solid var(--line);color:var(--c);font:600 11px var(--hudf);letter-spacing:.08em;padding:6px 10px;cursor:pointer}
+.dkBtns button:hover,#desk h3 button:hover{background:rgba(var(--crgb),.25)}
+#deskShot{display:block;width:100%;border:1px solid var(--line);margin-top:4px}
+#deskShot[hidden]{display:none}
+#toasts{position:fixed;left:22px;top:84px;z-index:60;display:flex;flex-direction:column;gap:10px;width:min(340px,calc(100vw - 44px))}
+.toast{position:relative;padding:12px 14px 12px;background:linear-gradient(180deg,rgba(8,36,110,.94),rgba(3,14,52,.97));border:1px solid var(--line);border-left:3px solid var(--c);border-radius:3px;box-shadow:0 14px 40px rgba(0,0,0,.5);animation:toastIn .35s ease}
+.toast small{display:block;font:600 10px var(--hudf);letter-spacing:.16em;text-transform:uppercase;color:var(--c);margin-bottom:4px}
+.toast b{display:block;font:600 15px/1.3 var(--read);color:#fff}
+.toast p{margin:4px 0 0;font:400 12.5px/1.45 var(--read);color:rgba(255,255,255,.78)}
+.toast .tMore{display:none;margin-top:6px;font:400 11.5px/1.5 var(--mono);color:rgba(var(--crgbl),.7)}
+.toast.open .tMore{display:block}
+.toast .tBtns{display:flex;gap:8px;margin-top:10px}
+.toast button{flex:1;white-space:nowrap;background:rgba(var(--crgb),.1);border:1px solid var(--line);color:var(--c);font:600 11px var(--hudf);letter-spacing:.1em;text-transform:uppercase;padding:7px 8px;cursor:pointer}
+.toast button.yes{background:var(--c);color:#02102e;border-color:var(--c)}
+.toast button:hover{filter:brightness(1.15)}
+.toast .tX{position:absolute;right:6px;top:4px;flex:none;border:0;background:none;padding:2px 6px;font-size:14px}
+@keyframes toastIn{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.toast{animation:none}}
 </style>
 </head>
 <body data-state="idle">
@@ -1279,6 +1307,8 @@ body:not(.music-on) #player{display:none!important}
   <input id="text" placeholder="Ask anything, like 'how are my investments doing'" autocomplete="off" aria-label="Message to Jarvis">
   <button id="send" title="Send" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19.5v-15M6 10.5l6-6 6 6"/></svg></button>
 </div>
+<section id="desk" hidden aria-label="Found on your PC"><h3><span id="deskTitle"></span><button type="button" id="deskX" aria-label="Close">Close</button></h3><div id="deskList"></div><img id="deskShot" alt="Your screenshot" hidden></section>
+<div id="toasts" aria-live="polite"></div>
 <div id="keyHint" aria-hidden="true">Say "Hey Jarvis" &middot; press / to type</div>
 
 <script>
@@ -1639,7 +1669,7 @@ body:not(.music-on) #player{display:none!important}
     if (/\b(normal|reset( the)?) (light )?pulse\b/.test(q)) return { action: 'pulse', arg: 'reset' };
     return null;
   }
-  const looksLikeCommand = q => /^(open|show|pull|bring|put|play|turn|switch|start|launch|close|hide|stop|pause|skip|dim|brighten|make|set|go|take|give|let'?s|search|find|look up|change|throw on|queue|i (want|wanna|need|feel like)|i'?m in the mood|can i|gimme)\b/.test(q) || /\b(lights?|music|song|playlist|weather|chess|youtube|video|chart|calendar|bots?|watch(ing)?|listen(ing)?|feel like|in the mood)\b/.test(q);
+  const looksLikeCommand = q => /^(open|show|pull|bring|put|play|turn|switch|start|launch|close|hide|stop|pause|skip|dim|brighten|make|set|go|take|give|let'?s|search|find|look up|change|snap|minimi[sz]e|maximi[sz]e|move|where|buy|order|screenshot|throw on|queue|i (want|wanna|need|feel like)|i'?m in the mood|can i|gimme)\b/.test(q) || /\b(downloads?|folder|files?|window|tab|volume|brightness|desktop|computer|pc|lights?|music|song|playlist|weather|chess|youtube|video|chart|calendar|bots?|watch(ing)?|listen(ing)?|feel like|in the mood)\b/.test(q);
   const MOVIE = { open: ['Right away, sir.', 'On screen.', 'Pulling it up now.', 'Here you are, sir.'], close: ['Done.', 'Cleared, sir.', 'Back to the main screen.'] };
   const pickLine = a => a[Math.floor(Math.random() * a.length)];
   // Weather, calendar and charts opened by voice put themselves away after a while, unless you start using them.
@@ -1654,7 +1684,7 @@ body:not(.music-on) #player{display:none!important}
     clearTimeout(voiceTimer);
     try { if (ytOpen()) setYT(false); } catch {}
     try { if (lyricsOpen()) setLyrics(false); } catch {}
-    $('wx').hidden = true; $('chartPanel').classList.remove('open'); document.body.classList.remove('show-left');
+    $('wx').hidden = true; $('chartPanel').classList.remove('open'); document.body.classList.remove('show-left'); $('desk').hidden = true;
     try { if (window.jarvisChess && window.jarvisChess.isOpen()) window.jarvisChess.close(); } catch {}
     ['cal', 'mail'].forEach(x => { if ($(x)) $(x).hidden = true; });
   }
@@ -1677,6 +1707,7 @@ body:not(.music-on) #player{display:none!important}
     if (a === 'song_quiz') { startQuiz(); return true; }
     if (a === 'bots_status') { say(botsReply()); return true; }
     if (a === 'pulse') { const v = arg === 'stronger' ? Math.max(30, pulseLow() - 20) : arg === 'softer' ? Math.min(95, pulseLow() + 10) : 80; localStorage.setItem('jarvis_pulse_low', String(v)); say(arg === 'reset' ? 'The pulse is back to normal.' : `Okay, the lights now dip to ${v} percent between beats.`); return true; }
+    if (a === 'pc_command' && arg) { const pc = await computerCall({ text: arg }); if (!pc || !pc.say) return false; if (pc.confirm) pendingYes = { token: pc.confirm, at: Date.now() }; if (pc.results || pc.shot) showDesk(pc.results, pc.shot); say(pc.say); return true; }
     if (a === 'open_trading') { document.body.classList.add('show-left'); voiceOpened(() => document.body.classList.remove('show-left')); say(pickLine(["Here's the trading floor, sir.", 'Your stocks and bots are up.', 'On screen.'])); return true; }
     if (a === 'mini') { $('miniBtn').click(); say('Mini Jarvis is on.'); return true; }
     if (a === 'music_play' || a === 'music_pause' || a === 'music_next') {
@@ -1806,8 +1837,11 @@ body:not(.music-on) #player{display:none!important}
     if (/\b(show|open|see|pull up)( me)?( all)? my playlists?\b|^\W*(my )?playlists\W*$/.test(q)) { if (!lyricsOpen()) setLyrics(true); setTab('lists'); return say('Here are your playlists.'); }
     if (/\b(hide|close|turn off|stop showing)( the)? lyrics\b|^\W*lyrics off\W*$/.test(q)) { setLyrics(false); return say('Lyrics closed.'); }
     if (/\b(mini (mode|jarvis)|go small|make yourself small|shrink|minimi[sz]e yourself|pop ?out)\b/.test(q)) { if (mini && !mini.closed) return say("I'm already in the corner."); openMini(); return; }
+    if (deskVoice(q)) return;
+    if (/\b(what'?s|what is) (on )?(your|the) wish ?list\b|\bany (suggestions|ideas) for me\b|\bshow (me )?(your|the) wish ?list\b/.test(q)) { try { const j = await (await fetch('/api/wishlist')).json(); (j.items || []).forEach(i => { if (!wishShown.has(i.id)) wishToast(i); }); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
+    if (/\b(find|look for|search for) (me )?(something|anything|stuff) (useful|to buy|that would help|i (could|should) buy)\b|\bwhat should i buy\b/.test(q)) { say('Give me a moment, sir.'); try { const j = await (await fetch('/api/wishlist/now', { method: 'POST' })).json(); if (j.item) wishToast(j.item); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
     const pc = await computerCall({ text: raw });
-    if (pc && pc.say) { if (pc.confirm) pendingYes = { token: pc.confirm, at: Date.now() }; refreshMusic(800); return say(pc.say); }
+    if (pc && pc.say) { if (pc.confirm) pendingYes = { token: pc.confirm, at: Date.now() }; if (pc.results || pc.shot) showDesk(pc.results, pc.shot); refreshMusic(800); return say(pc.say); }
     if (model() !== 'jarvis') return claudeChat(raw); // you picked a Claude model
     // Sounds like you want something done that the words above didn't catch: ask the AI which action it is.
     if (looksLikeCommand(q)) {
@@ -1832,6 +1866,93 @@ body:not(.music-on) #player{display:none!important}
     else reply = 'Sorry, I didn\'t get that. You can ask me things like how is paper trading going, what is NVDA at, which bot is winning, or make my room blue.';
     say(reply);
   }
+
+
+  // ---------- Things found on the PC ----------
+  let deskItems = [];
+  function showDesk(res, shot) {
+    const list = $('deskList'); list.textContent = '';
+    deskItems = (res && res.items) || [];
+    $('deskTitle').textContent = (res && res.title) || (shot ? 'Screenshot' : 'Found');
+    deskItems.forEach((it, n) => {
+      const row = document.createElement('div'); row.className = 'dkRow';
+      const num = document.createElement('i'); num.textContent = String(n + 1);
+      const nm = document.createElement('div'); nm.className = 'dkName';
+      const b = document.createElement('b'); b.textContent = it.name; const sp = document.createElement('span'); sp.textContent = it.app ? it.where : (it.folder ? 'Folder in ' : '') + (it.where || '');
+      nm.append(b, sp);
+      const btns = document.createElement('div'); btns.className = 'dkBtns';
+      if (it.id) {
+        const o = document.createElement('button'); o.type = 'button'; o.textContent = 'Open'; o.onclick = () => deskOpen(n, false);
+        const f = document.createElement('button'); f.type = 'button'; f.textContent = 'Folder'; f.title = 'Show it in its folder'; f.onclick = () => deskOpen(n, true);
+        btns.append(o, f);
+      }
+      row.append(num, nm, btns); list.append(row);
+    });
+    const img = $('deskShot');
+    if (shot) { img.src = '/api/desktop/image?id=' + encodeURIComponent(shot); img.hidden = false; } else { img.hidden = true; img.removeAttribute('src'); }
+    $('desk').hidden = false;
+    voiceOpened(() => { $('desk').hidden = true; });
+  }
+  async function deskOpen(n, reveal) {
+    const it = deskItems[n]; if (!it || !it.id) return say("There's no number " + (n + 1) + ' on the list.');
+    try { const j = await (await fetch('/api/desktop/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: it.id, reveal }) })).json(); say(j.say); } catch { say("I couldn't reach the black window."); }
+  }
+  $('deskX').addEventListener('click', () => { $('desk').hidden = true; });
+  const ORD = { first: 1, one: 1, '1': 1, second: 2, two: 2, '2': 2, third: 3, three: 3, '3': 3, fourth: 4, four: 4, '4': 4, fifth: 5, five: 5, '5': 5, last: -1 };
+  function deskVoice(q) {
+    if ($('desk').hidden || !deskItems.length) return false;
+    const m = q.match(/^(open|show|pick)( up)? (the )?(number )?(first|second|third|fourth|fifth|last|one|two|three|four|five|[1-5])( one)?( in (its|the) folder)?$/);
+    if (!m) return false;
+    const k = ORD[m[5]]; deskOpen(k === -1 ? deskItems.length - 1 : k - 1, !!m[7]); return true;
+  }
+
+  // ---------- Corner notifications: Jarvis asks, you tap Yes or No ----------
+  function chime() {
+    try {
+      const a = new (window.AudioContext || window.webkitAudioContext)(), g = a.createGain(); g.gain.value = 0.05; g.connect(a.destination);
+      [660, 990].forEach((f, i) => { const o = a.createOscillator(); o.frequency.value = f; o.connect(g); o.start(a.currentTime + i * 0.12); o.stop(a.currentTime + i * 0.12 + 0.1); });
+      setTimeout(() => a.close(), 600);
+    } catch {}
+  }
+  // toast({ kicker, title, text, more, yes, no, onYes, onNo }): returns the element.
+  function toast(o) {
+    const el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'alertdialog');
+    const k = document.createElement('small'); k.textContent = o.kicker || 'Jarvis';
+    const t = document.createElement('b'); t.textContent = o.title;
+    const p = document.createElement('p'); p.textContent = o.text || '';
+    const more = document.createElement('div'); more.className = 'tMore'; more.textContent = o.more || '';
+    const x = document.createElement('button'); x.className = 'tX'; x.type = 'button'; x.setAttribute('aria-label', 'Dismiss'); x.textContent = '×';
+    const btns = document.createElement('div'); btns.className = 'tBtns';
+    const done = () => { el.remove(); };
+    if (o.onYes) { const y = document.createElement('button'); y.type = 'button'; y.className = 'yes'; y.textContent = o.yes || 'Yes'; y.onclick = () => { done(); o.onYes(); }; btns.append(y); }
+    if (o.onNo) { const n = document.createElement('button'); n.type = 'button'; n.textContent = o.no || 'No'; n.onclick = () => { done(); o.onNo(); }; btns.append(n); }
+    if (o.more) { const d = document.createElement('button'); d.type = 'button'; d.textContent = 'Details'; d.onclick = () => { el.classList.toggle('open'); d.textContent = el.classList.contains('open') ? 'Less' : 'Details'; }; btns.append(d); }
+    x.onclick = () => { done(); if (o.onDismiss) o.onDismiss(); };
+    el.append(x, k, t, p, more); if (btns.children.length) el.append(btns);
+    $('toasts').prepend(el); chime();
+    while ($('toasts').children.length > 3) $('toasts').lastElementChild.remove();
+    return el;
+  }
+  window.jarvisToast = toast;
+
+
+  // ---------- Wish list: Jarvis's own ideas, shown in the corner with Yes and No ----------
+  const wishShown = new Set();
+  function goodMoment() {
+    return !document.body.classList.contains('inactive') && !(typeof standby !== 'undefined' && standby) && !videoOn
+      && !(window.jarvisChess && window.jarvisChess.isOpen()) && !(window.jarvisQuiz && window.jarvisQuiz.active()) && !speaking;
+  }
+  function wishToast(it) {
+    wishShown.add(it.id);
+    const answer = async a => { try { const j = await (await fetch('/api/wishlist/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: it.id, answer: a }) })).json(); if (a === 'yes') toast({ kicker: 'Opened in the store', title: it.title, text: j.say }); } catch {} };
+    toast({ kicker: 'Jarvis found something', title: it.title, text: `${it.price || ''}${it.price ? '. ' : ''}Want me to open it in the store?`, more: `${it.why || ''} Prices are a rough guess, so check the store. You pay yourself; I never buy anything.`,
+      yes: 'Open it', no: 'No thanks', onYes: () => answer('yes'), onNo: () => answer('no'), onDismiss: () => answer('later') });
+  }
+  async function wishCheck() {
+    if (!goodMoment()) return;
+    try { const j = await (await fetch('/api/wishlist')).json(); (j.items || []).filter(i => !wishShown.has(i.id)).slice(0, 1).forEach(wishToast); } catch {}
+  }
+  setTimeout(wishCheck, 20000); setInterval(wishCheck, 120000);
 
   // Music and computer control go through the black window. Returns null when it isn't for them.
   let pendingYes = null;
