@@ -1259,7 +1259,7 @@ body:not(.music-on) #player{display:none!important}
 #gigs h4{font:700 12px/1 var(--mono,monospace);letter-spacing:.22em;text-transform:uppercase;color:rgba(190,230,255,.7);margin:18px 0 8px}
 #gigGoal{display:flex;align-items:baseline;gap:12px;font:800 34px/1 var(--read)}#gigGoal small{font:500 15px var(--read);color:rgba(255,255,255,.7)}
 #gigBar{height:10px;border-radius:5px;background:rgba(255,255,255,.1);overflow:hidden;margin:10px 0 6px}#gigBar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#7dffb0);box-shadow:0 0 14px var(--accent);transition:width .8s}
-#gigNow{color:rgba(255,255,255,.78);font-size:15px}
+#gigNow{color:rgba(255,255,255,.78);font-size:15px}#gigNow.bad{color:#ffb3a8}
 #gigs .gCard{background:rgba(255,255,255,.06);border-radius:12px;padding:14px 16px;margin-bottom:10px}
 #gigs .gCard b{font:700 17px/1.3 var(--read);display:block}#gigs .gCard p{font-size:14.5px;color:rgba(255,255,255,.78);margin-top:5px;line-height:1.45}
 #gigs .gCard pre{white-space:pre-wrap;font:14.5px/1.5 var(--read);background:rgba(0,0,0,.25);border-radius:8px;padding:10px 12px;margin-top:8px;color:#fff}
@@ -2062,6 +2062,10 @@ body.music-min #player{display:none!important}
       if (/^\W*(no|nope|nah|not now|later|no thanks|cancel)\b/.test(q)) { if (o.onNo) o.onNo(); else if (o.onDismiss) o.onDismiss(); return say('Okay.'); }
       o.onYes(); return;
     }
+    // "Okay, do that" right after the gig desk talked: it's about the gig team, not a new question.
+    if (gigFollow && Date.now() - gigFollow < 3 * 60000 && /^\W*(yes|yeah|yep|yup|sure|ok(ay)?|do (it|that)|go ahead|start( it)?|please|go for it)\b/.test(q) && words(q).length <= 7) {
+      gigFollow = 0; const j = await gpost('go'); setTimeout(() => gigPoll(false), 1500); return say(j.say || "I couldn't start the gig team.");
+    }
     // A yes or no to something that could close unsaved work.
     if (pendingYes && Date.now() - pendingYes.at < 30000 && /^\W*(yes|yeah|yep|yup|sure|do it|go ahead|confirm|no|nope|nah|cancel|don'?t|never ?mind)\b/.test(q)) {
       const yes = !/^\W*(no|nope|nah|cancel|don'?t|never ?mind)\b/.test(q), token = pendingYes.token;
@@ -2206,8 +2210,16 @@ body.music-min #player{display:none!important}
     if (/\b(mini (mode|jarvis)|go small|make yourself small|shrink|minimi[sz]e yourself|pop ?out)\b/.test(q)) { if (mini && !mini.closed) return say("I'm already in the corner."); openMini(); return; }
     if (deskVoice(q)) return;
     if (/^(stop working|stop that|stop researching|stop filling( it)? in)$/.test(q)) { fetch('/api/agent/stop', { method: 'POST' }); return say('Stopping.'); }
-    if (/\b(gig desk|gig team|my gigs|freelance gigs?)\b|\bhow close am i to (my |the )?(goal|\$?\d+( dollars)?)\b/.test(q) && !/\b(find|look for|search|pause|stop|start)\b/.test(q)) { openGigs(); try { const j = await (await fetch('/api/gigs')).json(); return say(j.say || 'Here is your gig desk.'); } catch { return say('Here is your gig desk.'); } }
-    if (/^(find|look for|search for) (me )?(some |new )?(gigs?|freelance (gigs?|jobs?|work)|people hiring)( now)?$/.test(q)) { const j = await gpost('scout'); return say(j.say || "I couldn't start looking."); }
+    if (/\b(gig desk|gig team|my gigs|freelance gigs?)\b|\bhow close am i to (my |the )?(goal|\$?\d+( dollars)?)\b/.test(q) && !/\b(find|look for|search|pause|stop|start)\b/.test(q)) {
+      openGigs(); gigFollow = Date.now();
+      try {
+        const j = await (await fetch('/api/gigs')).json();
+        // No kit yet and nothing running: you opened the desk, so the team starts now instead of waiting for a quiet moment.
+        if (j && !j.error && !j.kit && !j.working && !j.paused) { const g = await gpost('go'); setTimeout(() => gigPoll(false), 1500); return say(`${j.say.split('. ')[0]}. ${g.say || ''}`.trim()); }
+        return say(j.say || 'Here is your gig desk.');
+      } catch { return say('Here is your gig desk.'); }
+    }
+    if (/^(find|look for|search for) (me )?(some |new )?(gigs?|freelance (gigs?|jobs?|work)|people hiring)( now)?$/.test(q)) { gigFollow = Date.now(); const j = await gpost('scout'); setTimeout(() => gigPoll(false), 1500); return say(j.say || "I couldn't start looking."); }
     { const m = q.match(/^(?:set|change|make) my (?:money |gig )?goal (?:to )?\$?(\d{2,6})(?: dollars| bucks)?$/); if (m) { const j = await gpost('goal', { goal: Number(m[1]) }); gigPoll(false); return say(j.say); } }
     if (/^(pause|stop) (the )?gig team$/.test(q)) { const j = await gpost('pause', { on: true }); return say(j.say); }
     if (/^(start|resume|unpause) (the )?gig team$/.test(q)) { const j = await gpost('pause', { on: false }); return say(j.say); }
@@ -2591,7 +2603,7 @@ body.music-min #player{display:none!important}
   $('moneyX').onclick = () => { $('money').hidden = true; };
 
   // ---------- Gig desk (see server/gigs.js) ----------
-  let gigSince = Date.now() - 60000, gigData = null;
+  let gigSince = Date.now() - 60000, gigData = null, gigFollow = 0;
   const gpost = (p, b) => fetch('/api/gigs/' + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) }).then(r => r.json()).catch(() => ({}));
   const gEl = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const gBtn = (text, fn, main) => { const b = gEl('button', main ? 'main' : '', text); b.type = 'button'; b.onclick = fn; return b; };
@@ -2601,8 +2613,13 @@ body.music-min #player{display:none!important}
     const g = gigData; if (!g || g.error) { $('gigNow').textContent = "The gig team isn't available right now."; return; }
     $('gigGoal').innerHTML = ''; $('gigGoal').append(`$${g.total}`, gEl('small', '', `of your $${g.goal} goal`));
     $('gigBar').firstChild.style.width = Math.min(100, g.total / g.goal * 100) + '%';
-    $('gigNow').textContent = g.paused ? 'The gig team is paused. Say "start the gig team" to pick it back up.' : g.working ? `Working: ${g.working}...` : g.kit ? 'I look for people hiring once a day. Say "find gigs" to look now.' : "I'm writing your gig kit first. It takes a few minutes.";
+    const st = g.status;
+    $('gigNow').textContent = g.paused ? 'The gig team is paused. Say "start the gig team" to pick it back up.' : g.working ? `Working now: ${g.working}...`
+      : st && st.state === 'failed' ? `${st.what} didn't work last time: ${st.why} Tap Try again, or say "find gigs".`
+      : g.kit ? 'I look for people hiring once a day. Say "find gigs" to look now.' : 'Your gig kit isn\'t written yet. Tap Start, or say "find gigs".';
+    $('gigNow').classList.toggle('bad', !!(st && st.state === 'failed' && !g.working));
     const body = $('gigBody'); body.textContent = '';
+    if (!g.working && !g.paused && (!g.kit || (st && st.state === 'failed'))) { const b0 = gEl('div', 'gBtns'); b0.append(gBtn(g.kit ? 'Try again' : 'Start', async () => { const j = await gpost('go'); say(j.say); setTimeout(() => gigPoll(true), 1200); }, true)); body.append(b0); }
     // Your part: only the things Jarvis never does for you.
     body.append(gEl('h4', '', 'Your part'));
     const ol = gEl('ol');
@@ -2656,6 +2673,7 @@ body.music-min #player{display:none!important}
   function openGigs() { $('gigs').hidden = false; gigPoll(true); }
   window.jarvisGigs = openGigs;
   setInterval(() => gigPoll(false), 20000);
+  setInterval(() => { if (!$('gigs').hidden && gigData && gigData.working) gigPoll(true); }, 4000); // while the team works, the desk keeps up
   $('gigsX').onclick = () => { $('gigs').hidden = true; };
   async function startMoney(body) { const j = await mpost('start', body); say(j.say); moneyPoll(false); } // the browser panel opens by itself only if Jarvis needs a web page
   let agentSince = Date.now();

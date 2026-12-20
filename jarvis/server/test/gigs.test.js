@@ -58,5 +58,29 @@ test('the team builds the kit, then the sample, then scouts once a day; you log 
 test('without Claude, or with the plan limit reached, the team waits', async () => {
   const g = gigDesk({ root: tmp(), claude: { off: () => false, limited: () => true }, now: () => Date.now() });
   assert.equal(await g.tick(), null);
-  assert.match(g.say(), /^\$0 of your \$100 goal so far\. I'll write your gig kit once your Claude plan's limit resets\./);
+  assert.match(g.say(), /^\$0 of your \$100 goal so far\. Your Claude plan's limit is reached for now, so the gig team waits until it resets\./);
+});
+
+test('when you ask, the team starts right away; a busy PC only holds the background for an hour; failures say why', async () => {
+  const root = tmp(); let t = new Date(2026, 11, 21, 10, 0).getTime(), busy = true, webOut = null;
+  const calls = [];
+  const claude = { off: () => false, limited: () => false,
+    webThink: async p => { calls.push('web'); return /Scout/.test(p) ? JSON.stringify(LEADS) : webOut; },
+    think: async p => { calls.push('think'); return /Writer/.test(p) ? '["a","b"]' : /can't browse/.test(p) ? 'not json' : 'x'; } };
+  const g = gigDesk({ root, claude, now: () => t, busy: () => busy });
+  assert.equal(await g.tick(), null); t += 30 * 60000; assert.equal(await g.tick(), null, 'still waiting');
+  t += 31 * 60000; await g.tick(); // over an hour busy: goes anyway, and the kit fails (Claude sent nothing useful, web or not)
+  assert.deepEqual(calls, ['web', 'think'], 'tries without the web when the web answer is no good');
+  assert.equal(g.view().status.state, 'failed');
+  assert.match(g.say(), /Writing your gig kit didn't work last time: Claude didn't answer in time.*Say "find gigs"/);
+  assert.match(g.events(0).at(-1).text, /try again in 15 minutes/);
+  calls.length = 0; await g.tick(); assert.equal(calls.length, 0, 'waits 15 minutes before trying again by itself');
+  webOut = JSON.stringify(KIT);
+  const r = g.go('scout'); assert.match(r.say, /^Starting now: I'm writing your gig kit.*then I'll look for people hiring/);
+  assert.match(g.go().say, /^I'm already on it/);
+  await new Promise(res => setTimeout(res, 30));
+  const v = g.view(); assert.equal(v.kit.services.length, 2); assert.equal(v.leads.length, 2); assert.equal(v.status.state, 'ok');
+  assert.ok(g.events(0).some(e => e.kind === 'leads'));
+  const off = gigDesk({ root: tmp(), claude: { off: () => true }, now: () => t });
+  assert.match(off.go().say, /asking Claude is turned off/);
 });

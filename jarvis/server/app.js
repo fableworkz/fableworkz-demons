@@ -484,8 +484,9 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
           if (url.pathname === '/api/gigs/earned') return send(res, 200, gigs.earned(b.amount, b.note));
           if (url.pathname === '/api/gigs/goal') return send(res, 200, gigs.setGoal(b.goal));
           if (url.pathname === '/api/gigs/pause') return send(res, 200, gigs.pause(!!b.on));
-          if (url.pathname === '/api/gigs/scout') { gigs.scout().catch(() => {}); return send(res, 200, { say: "I'm looking for people hiring now. It takes a few minutes, and I'll tell you what I find." }); }
-          if (url.pathname === '/api/gigs/kit') { gigs.buildKit().catch(() => {}); return send(res, 200, { say: "I'm writing your gig kit now. I'll tell you when it's ready." }); }
+          if (url.pathname === '/api/gigs/scout') return send(res, 200, gigs.go('scout')); // you asked: starts right away
+          if (url.pathname === '/api/gigs/kit') return send(res, 200, gigs.go('kit'));
+          if (url.pathname === '/api/gigs/go') return send(res, 200, gigs.go('auto'));
         }
       }
       if (req.method === 'GET' && url.pathname === '/api/opps') return send(res, 200, opps ? { items: opps.open(), say: opps.summary() } : { items: [], say: 'Money ideas are off.' });

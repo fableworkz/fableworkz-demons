@@ -132,9 +132,9 @@ const agent = inb ? agentRunner({ inb, claude, env }) : null;
 process.on('exit', () => { if (inb) inb.quit(); }); // don't leave Jarvis's browser running after Jarvis closes
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(0)); // Ctrl+C or closing the window: tidy up first
 const money = moneyWork({ root, claude, agent, opps, env });
-// The gig team: earns toward your $100 goal with freelance gigs (see gigs.js). It works one job at a time, waits while
-// your PC is busy or you're chatting, and never sends, posts, signs up or delivers for you.
-const gigs = gigDesk({ root, claude, env, busy: () => load.busy() || (perf && perf.on()) || claude.chattedWithin(5 * 60000),
+// The gig team: earns toward your $100 goal with freelance gigs (see gigs.js). It works one job at a time, waits up to
+// an hour while your PC is busy, starts right away when you ask, and never sends, posts, signs up or delivers for you.
+const gigs = gigDesk({ root, claude, env, busy: () => load.busy() || (perf && perf.on()),
   about: () => { try { return fs.readFileSync(path.join(root, 'data', 'about-me.md'), 'utf8').replace(/^#.*$/gm, '').trim().slice(0, 2000); } catch { return ''; } } });
 setInterval(() => gigs.tick().catch(e => console.error('Gig team:', e.message)), 5 * 60000);
 setTimeout(() => gigs.tick().catch(() => {}), 4 * 60000);
