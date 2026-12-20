@@ -14,4 +14,4 @@ What Jarvis does:
 - "Performance mode" turns off heavy visual effects if the computer feels slow.
 
 Commands Jarvis understands (examples): "play Blinding Lights by The Weeknd", "pause", "next song", "make the lights red", "lights off", "lights 50 percent", "focus for 25 minutes", "party mode", "movie mode", "normal mode", "good morning", "night mode", "wake me up at 6:30", "set bedtime to 10", "lights out at 1:30", "my city is Chicago", "should I hold Anthropic?".
-- Fun: chess puzzles from the user's own mistakes ("chess puzzle"), a song guessing game ("play the song game"), a script helper for short videos ("write a TikTok script about ..."), and room lights that follow the colors of a YouTube video.
+- Fun: a song guessing game ("play the song game") and room lights that follow the colors of a YouTube video.

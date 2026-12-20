@@ -3,24 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { scriptHelper, quizRounds, guessMatches } from '../scripts.js';
+import { quizRounds, guessMatches } from '../quiz.js';
 
 const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'js-')), 'scripts.json');
-
-test('script helper asks Claude once with the topic, length and style, and keeps the draft', async () => {
-  const asked = [];
-  const claude = { think: async (p, o) => { asked.push({ p, o }); return 'HOOK\n**What if** a movie was a chess game?\nBEATS\n1. 0:00-0:05 ...'; } };
-  const file = tmp();
-  const h = scriptHelper({ file, claude });
-  const r = await h.write({ topic: 'a detective show as a chess game', seconds: 30, style: 'fast cuts, funny voiceover' });
-  assert.match(r.draft.text, /^HOOK/); assert.doesNotMatch(r.draft.text, /\*\*/);
-  assert.match(asked[0].p, /a detective show as a chess game/); assert.match(asked[0].p, /about 30 seconds/); assert.match(asked[0].p, /fast cuts, funny voiceover/);
-  assert.match(asked[0].p, /under ten words/); assert.equal(asked[0].o.model, 'sonnet');
-  const again = scriptHelper({ file, claude });
-  assert.equal(again.list().drafts.length, 1); assert.equal(again.list().style, 'fast cuts, funny voiceover');
-  assert.equal((await again.write({ topic: '' })).error, 'topic');
-  assert.equal((await scriptHelper({ file: tmp(), claude: null }).write({ topic: 'x' })).error, 'noclaude');
-});
 
 test('song game picks songs only from playlists you made, at least 3 needed', async () => {
   const tracks = n => Array.from({ length: n }, (_, i) => ({ id: 't' + i, uri: 'spotify:track:t' + i, name: 'Song ' + i, artists: 'A', durationMs: 180000 }));

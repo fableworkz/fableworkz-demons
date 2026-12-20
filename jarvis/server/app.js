@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { readVersion } from './update.js';
 import { advise } from './analysts.js';
-import { quizRounds } from './scripts.js';
+import { quizRounds } from './quiz.js';
+import { intentParser } from './intent.js';
 import { answer, smallTalk } from './ask.js';
 import { parseMusic } from './spotify.js';
 
@@ -24,7 +25,8 @@ const HEALTH = /\b(status check|system'?s? check|are you working|is everything w
 const WAKE_MODEL_URL = 'https://github.com/dscripka/openWakeWord/releases/download/v0.5.1';
 const WAKE_MODELS = ['melspectrogram.onnx', 'embedding_model.onnx', 'hey_jarvis_v0.1.onnx'];
 
-export function createApp({ engine, root, fetchFn = globalThis.fetch, lights = null, money = null, scripts = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null }) {
+export function createApp({ engine, root, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null }) {
+  const intent = intentParser({ env: process.env, fetchFn, brain, claude });
   async function readJson(req) {
     let body = '';
     for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
@@ -151,31 +153,14 @@ export function createApp({ engine, root, fetchFn = globalThis.fetch, lights = n
         }
         return send(res, 200, fs.readFileSync(file), 'application/octet-stream');
       }
-      if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...engine.summary(), tradingOffline: !!engine.offline, version, routine: routines ? routines.latest() : null, moneyWaiting: money ? money.waiting() : 0 });
-      // Script helper for short videos.
-      if (url.pathname.startsWith('/api/script')) {
-        if (!scripts) return send(res, 200, { drafts: [], error: 'off' });
-        if (req.method === 'GET') return send(res, 200, scripts.list());
+      if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...engine.summary(), tradingOffline: !!engine.offline, version, routine: routines ? routines.latest() : null });
+      // Voice first: what Jarvis's own matching missed, turned into one safe action (open, close, music, lights...).
+      if (req.method === 'POST' && url.pathname === '/api/intent') {
         const b = await readJson(req);
-        if (url.pathname === '/api/script/remove') return send(res, 200, scripts.remove(String(b.id || '')));
-        return send(res, 200, await scripts.write({ topic: b.topic, seconds: b.seconds, style: b.style }));
+        return send(res, 200, await intent(String(b.text || '')));
       }
       // Song guessing game: a few random songs from playlists you made.
       if (req.method === 'GET' && url.pathname === '/api/music/quiz') return send(res, 200, await quizRounds(music).catch(() => ({ error: 'failed', rounds: [] })));
-      // Money ideas: suggestions only. Approve makes a plan to read; nothing is signed up for, bought, posted or sent.
-      if (url.pathname.startsWith('/api/money')) {
-        if (!money) return send(res, 200, { off: true, ideas: [] });
-        if (req.method === 'GET' && url.pathname === '/api/money') return send(res, 200, money.list());
-        if (req.method === 'POST') {
-          let body = '';
-          for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
-          const b = JSON.parse(body || '{}');
-          if (url.pathname === '/api/money/find') return send(res, 200, await money.find());
-          if (url.pathname === '/api/money/about') return send(res, 200, money.setAbout(String(b.text || '')));
-          if (url.pathname === '/api/money/decide' && ['approve', 'skip', 'done'].includes(b.decision)) return send(res, 200, await money.decide(String(b.id || ''), b.decision));
-        }
-        return send(res, 404, { error: 'Not found.' });
-      }
       // Chess.com, Calendar and Gmail apps.
       if (url.pathname === '/api/chess') {
         if (!chess) return send(res, 200, { user: null });

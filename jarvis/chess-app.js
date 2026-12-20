@@ -294,9 +294,8 @@ function home() {
   $('cxStGames').textContent = x.games; $('cxStWins').textContent = x.w;
   $('cxStRate').textContent = x.games ? `${Math.round(x.w / x.games * 100)}%` : '–';
   $('cxStAcc').textContent = x.bestAcc ? x.bestAcc.toFixed(1) : '–';
-  $('cxStLine').textContent = `${x.w} wins · ${x.l} losses · ${x.d} draws · best streak ${x.bestStreak} · ${pz.filter(p => p.solved).length} puzzles solved`;
+  $('cxStLine').textContent = `${x.w} wins · ${x.l} losses · ${x.d} draws · best streak ${x.bestStreak}`;
   const u = pz.filter(p => !p.solved).length;
-  $('cxGoPzSub').textContent = pz.length ? `${u} new from your own mistakes` : 'Made from your mistakes after a Game Review';
   $('cxGoRev').disabled = !(last && last.moves && last.moves.length);
   $('cxGoRevSub').textContent = last && last.result ? `Your last game vs ${LEVEL_NAMES[last.level]}: ${last.result.winner === last.my ? 'you won' : last.result.winner === -last.my ? 'you lost' : 'a draw'}` : 'Finish a game first';
   $('cxSoundOn').checked = st.sound !== false;
@@ -315,7 +314,6 @@ function setupPanel() {
   $('cxCoachOn').checked = st.coach; $('cxVoiceOn').checked = st.voice;
   root.querySelectorAll('[data-tc]').forEach(b => b.classList.toggle('on', b.dataset.tc === (st.tc || 'none')));
   setTheme(st.theme);
-  { const n = pzLoad().length, u = pzLoad().filter(x => !x.solved).length; $('cxPzCount').textContent = n ? `Puzzles from your games (${u} new)` : 'Puzzles from your games'; }
   coachSay(pick(["Pick a level and let's GO.", 'Ready when you are. Choose your opponent.', "Who are we beating today?"]), { voice: false });
 }
 function levelText() { const l = +$('cxLevel').value; $('cxLevelNum').textContent = `Level ${l}`; $('cxLevelName').textContent = `${LEVEL_NAMES[l]} · about ${LEVELS[l].elo}`; if (S && S.preview) { S.level = l; players(); } }
@@ -499,7 +497,6 @@ async function startReview() {
   catch { coachSay("I couldn't finish the review. Try Game Review again."); panel('over'); return; }
   if (!S || S.gen !== gen) return;
   R = { ...r, cur: -1, mine: S.my > 0 ? 'white' : 'black', seed: Math.random() };
-  savePuzzles(R);
   showSummary();
 }
 function showSummary() {
@@ -634,7 +631,6 @@ function html() {
         <div class="cxStatGrid"><div><b id="cxStGames">0</b><span>Games</span></div><div><b id="cxStWins">0</b><span>Wins</span></div><div><b id="cxStRate">–</b><span>Win rate</span></div><div><b id="cxStAcc">–</b><span>Best accuracy</span></div></div>
         <div class="cxStLine" id="cxStLine"></div></div>
       <button type="button" class="cxHome play" id="cxGoPlay"><span class="ic">${HOME_IC.play}</span><span><b>Play vs bot</b><small>Ten levels, from Pebble to Jarvis Max</small></span></button>
-      <button type="button" class="cxHome pz" id="cxGoPz"><span class="ic">${HOME_IC.pz}</span><span><b>Puzzles</b><small id="cxGoPzSub"></small></span></button>
       <button type="button" class="cxHome rev" id="cxGoRev"><span class="ic">${HOME_IC.rev}</span><span><b>Review last game</b><small id="cxGoRevSub"></small></span></button>
       <div class="cxCard"><div class="cxHead">Board</div><div class="cxThemes">${THEMES.map(([k, n]) => `<button type="button" data-theme-pick="${k}" class="th-${k}"><i></i>${n}</button>`).join('')}</div>
         <label class="cxTog"><span>Move sounds</span><input type="checkbox" id="cxSoundOn"><i></i></label></div>
@@ -659,7 +655,6 @@ function html() {
         <label class="cxTog"><span>Rex talks out loud</span><input type="checkbox" id="cxVoiceOn"><i></i></label>
       </div>
       <button type="button" class="cxBig" id="cxPlay">Play</button>
-      <button type="button" class="cxTool cxPzBtn" id="cxPuzzles"><svg viewBox="0 0 24 24"><path d="M10 3a2 2 0 0 1 4 0v1h3a1 1 0 0 1 1 1v3h1a2 2 0 0 1 0 4h-1v3a1 1 0 0 1-1 1h-3v-1a2 2 0 0 0-4 0v1H7a1 1 0 0 1-1-1v-3h1a2 2 0 0 0 0-4H6V5a1 1 0 0 1 1-1h3z"/></svg><span id="cxPzCount">Puzzles from your games</span></button>
       <button type="button" class="cxLink" id="cxHomeBack">Back to chess home</button>
     </div>
     <div class="cxPanel" data-panel="puzzle" hidden>
@@ -715,12 +710,12 @@ function bind() {
   $('cxLevel').oninput = levelText;
   root.querySelectorAll('[data-color]').forEach(b => b.onclick = () => { root.querySelectorAll('[data-color]').forEach(x => x.classList.toggle('on', x === b)); });
   $('cxPlay').onclick = () => startGame();
-  $('cxGoPlay').onclick = setupPanel; $('cxGoPz').onclick = puzzles; $('cxGoRev').onclick = reviewLast; $('cxHomeBack').onclick = home;
+  $('cxGoPlay').onclick = setupPanel; $('cxGoRev').onclick = reviewLast; $('cxHomeBack').onclick = home;
   root.querySelectorAll('[data-tc]').forEach(b => b.onclick = () => { root.querySelectorAll('[data-tc]').forEach(x => x.classList.toggle('on', x === b)); });
   root.querySelectorAll('[data-theme-pick]').forEach(b => b.onclick = () => { const st = store.get(); st.settings = { ...settings(), theme: b.dataset.themePick }; store.set(st); if (S) S.settings.theme = b.dataset.themePick; setTheme(b.dataset.themePick); });
   $('cxSoundOn').onchange = () => { const st = store.get(); st.settings = { ...settings(), sound: $('cxSoundOn').checked }; store.set(st); if (S) S.settings.sound = $('cxSoundOn').checked; };
   setInterval(clockTick, 200);
-  $('cxPuzzles').onclick = puzzles; $('cxPzNext').onclick = puzzles; $('cxPzShow').onclick = showAnswer; $('cxPzBack').onclick = () => { PZ = null; home(); };
+  $('cxPzNext').onclick = puzzles; $('cxPzShow').onclick = showAnswer; $('cxPzBack').onclick = () => { PZ = null; home(); };
   $('cxHint').onclick = hint; $('cxUndo').onclick = () => takeback(); $('cxResign').onclick = resign;
   $('cxFlip').onclick = () => { S.flip = !S.flip; buildBoard(); pieceEls.forEach(o => o.el.remove()); pieceEls = []; drawPieces(S.pos, false); marks(S.pos, S.ucis[S.ucis.length - 1]); players(); };
   $('cxReview').onclick = startReview;
@@ -769,4 +764,4 @@ export function reviewLast() {
   buildBoard(); pieceEls.forEach(o => o.el.remove()); pieceEls = []; drawPieces(S.pos, false); players();
   startReview();
 }
-if (typeof window !== "undefined") window.jarvisChess = { open, close, isOpen, reviewLast, puzzles: openPuzzles };
+if (typeof window !== "undefined") window.jarvisChess = { open, close, isOpen, reviewLast };

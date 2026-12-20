@@ -18,8 +18,6 @@ import { chesscom } from './chesscom.js';
 import { calendar as makeCalendar } from './calendar.js';
 import { gmail as makeGmail } from './gmail.js';
 import { routines as makeRoutines } from './routines.js';
-import { moneyIdeas } from './money.js';
-import { scriptHelper } from './scripts.js';
 import path from 'node:path';
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -94,12 +92,8 @@ const calendar = makeCalendar({ file: path.join(root, 'data', 'calendar.json') }
 const gmail = env.JARVIS_GMAIL === '1' ? makeGmail({ env, file: path.join(root, 'data', 'google.json'), port }) : null;
 const routines = makeRoutines({ file: path.join(root, 'data', 'routines.json'), lights, music, engine, broker, symbols: cfg.symbols, analysts, calendar, gmail });
 setInterval(() => routines.tick().catch(e => console.error('Routines:', e.message)), 20000);
-// Money ideas: once a day after 3 PM, a few ideas to look at in Apps. Suggestions only; you decide everything.
 const notes = notesStore({ file: path.join(root, 'data', 'notes.json') });
-const money = moneyIdeas({ file: path.join(root, 'data', 'money.json'), claude, notes, aboutFile: path.join(root, 'data', 'about-me.md') });
-setInterval(() => money.tick().catch(e => console.error('Money ideas:', e.message)), 30 * 60 * 1000);
-setTimeout(() => money.tick().catch(() => {}), 60 * 1000);
-createApp({ engine, root, lights, routines, money, scripts: scriptHelper({ file: path.join(root, 'data', 'scripts.json'), claude }), analysts, chess: null /* Chess.com app retired for the Chess app; chesscom.js stays for later */, calendar, gmail, youtube: youtube({ env }), brain, claude, notes, music, computer: computerControl(), lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
+createApp({ engine, root, lights, routines, analysts, chess: null /* Chess.com app retired for the Chess app; chesscom.js stays for later */, calendar, gmail, youtube: youtube({ env }), brain, claude, notes, music, computer: computerControl(), lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
   if (e.code === 'EADDRINUSE') { console.log(`Something else is already using port ${port}, most likely another Jarvis window. Close the other one, then run npm start again.`); process.exit(2); }
   throw e;
 }).listen(port, '127.0.0.1', async () => {

@@ -1083,6 +1083,18 @@ body.lite .appScreen::after{animation:none!important}
 #chess .cxTog span{font-size:13.5px}
 #chess .cxTool{font:600 10.5px var(--hudf)!important;letter-spacing:.12em;text-transform:uppercase}
 #chess .cxTool svg{fill:currentColor}
+/* The dock: the apps sit in the command bar, one tap away, and open right here */
+#bar{width:min(1060px,100%)!important}
+#bar #apps{position:static!important;display:flex!important;align-items:center;gap:4px;padding:0 10px 0 4px;margin:0;border:0!important;border-right:1px solid rgba(var(--crgb),.25)!important;background:none!important;box-shadow:none!important;width:auto!important;max-height:none!important;overflow:visible!important;backdrop-filter:none!important;border-radius:0!important;transform:none!important;opacity:1!important}
+#bar #apps[hidden]{display:flex!important}
+#bar #apps .app{position:relative;width:46px!important;height:46px!important;padding:0!important;border:0!important;background:none!important;display:grid!important;place-items:center;border-radius:0!important}
+#bar #apps .appIcon{width:40px!important;height:40px!important;border-radius:9px!important;transition:transform .15s ease,box-shadow .15s ease}
+#bar #apps .appIcon::after{border-radius:8px}
+#bar #apps .appIcon svg.rich{width:28px!important;height:28px!important}
+#bar #apps .app:hover .appIcon{transform:translateY(-4px) scale(1.12);box-shadow:0 0 22px color-mix(in srgb,var(--g1) 55%,transparent)!important}
+#bar #apps .appName{position:absolute;bottom:56px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:4px 9px;border:1px solid rgba(var(--crgb),.35);background:rgba(2,10,40,.92);font:600 10px var(--hudf)!important;letter-spacing:.14em;text-transform:uppercase;color:var(--c)!important;opacity:0;pointer-events:none;transition:opacity .15s}
+#bar #apps .app:hover .appName,#bar #apps .app:focus-visible .appName{opacity:1}
+@media (max-width:1000px){#bar #apps{overflow-x:auto!important;max-width:45vw}}
 </style>
 </head>
 <body data-state="idle">
@@ -1194,28 +1206,6 @@ body.lite .appScreen::after{animation:none!important}
   </div>
 </section>
 <section id="chess" class="appScreen" role="dialog" aria-label="Chess" hidden></section>
-<section id="script" class="appScreen" role="dialog" aria-label="Script helper" hidden>
-  <div class="asTop"><div class="asTitle">Script helper</div><button class="asDone" type="button" data-close="script">Done</button></div>
-  <div class="asBody">
-    <p class="asNote" style="margin-top:0">Tell Jarvis what your next short video is about, and get a hook, timed beats, on-screen text, an ending, a caption and hashtags. It's a draft for you to change. Jarvis never posts anything.</p>
-    <input id="scTopic" class="asInput" placeholder="What's the video about?" maxlength="300" aria-label="Video topic">
-    <div class="asRow"><input id="scStyle" class="asInput" placeholder="Your style (optional). Example: fast cuts, funny voiceover, a twist at the end" maxlength="400" aria-label="Your style">
-      <div class="scLen" role="radiogroup" aria-label="Length"><button type="button" data-sec="30">30s</button><button type="button" data-sec="60" class="on">60s</button><button type="button" data-sec="90">90s</button></div></div>
-    <button id="scWrite" class="asBtn primary" type="button" style="align-self:flex-start">Write the script</button>
-    <p id="scMsg" class="asNote"></p>
-    <div id="scOut" class="asCard" hidden><div class="scTop"><b id="scOutTopic"></b><button id="scCopy" class="asBtn" type="button">Copy</button></div><pre id="scText"></pre></div>
-    <div id="scPast"></div>
-  </div>
-</section>
-<section id="money" class="appScreen" role="dialog" aria-label="Money ideas" hidden>
-  <div class="asTop"><div class="asTitle">Money ideas</div><button class="asDone" type="button" data-close="money">Done</button></div>
-  <div class="asBody">
-    <p class="asNote" style="margin-top:0">Once a day after 3 PM, Jarvis looks for a few ways you could make money. They're ideas only: Jarvis never signs up, buys, posts, messages anyone or trades for you. Approve one to get a step-by-step plan. Steps that need your OK are marked. Not financial advice.</p>
-    <div class="asRow"><input id="mnAbout" class="asInput" placeholder="What are you good at or into? Example: making videos, building games, chess" maxlength="500" aria-label="What you're into"><button id="mnFind" class="asBtn" type="button">Find ideas now</button></div>
-    <p id="mnMsg" class="asNote"></p>
-    <div id="mnList" style="display:flex;flex-direction:column;gap:10px"></div>
-  </div>
-</section>
 <section id="wx" role="dialog" aria-label="Weather" hidden>
   <div id="wxTop"><div id="wxPlace"></div><button id="wxClose" type="button">Done</button></div>
   <div id="wxBody">
@@ -1271,8 +1261,7 @@ body.lite .appScreen::after{animation:none!important}
 
 <div id="bar">
   <button id="mic" title="Talk to Jarvis" aria-label="Talk to Jarvis"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11.5" rx="3"/><path d="M5.5 11.2a6.5 6.5 0 0 0 13 0M12 17.7V21M8.7 21h6.6"/></svg></button>
-  <button id="appsBtn" type="button" title="Apps" aria-label="Apps" aria-haspopup="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.3"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.3"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.3"/><path d="M16.75 13.5v6.5M13.5 16.75H20"/></svg></button>
-  <div id="apps" hidden role="menu" aria-label="Apps"><div id="appsTitle">Apps</div><div id="appsBody"><div class="appsSec"><div class="appsHead">Music &amp; video</div><div class="appsGrid"><button type="button" class="app" data-app="spotify"><span class="appIcon" style="--g1:#1ed760;--g2:#0b7a35"><svg class="rich" viewBox="0 0 48 48"><circle cx="24" cy="24" r="19" fill="#1ed760"/><path d="M13.5 18.6c7.2-2.2 15.6-1.5 21.6 2" fill="none" stroke="#000" stroke-width="3.4" stroke-linecap="round"/><path d="M14.6 24.6c6-1.7 12.9-1 18 1.8" fill="none" stroke="#000" stroke-width="2.9" stroke-linecap="round"/><path d="M15.6 30.2c4.8-1.3 10.2-.8 14.3 1.5" fill="none" stroke="#000" stroke-width="2.4" stroke-linecap="round"/></svg></span><span class="appName">Spotify</span></button><button type="button" class="app" data-app="youtube"><span class="appIcon" style="--g1:#ff2a2a;--g2:#b00000"><svg class="rich" viewBox="0 0 48 48"><path d="M44 15.6a5.3 5.3 0 0 0-3.7-3.7C37 11 24 11 24 11s-13 0-16.3.9A5.3 5.3 0 0 0 4 15.6C3 19 3 24 3 24s0 5 1 8.4a5.3 5.3 0 0 0 3.7 3.7C11 37 24 37 24 37s13 0 16.3-.9a5.3 5.3 0 0 0 3.7-3.7C45 29 45 24 45 24s0-5-1-8.4z" fill="#ff0000"/><path d="M19.8 29.6V18.4L29.6 24z" fill="#fff"/></svg></span><span class="appName">YouTube</span></button></div></div><div class="appsSec"><div class="appsHead">Everyday</div><div class="appsGrid"><button type="button" class="app" data-app="weather"><span class="appIcon" style="--g1:#5ac8fa;--g2:#0a84ff"><svg class="rich" viewBox="0 0 48 48"><defs><radialGradient id="iwS" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#fff6b0"/><stop offset=".5" stop-color="#ffcc33"/><stop offset="1" stop-color="#ff8a00"/></radialGradient><linearGradient id="iwC" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#9fd8ff"/></linearGradient></defs><g stroke="#ffcc33" stroke-width="2.2" stroke-linecap="round" opacity=".9"><path d="M30 5v4M40.6 9.4l-2.8 2.8M45 20h-4M19.4 9.4l2.8 2.8"/></g><circle cx="30" cy="20" r="8.5" fill="url(#iwS)"/><path d="M14 40h19.5a7.5 7.5 0 0 0 1-14.9 10.5 10.5 0 0 0-20.2-2.6A8.8 8.8 0 0 0 14 40z" fill="url(#iwC)"/><path d="M14 40h19.5a7.5 7.5 0 0 0 7.3-5.6c-2 1.6-4.3 2.4-7.3 2.4H14a8.8 8.8 0 0 1-8.6-6.8A8.8 8.8 0 0 0 14 40z" fill="#6fb6ea" opacity=".55"/></svg></span><span class="appName">Weather</span></button><button type="button" class="app" data-app="calendar"><span class="appIcon" style="--g1:#ff6b6b;--g2:#e5383b"><svg class="rich" viewBox="0 0 48 48"><defs><linearGradient id="icB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d9e6f5"/></linearGradient><linearGradient id="icH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a7a"/><stop offset="1" stop-color="#e0262f"/></linearGradient></defs><rect x="7" y="9" width="34" height="32" rx="5" fill="url(#icB)"/><path d="M12 9h24a5 5 0 0 1 5 5v4H7v-4a5 5 0 0 1 5-5z" fill="url(#icH)"/><rect x="14" y="5" width="3.4" height="8" rx="1.7" fill="#5a6b80"/><rect x="30.6" y="5" width="3.4" height="8" rx="1.7" fill="#5a6b80"/><text class="icDay" x="24" y="35.5" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="700" font-size="15" fill="#1d2a3a">20</text></svg></span><span class="appName">Calendar</span></button><button type="button" class="app" data-app="charts"><span class="appIcon" style="--g1:#30d158;--g2:#0f7a35"><svg class="rich" viewBox="0 0 48 48"><defs><linearGradient id="ihB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7dffa8"/><stop offset="1" stop-color="#139a46"/></linearGradient></defs><rect x="8" y="27" width="7" height="13" rx="1.6" fill="url(#ihB)" opacity=".75"/><rect x="18.5" y="21" width="7" height="19" rx="1.6" fill="url(#ihB)" opacity=".85"/><rect x="29" y="14" width="7" height="26" rx="1.6" fill="url(#ihB)"/><path d="M7 24l10-7 8 4 15-11" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M33.5 9.5H41v7.4" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="6" y="41" width="36" height="2.2" rx="1.1" fill="#bff5d2"/></svg></span><span class="appName">Charts</span></button></div></div><div class="appsSec"><div class="appsHead">Games</div><div class="appsGrid"><button type="button" class="app" data-app="chess"><span class="appIcon" style="--g1:#30d158;--g2:#1d6b3a"><svg class="rich" viewBox="0 0 48 48"><defs><linearGradient id="ikK" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#a9f0c3"/></linearGradient></defs><path d="M13 42h24v-3.4a2 2 0 0 0-2-2H15a2 2 0 0 0-2 2z" fill="#7be3a2"/><path d="M16 36.6c.4-5 2.8-8 6.2-10.8l-5.3.6-3.6-3.5 6-9.4V8.6l3.8 2.8c7.8.9 12 7.3 12 15.4v9.8z" fill="url(#ikK)"/><circle cx="23.4" cy="17.6" r="1.6" fill="#1d6b3a"/><path d="M27 12.5c4.2 1.8 6.6 6 6.6 12" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".8"/></svg></span><span class="appName">Chess</span></button></div></div><div class="appsSec"><div class="appsHead">Create &amp; play</div><div class="appsGrid"><button type="button" class="app" data-app="script"><span class="appIcon" style="--g1:#ff375f;--g2:#bf1a4a"><svg class="rich" viewBox="0 0 48 48"><defs><linearGradient id="isP" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ffd6df"/></linearGradient></defs><path d="M12 6h17l9 9v25a3 3 0 0 1-3 3H12a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3z" fill="url(#isP)"/><path d="M29 6v6a3 3 0 0 0 3 3h6z" fill="#ff8aa3"/><rect x="14" y="20" width="18" height="2.6" rx="1.3" fill="#ff375f"/><rect x="14" y="26" width="15" height="2.6" rx="1.3" fill="#ff9db1"/><rect x="14" y="32" width="10" height="2.6" rx="1.3" fill="#ff9db1"/><path d="M30.5 39.5l1.2-5.2 9-9a2.4 2.4 0 0 1 3.4 3.4l-9 9z" fill="#ffcc33"/><path d="M30.5 39.5l1.2-5.2 4 4z" fill="#3a2b1f"/></svg></span><span class="appName">Script helper</span></button><button type="button" class="app" data-app="quiz"><span class="appIcon" style="--g1:#bf5af2;--g2:#5e5ce6"><svg class="rich" viewBox="0 0 48 48"><defs><linearGradient id="iqN" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e2c7ff"/></linearGradient></defs><path d="M14 32.5V12.4l16-3.6v18.7" fill="none" stroke="url(#iqN)" stroke-width="3.2" stroke-linejoin="round"/><ellipse cx="10.4" cy="33" rx="4.8" ry="4" fill="url(#iqN)"/><ellipse cx="26.4" cy="28" rx="4.8" ry="4" fill="url(#iqN)"/><circle cx="36" cy="33" r="9" fill="#ffcc33"/><path d="M32.8 30.4a3.3 3.3 0 1 1 4.3 3.2c-.7.3-1.1.8-1.1 1.6v.4" fill="none" stroke="#4a2c00" stroke-width="2.2" stroke-linecap="round"/><circle cx="36" cy="38.6" r="1.3" fill="#4a2c00"/></svg></span><span class="appName">Song quiz</span></button><button type="button" class="app" data-app="puzzles"><span class="appIcon" style="--g1:#ff9f0a;--g2:#ff375f"><svg class="rich" viewBox="0 0 48 48"><defs><linearGradient id="ipZ" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd36b"/><stop offset="1" stop-color="#ff7a1a"/></linearGradient></defs><path d="M19.5 9a4.5 4.5 0 0 1 9 0v3H37v8.5h-2.6a4.5 4.5 0 0 0 0 9H37V38h-8.5v-2.6a4.5 4.5 0 0 0-9 0V38H11v-8.5h2.6a4.5 4.5 0 0 0 0-9H11V12h8.5z" fill="url(#ipZ)"/><path d="M19.5 9a4.5 4.5 0 0 1 9 0v3H37v3H11v-3h8.5z" fill="#fff" opacity=".35"/><path d="M11 35h26v3H11z" fill="#b84a00" opacity=".35"/></svg></span><span class="appName">Chess puzzles</span></button></div></div><div class="appsSec"><div class="appsHead">Money</div><div class="appsGrid"><button type="button" class="app" data-app="money"><span class="appIcon" style="--g1:#30d158;--g2:#0a7d3b"><svg class="rich" viewBox="0 0 48 48"><defs><linearGradient id="imG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff1a8"/><stop offset=".55" stop-color="#ffc83d"/><stop offset="1" stop-color="#d98a00"/></linearGradient></defs><ellipse cx="22" cy="38" rx="14" ry="4.5" fill="#b86f00"/><rect x="8" y="32" width="28" height="6" fill="#b86f00"/><ellipse cx="22" cy="32" rx="14" ry="4.5" fill="#ffc83d"/><rect x="8" y="26" width="28" height="6" fill="#d98a00"/><ellipse cx="22" cy="26" rx="14" ry="4.5" fill="#ffd966"/><circle cx="31" cy="17" r="11" fill="url(#imG)"/><circle cx="31" cy="17" r="8.2" fill="none" stroke="#b86f00" stroke-width="1.2" opacity=".6"/><path d="M34 13.6c-.5-1.1-1.6-1.8-3-1.8-1.7 0-2.9.9-2.9 2.2 0 3.1 6.2 1.7 6.2 4.9 0 1.3-1.3 2.3-3.2 2.3-1.5 0-2.7-.7-3.2-1.9M31 10.2v1.6M31 21.2v1.8" fill="none" stroke="#7a4a00" stroke-width="1.8" stroke-linecap="round"/></svg></span><span class="appName">Money ideas</span></button></div></div></div></div>
+  <div id="apps" role="toolbar" aria-label="Apps"><button type="button" class="app" title="Spotify" data-app="spotify"><span class="appIcon" style="--g1:#1ed760;--g2:#0b7a35"><svg class="rich" viewBox="0 0 48 48"><circle cx="24" cy="24" r="19" fill="#1ed760"/><path d="M13.5 18.6c7.2-2.2 15.6-1.5 21.6 2" fill="none" stroke="#000" stroke-width="3.4" stroke-linecap="round"/><path d="M14.6 24.6c6-1.7 12.9-1 18 1.8" fill="none" stroke="#000" stroke-width="2.9" stroke-linecap="round"/><path d="M15.6 30.2c4.8-1.3 10.2-.8 14.3 1.5" fill="none" stroke="#000" stroke-width="2.4" stroke-linecap="round"/></svg></span><span class="appName">Spotify</span></button><button type="button" class="app" title="YouTube" data-app="youtube"><span class="appIcon" style="--g1:#ff2a2a;--g2:#b00000"><svg class="rich" viewBox="0 0 48 48"><path d="M44 15.6a5.3 5.3 0 0 0-3.7-3.7C37 11 24 11 24 11s-13 0-16.3.9A5.3 5.3 0 0 0 4 15.6C3 19 3 24 3 24s0 5 1 8.4a5.3 5.3 0 0 0 3.7 3.7C11 37 24 37 24 37s13 0 16.3-.9a5.3 5.3 0 0 0 3.7-3.7C45 29 45 24 45 24s0-5-1-8.4z" fill="#ff0000"/><path d="M19.8 29.6V18.4L29.6 24z" fill="#fff"/></svg></span><span class="appName">YouTube</span></button><button type="button" class="app" title="Chess" data-app="chess"><span class="appIcon" style="--g1:#30d158;--g2:#1d6b3a"><svg class="rich" viewBox="0 0 48 48"><defs><linearGradient id="ikK" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#a9f0c3"/></linearGradient></defs><path d="M13 42h24v-3.4a2 2 0 0 0-2-2H15a2 2 0 0 0-2 2z" fill="#7be3a2"/><path d="M16 36.6c.4-5 2.8-8 6.2-10.8l-5.3.6-3.6-3.5 6-9.4V8.6l3.8 2.8c7.8.9 12 7.3 12 15.4v9.8z" fill="url(#ikK)"/><circle cx="23.4" cy="17.6" r="1.6" fill="#1d6b3a"/><path d="M27 12.5c4.2 1.8 6.6 6 6.6 12" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".8"/></svg></span><span class="appName">Chess</span></button><button type="button" class="app" title="Weather" data-app="weather"><span class="appIcon" style="--g1:#5ac8fa;--g2:#0a84ff"><svg class="rich" viewBox="0 0 48 48"><defs><radialGradient id="iwS" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#fff6b0"/><stop offset=".5" stop-color="#ffcc33"/><stop offset="1" stop-color="#ff8a00"/></radialGradient><linearGradient id="iwC" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#9fd8ff"/></linearGradient></defs><g stroke="#ffcc33" stroke-width="2.2" stroke-linecap="round" opacity=".9"><path d="M30 5v4M40.6 9.4l-2.8 2.8M45 20h-4M19.4 9.4l2.8 2.8"/></g><circle cx="30" cy="20" r="8.5" fill="url(#iwS)"/><path d="M14 40h19.5a7.5 7.5 0 0 0 1-14.9 10.5 10.5 0 0 0-20.2-2.6A8.8 8.8 0 0 0 14 40z" fill="url(#iwC)"/><path d="M14 40h19.5a7.5 7.5 0 0 0 7.3-5.6c-2 1.6-4.3 2.4-7.3 2.4H14a8.8 8.8 0 0 1-8.6-6.8A8.8 8.8 0 0 0 14 40z" fill="#6fb6ea" opacity=".55"/></svg></span><span class="appName">Weather</span></button><button type="button" class="app" title="Calendar" data-app="calendar"><span class="appIcon" style="--g1:#ff6b6b;--g2:#e5383b"><svg class="rich" viewBox="0 0 48 48"><defs><linearGradient id="icB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d9e6f5"/></linearGradient><linearGradient id="icH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a7a"/><stop offset="1" stop-color="#e0262f"/></linearGradient></defs><rect x="7" y="9" width="34" height="32" rx="5" fill="url(#icB)"/><path d="M12 9h24a5 5 0 0 1 5 5v4H7v-4a5 5 0 0 1 5-5z" fill="url(#icH)"/><rect x="14" y="5" width="3.4" height="8" rx="1.7" fill="#5a6b80"/><rect x="30.6" y="5" width="3.4" height="8" rx="1.7" fill="#5a6b80"/><text class="icDay" x="24" y="35.5" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="700" font-size="15" fill="#1d2a3a">20</text></svg></span><span class="appName">Calendar</span></button><button type="button" class="app" title="Charts" data-app="charts"><span class="appIcon" style="--g1:#30d158;--g2:#0f7a35"><svg class="rich" viewBox="0 0 48 48"><defs><linearGradient id="ihB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7dffa8"/><stop offset="1" stop-color="#139a46"/></linearGradient></defs><rect x="8" y="27" width="7" height="13" rx="1.6" fill="url(#ihB)" opacity=".75"/><rect x="18.5" y="21" width="7" height="19" rx="1.6" fill="url(#ihB)" opacity=".85"/><rect x="29" y="14" width="7" height="26" rx="1.6" fill="url(#ihB)"/><path d="M7 24l10-7 8 4 15-11" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M33.5 9.5H41v7.4" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="6" y="41" width="36" height="2.2" rx="1.1" fill="#bff5d2"/></svg></span><span class="appName">Charts</span></button><button type="button" class="app" title="Song quiz" data-app="quiz"><span class="appIcon" style="--g1:#bf5af2;--g2:#5e5ce6"><svg class="rich" viewBox="0 0 48 48"><defs><linearGradient id="iqN" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e2c7ff"/></linearGradient></defs><path d="M14 32.5V12.4l16-3.6v18.7" fill="none" stroke="url(#iqN)" stroke-width="3.2" stroke-linejoin="round"/><ellipse cx="10.4" cy="33" rx="4.8" ry="4" fill="url(#iqN)"/><ellipse cx="26.4" cy="28" rx="4.8" ry="4" fill="url(#iqN)"/><circle cx="36" cy="33" r="9" fill="#ffcc33"/><path d="M32.8 30.4a3.3 3.3 0 1 1 4.3 3.2c-.7.3-1.1.8-1.1 1.6v.4" fill="none" stroke="#4a2c00" stroke-width="2.2" stroke-linecap="round"/><circle cx="36" cy="38.6" r="1.3" fill="#4a2c00"/></svg></span><span class="appName">Song quiz</span></button></div>
   <button id="modelBtn" type="button" title="Who answers" aria-haspopup="true"></button>
   <div id="modelMenu" hidden role="menu">
     <div id="modelRow"><button type="button" class="mTile m-jarvis" data-model="jarvis" title="Jarvis" aria-label="Jarvis"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.6"/></svg></button><button type="button" class="mTile m-haiku" data-model="haiku" title="Claude Haiku" aria-label="Claude Haiku"><svg viewBox="0 0 24 24"><path d="M13.2 2.5 5 13.4h5.6L9.4 21.5l8.6-11.2h-5.7z"/></svg></button><button type="button" class="mTile m-sonnet" data-model="sonnet" title="Claude Sonnet" aria-label="Claude Sonnet"><svg viewBox="0 0 24 24"><path d="M12 2.5c.6 4.6 2.9 6.9 7.5 7.5-4.6.6-6.9 2.9-7.5 7.5-.6-4.6-2.9-6.9-7.5-7.5 4.6-.6 6.9-2.9 7.5-7.5zM18.5 15.5c.3 1.9 1.1 2.7 3 3-1.9.3-2.7 1.1-3 3-.3-1.9-1.1-2.7-3-3 1.9-.3 2.7-1.1 3-3z"/></svg></button><button type="button" class="mTile m-opus" data-model="opus" title="Claude Opus" aria-label="Claude Opus"><svg viewBox="0 0 24 24"><path d="M7.5 3.5h9l4.5 5.6L12 20.5 3 9.1zm1.1 2-2 3h3.5l1.3-3zm4.6 0 1.3 3h3.5l-2-3zm-1.2.6-1.1 2.4h2.2zM6 10.5l4.7 6-1.6-6zm5.2 0L12 16l.8-5.5zm3.7 0-1.6 6 4.7-6z"/></svg></button><span class="mSep"></span><button type="button" class="mTile m-new" data-model="new" title="New chat with Claude" aria-label="New chat"><svg viewBox="0 0 24 24"><path d="M5 4h8a1 1 0 1 1 0 2H6v12h12v-7a1 1 0 1 1 2 0v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm13.3-.7a1.6 1.6 0 0 1 2.3 2.3l-8.1 8.1-3.2.9.9-3.2z"/></svg></button></div>
@@ -1617,8 +1606,76 @@ body.lite .appScreen::after{animation:none!important}
     for (const tm of loadTimers()) tm.at <= Date.now() ? fire(tm, true) : arm(tm);
   }, 3000);
 
+  // ---------- Voice first: say it, and Jarvis opens it or does it ----------
+  // Polite wrappers ("hey Jarvis, could you please ... for me") come off, so the rest is matched the same way.
+  function politeStrip(q) {
+    let t = q.replace(/^\W*(hey|ok|okay|yo)?\s*jarvis\b\W*/, '').replace(/^(yo|ok so|okay so|so|um|uh)\s+/, '').trim(), prev;
+    do { prev = t; t = t.replace(/^(please|i kinda|kinda|can you|could you|would you|will you|can u|i (want|wanna|would like|need) (you )?to|i need you to|go ahead and|just)\s+/, '').trim(); } while (t !== prev);
+    t = t.replace(/(\s+(please|for me|real quick)|,\s*jarvis)\W*$/, '').replace(/\W+$/, '').trim();
+    return t || q;
+  }
+  const VOICE_OPEN = '(open|show|show me|pull up|bring up|put up|launch|start|get|give me|display|go to|take me to|switch to|let me see|i want to see|can i see)';
+  function voiceIntent(q) {
+    if (/^((close|hide|exit|dismiss|clear|get rid of|put away|minimi[sz]e)( (that|this|it|everything|all( of it)?|the (screen|panel|window|app|page)|the (weather|calendar|chess|chart|graph|music( player)?|spotify|player|lyrics)))?|(go )?back( to (the )?(main|home) (screen|page))?|(main|home) (screen|page)|that'?s (all|enough|it)|i'?m done( with (that|this|it))?|thanks,? (that'?s|i'?m) (all|good|done))$/.test(q)) return { action: 'close' };
+    if (new RegExp(`^${VOICE_OPEN}( me)?( the| my)? (music|spotify|music player|player|songs?|playlists?)( player| app)?$`).test(q)) return { action: /playlist/.test(q) ? 'open_lists' : 'open_music' };
+    if (new RegExp(`^${VOICE_OPEN}( me)?( the| my)? (youtube|videos?)( player| app)?$`).test(q)) return { action: 'open_youtube' };
+    if (/\b(weather|forecast)\b|\bis it (going to|gonna|supposed to) (rain|snow|storm)\b|\bhow (hot|cold|warm) is it\b|\b(do|should) i (need|bring|wear) (a|an) (jacket|coat|umbrella|hoodie)\b|\bwhat'?s it like outside\b/.test(q)) return { action: 'open_weather', speak: true };
+    if (new RegExp(`^${VOICE_OPEN}( me)?( the| my)? (calendar|schedule|agenda|plans)( app)?$`).test(q) || /\bwhat('?s| is| do i have) (on )?(my )?(calendar|schedule|agenda)\b|\bwhat do i have (today|tomorrow|this week)\b|\bwhat'?s on (today|tomorrow)\b/.test(q)) return { action: 'open_calendar', speak: true };
+    if (new RegExp(`^${VOICE_OPEN}( me)?( the| a)? (chess|chessboard|chess board)( app| game)?$`).test(q) || /^(let'?s |i wanna |i want to )?(play|start)( a| some)?( game of)? chess( with me)?$|^chess( time)?$/.test(q)) return { action: 'open_chess' };
+    return null;
+  }
+  const looksLikeCommand = q => /^(open|show|pull|bring|put|play|turn|switch|start|launch|close|hide|stop|pause|skip|dim|brighten|make|set|go|take|give|let'?s|search|find|look up|change|throw on|queue|i (want|wanna|need|feel like)|i'?m in the mood|can i|gimme)\b/.test(q) || /\b(lights?|music|song|playlist|weather|chess|youtube|video|chart|calendar|bots?|watch(ing)?|listen(ing)?|feel like|in the mood)\b/.test(q);
+  const MOVIE = { open: ['Right away, sir.', 'On screen.', 'Pulling it up now.', 'Here you are, sir.'], close: ['Done.', 'Cleared, sir.', 'Back to the main screen.'] };
+  const pickLine = a => a[Math.floor(Math.random() * a.length)];
+  // Weather, calendar and charts opened by voice put themselves away after a while, unless you start using them.
+  let voiceTimer = null;
+  function voiceOpened(close) {
+    clearTimeout(voiceTimer);
+    const started = Date.now(), check = () => { if (Date.now() - lastTouch > 30000 || lastTouch < started) close(); };
+    voiceTimer = setTimeout(check, 35000);
+  }
+  let lastTouch = 0; addEventListener('pointerdown', () => { lastTouch = Date.now(); clearTimeout(voiceTimer); }, true);
+  function closeAll() {
+    clearTimeout(voiceTimer);
+    try { if (ytOpen()) setYT(false); } catch {}
+    try { if (lyricsOpen()) setLyrics(false); } catch {}
+    $('wx').hidden = true; $('chartPanel').classList.remove('open');
+    try { if (window.jarvisChess && window.jarvisChess.isOpen()) window.jarvisChess.close(); } catch {}
+    ['cal', 'mail'].forEach(x => { if ($(x)) $(x).hidden = true; });
+  }
+  // Runs one action. Returns true when it said everything; false when the usual answer should still be spoken (weather, calendar).
+  async function runIntent(it, raw) {
+    const a = it.action, arg = it.arg || '';
+    if (a === 'close') { closeAll(); say(pickLine(MOVIE.close)); return true; }
+    if (a === 'open_weather') {
+      openWeather(); voiceOpened(() => { $('wx').hidden = true; });
+      if (it.speak && ROUTINE_WORDS.test(politeStrip(String(raw).toLowerCase()))) return false; // the usual weather answer says it
+      try { const j = await (await fetch('/api/routines', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'what is the weather' }) })).json(); if (j.say) { routineSaid = j.say; say(j.say); return true; } } catch {}
+      say("Here's the weather, sir."); return true;
+    }
+    if (a === 'open_calendar') { openCalendar(); voiceOpened(() => { $('cal').hidden = true; }); if (it.speak) return false; say("Here's your calendar."); return true; }
+    if (a === 'open_chess') { openChess(); say(pickLine(["The board is ready, sir.", 'Chess is up. Good luck.', 'Setting up the board.'])); return true; }
+    if (a === 'open_youtube') { setYT(true); $('ytQ').focus(); say('YouTube is up. What shall we watch?'); return true; }
+    if (a === 'youtube_search' && arg) { ytSearch(arg); say(`Here's what YouTube has for ${arg}.`); return true; }
+    if (a === 'open_music' || a === 'open_lists') { setLyrics(true); setTab(a === 'open_lists' ? 'lists' : 'lyrics'); say(a === 'open_lists' ? 'Here are your playlists.' : pickLine(MOVIE.open)); return true; }
+    if (a === 'open_chart') { const syms = tstate ? tstate.symbols : ['ANT', 'NVDA']; const sym = syms.find(x => x.toLowerCase() === arg.toLowerCase()) || /^[A-Z]{1,5}$/i.test(arg) && arg.toUpperCase() || syms[0]; openChart(sym); voiceOpened(() => $('chartPanel').classList.remove('open')); say(`Here is the live ${sym} chart, sir.`); return true; }
+    if (a === 'song_quiz') { startQuiz(); return true; }
+    if (a === 'bots_status') { say(botsReply()); return true; }
+    if (a === 'music_play' || a === 'music_pause' || a === 'music_next') {
+      const text = a === 'music_play' ? `play ${arg || 'music'}` : a === 'music_pause' ? 'pause' : 'next song';
+      const pc = await computerCall({ text }); if (pc && pc.say) { refreshMusic(800); say(pc.say); return true; }
+      return false;
+    }
+    if (a === 'lights') return !!(await lights(arg || raw));
+    return false;
+  }
+  async function intentCall(raw) {
+    try { const r = await fetch('/api/intent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw }), signal: AbortSignal.timeout(15000) }); return r.ok ? await r.json() : null; } catch { return null; }
+  }
+  window.jarvisVoice = { politeStrip, voiceIntent, looksLikeCommand };
+
   async function respond(raw) {
-    const q = raw.toLowerCase().trim();
+    const q = politeStrip(raw.toLowerCase().trim());
     if (!q) return;
     addLog(raw, 'you');
     if (window.jarvisActive) window.jarvisActive();
@@ -1639,6 +1696,7 @@ body.lite .appScreen::after{animation:none!important}
       return say(r && r.say ? r.say : "I couldn't reach the black window.");
     }
     pendingYes = null;
+    { const vi = voiceIntent(q); if (vi && await runIntent(vi, raw)) return; }
     if (/\buse (the )?google voice\b/.test(q)) { localStorage.setItem('jarvis_tts', 'google'); return say("Okay, I'm using Google's voice. It can take a moment longer to start talking."); }
     if (/\buse (the )?(fast|faster|quick|local|computer'?s?) voice\b/.test(q)) { localStorage.removeItem('jarvis_tts'); return say('Okay, I am using the fast voice on your computer.'); }
     if (/\b(mic|microphone) (check|test)\b|\b(check|test) (my |the )?(mic|microphone)\b|\bwhy (can'?t|don'?t|won'?t) you hear me\b|\bwake word (check|status)\b/.test(q)) return say(window.jarvisMicCheck ? window.jarvisMicCheck() : "Voice needs Chrome or Edge.");
@@ -1656,15 +1714,9 @@ body.lite .appScreen::after{animation:none!important}
     if (nudge) { const v = Math.max(-2000, Math.min(3000, lyricOffset() + nudge * (/\ba lot\b/.test(q) ? 600 : 250))); try { localStorage.setItem('jarvis_lyric_offset', String(v)); } catch {} lyrIdx = -2; stIdx = -2; return say(nudge > 0 ? 'Okay, the lyrics will come a little later.' : 'Okay, the lyrics will come a little sooner.'); }
     if (/\b(sync|match|link)( my| the)? lights?( up)? (to|with) (the )?(music|song)|\b(lights?|room) (follow|dance to|match|react to|move with)( the)? (music|song|beat)|\bmusic lights? on\b/.test(q)) { setLightSync(true); return say(music && music.playing ? 'Your lights now follow the music.' : 'Your lights will follow the music when a song plays.'); }
     if (/\b(stop|turn off|unsync|don'?t) (syncing |sync )?(my |the )?lights?( with the music| following the music)?\b.*\b(music|sync|song)|\bstop syncing (my |the )?lights\b|\bmusic lights? off\b|\blights back to normal\b/.test(q)) { setLightSync(false); return say('Okay, your lights are back to normal and will stay put.'); }
-    if (/\b(find|look for|search for|get|give)( me)?( some| new| more)? (ways|ideas|ways? to|side hustles?)\b.*\b(money|cash|income|side hustle)\b|\bhow (can|could) i (make|earn) (some |more |extra )?money\b|\bmake me (some )?money\b/.test(q)) { openMoney(true); return say("I'll look for a few ideas. They'll be in Money ideas. I only suggest; you decide everything."); }
-    if (/^\W*(open|show|pull up)( me)?( my| the)? money ideas\W*$|^\W*money ideas\W*$/.test(q)) { openMoney(); return; }
     if (/\b(what|which) stocks?\b.*\b(watching|trading|picked|pick|looking at|buying)\b|\bwhat (are|is) (the |my )?(practice |trading )?bots? (doing|up to|trading|buying)\b|\bhow (are|is) (the |my )?(practice |trading )?bots? doing\b/.test(q)) return say(botsReply());
     if (/\b(song|music) (quiz|game|guessing)\b|\bguess the song\b|\bplay (a |the )?(song|music) (quiz|game)\b/.test(q)) { startQuiz(); return; }
-    if (/\bchess puzzles?\b|\bpuzzle of the day\b/.test(q)) { if (window.jarvisChess) window.jarvisChess.puzzles(); return; }
-    { const sm = q.match(/\b(?:write|make|draft|give me)(?: me)?(?: a| an)? (?:tiktok|video|short|reel|youtube short)? ?script(?: for a video)?(?: about| on| for)? (.+)$/); if (sm && sm[1].trim().length > 2) { openScript(raw.slice(raw.length - sm[1].length).trim()); return say("Writing it now. It'll be in Script helper."); } }
-    if (/^\W*(open|show)( the)? script helper\W*$/.test(q)) { openScript(); return; }
-    if (/^\W*(open|show|pull up)( my| the)? apps\W*$/.test(q)) { $('apps').hidden = false; return say('Here are your apps.'); }
-    if (/^\W*(open|show|pull up)( me)?( the)? (weather|forecast)( app)?\W*$/.test(q)) { openWeather(); return; }
+    if (/^\W*(open|show|pull up)( my| the)? apps\W*$/.test(q)) { return say('Your apps are in the dock at the bottom, sir. Or just tell me what to open.'); }
     { // YouTube by voice
       const yp = q.match(/^\W*(?:hey\s+)?(?:jarvis\W+)?(?:play|watch|put on|show me)\s+(.+?)\s+on youtube\W*$/);
       if (yp) { ytSearch(yp[1], true); return say(`Playing ${yp[1]} on YouTube.`); }
@@ -1683,7 +1735,6 @@ body.lite .appScreen::after{animation:none!important}
     if (!memoryAsk && /\b(should i|buy|sell|hold|keep|analysts?)\b/.test(q) && /\b(stocks?|shares?|anthropic|nvidia|ant|nvda|analysts?)\b/.test(q)) {
       try { const j = await (await fetch('/api/advice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw }) })).json(); if (j.say) return say(j.say); } catch {}
     }
-    if (/^\W*(open|show|pull up)( me)?( my| the)? (calendar|schedule)( app)?\W*$/.test(q)) return openCalendar();
     if (/^\W*((open|show|pull up)( me)?( my| the)? chess( app)?|(let'?s |i wanna |i want to )?play (some )?chess( with me)?|chess)\W*$/.test(q)) return openChess();
     if (/\breview (my|the) (last |chess )*game\b|\bgame review\b/.test(q)) { if (window.jarvisChess) window.jarvisChess.reviewLast(); return; }
     // Calendar questions: "what's on my calendar". (Gmail is off for now.)
@@ -1731,6 +1782,13 @@ body.lite .appScreen::after{animation:none!important}
     const pc = await computerCall({ text: raw });
     if (pc && pc.say) { if (pc.confirm) pendingYes = { token: pc.confirm, at: Date.now() }; refreshMusic(800); return say(pc.say); }
     if (model() !== 'jarvis') return claudeChat(raw); // you picked a Claude model
+    // Sounds like you want something done that the words above didn't catch: ask the AI which action it is.
+    if (looksLikeCommand(q)) {
+      const before0 = statusEl.textContent; if (!speaking) statusEl.textContent = 'THINKING';
+      const it = await intentCall(raw);
+      if (!speaking && statusEl.textContent === 'THINKING') statusEl.textContent = before0;
+      if (it && it.action && it.action !== 'none' && await runIntent(it, raw)) return;
+    }
     // Everything else goes to the computer: trading answers, then chat, then (last) Claude.
     const before = statusEl.textContent;
     if (!speaking) statusEl.textContent = 'THINKING';
@@ -2984,13 +3042,13 @@ body.lite .appScreen::after{animation:none!important}
   addEventListener('keydown', e => { if (e.key === 'Escape' && wxOpen()) $('wx').hidden = true; });
 
   // Calendar, Gmail and Chess.com screens.
-  const screens = ['cal', 'mail', 'chess', 'money', 'script'];
+  const screens = ['cal', 'mail', 'chess'];
   document.querySelectorAll('.icDay').forEach(t => { t.textContent = String(new Date().getDate()); }); // the Calendar icon shows today's date
   // Each app page gets a hero: its icon as a glowing glyph, a big title and a live line under it, in the app's own colors.
-  const HERO = { cal: ['calendar', 'Your next seven days'], money: ['money', 'Ways you could earn, picked for you'], script: ['script', 'Hook, beats and caption for your next video'], chess: ['chess', 'Play, review and fix your mistakes'] };
+  const HERO = { cal: ['calendar', 'Your next seven days'], chess: ['chess', 'Play, review and fix your mistakes'] };
   function heroize(id) {
     const sec = $(id); if (!sec || !HERO[id]) return;
-    const ic = document.querySelector(`#apps [data-app="${HERO[id][0]}"] .appIcon`);
+    const ic = document.querySelector(`[data-app="${HERO[id][0]}"] .appIcon`);
     if (ic) { sec.style.setProperty('--h1', ic.style.getPropertyValue('--g1')); sec.style.setProperty('--h2', ic.style.getPropertyValue('--g2')); }
     const top = sec.querySelector('.asTop'); if (!top || top.querySelector('.asGlyph')) return;
     const t = top.querySelector('.asTitle'); if (!t) return;
@@ -3007,107 +3065,7 @@ body.lite .appScreen::after{animation:none!important}
   addEventListener('keydown', e => { if (e.key === 'Escape' && !/^(INPUT|TEXTAREA)$/.test((e.target && e.target.tagName) || '')) { if (window.jarvisChess && window.jarvisChess.isOpen()) window.jarvisChess.close(); screens.forEach(x => $(x).hidden = true); } });
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
   const timeOf = t => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  // Money ideas: cards with Approve and Skip. Approve only gets you a plan to read; Jarvis does none of the steps.
   const moneyPost = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) }).then(r => r.json());
-  function moneyCard(i) {
-    const c = el('div', 'mnCard ' + i.status);
-    c.append(el('div', 'mnTitle', i.title), el('div', 'mnWhy', i.why));
-    const meta = el('div', 'mnMeta'); meta.append(el('span', null, { small: 'Small effort', medium: 'Some effort', big: 'Big effort' }[i.effort] || 'Some effort')); if (i.earn) meta.append(el('span', null, i.earn)); c.append(meta);
-    if (i.plan) c.append(el('div', 'mnPlan', i.plan));
-    else { const st = el('div', 'mnStep'); st.append(el('b', null, 'First step: '), document.createTextNode(i.firstStep || '')); c.append(st); }
-    if (i.needs) c.append(el('div', 'mnNeeds', 'Needs your OK later: ' + i.needs));
-    const btns = el('div', 'mnBtns');
-    const b = (text, cls, decision) => { const x = el('button', 'asBtn' + (cls ? ' ' + cls : ''), text); x.type = 'button'; x.onclick = async () => { btns.querySelectorAll('button').forEach(y => y.disabled = true); x.textContent = decision === 'approve' ? 'Making a plan...' : '...'; try { await moneyPost('/api/money/decide', { id: i.id, decision }); } catch {} renderMoney(); }; return x; };
-    if (i.status === 'new') btns.append(b('Approve', 'primary', 'approve'), b('Skip', '', 'skip'));
-    else if (i.status === 'approved') btns.append(b('Mark done', '', 'done'), b('Remove', '', 'skip'));
-    if (btns.childNodes.length) c.append(btns);
-    return c;
-  }
-  async function renderMoney() {
-    let j; try { j = await (await fetch('/api/money')).json(); } catch { j = { error: true, ideas: [] }; }
-    const list = $('mnList'); list.innerHTML = '';
-    if (j.error) { $('mnMsg').textContent = "I couldn't reach the black window."; return; }
-    if (document.activeElement !== $('mnAbout')) $('mnAbout').value = j.about || '';
-    $('mnMsg').textContent = j.running ? 'Looking for ideas...' : j.lastRun ? `Last looked ${new Date(j.lastRun).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.` : 'No ideas yet. Press Find ideas now, or wait until after 3 PM.';
-    { const n = j.ideas.filter(i => i.status === 'new').length, w = j.ideas.filter(i => i.status === 'approved').length; if ($('moneySub')) $('moneySub').textContent = n || w ? `${n} new idea${n === 1 ? '' : 's'}${w ? `, ${w} you're working on` : ''}` : 'Ways you could earn, picked for you'; }
-    const groups = [['new', 'New ideas'], ['approved', 'Working on'], ['done', 'Done']];
-    for (const [k, name] of groups) { const xs = j.ideas.filter(i => i.status === k); if (!xs.length) continue; list.append(el('div', 'asHead', name)); xs.forEach(i => list.append(moneyCard(i))); }
-  }
-  async function openMoney(find) {
-    showScreen('money'); await renderMoney();
-    if (find) findMoney();
-  }
-  async function findMoney() {
-    $('mnFind').disabled = true; $('mnMsg').textContent = 'Looking for ideas... this can take a minute.';
-    let r; try { r = await moneyPost('/api/money/find'); } catch { r = null; }
-    $('mnFind').disabled = false; await renderMoney();
-    if (r && r.from === 'starter') $('mnMsg').textContent = "These are starter ideas. For ideas that fit you, Jarvis needs Claude Code on this computer.";
-  }
-  $('mnFind').onclick = () => findMoney();
-  $('mnAbout').addEventListener('change', () => moneyPost('/api/money/about', { text: $('mnAbout').value }).catch(() => {}));
-  // ---- Script helper ----
-  let scSec = 60;
-  async function openScript(topic) {
-    showScreen('script');
-    let j; try { j = await (await fetch('/api/script')).json(); } catch { j = { drafts: [] }; }
-    if (document.activeElement !== $('scStyle')) $('scStyle').value = j.style || '';
-    renderScripts(j.drafts || []);
-    if (topic) { $('scTopic').value = topic; writeScript(); } else $('scTopic').focus();
-  }
-  // The script as a storyboard: the hook big, beats on a timeline with what's on screen, then text, ending, caption and tags.
-  function storyboard(text) {
-    const secs = {}; let cur = null;
-    for (const raw of String(text).split('\n')) {
-      const line = raw.trim(); if (!line) continue;
-      const m = line.match(/^(HOOK|BEATS|ON-SCREEN TEXT|ENDING|CAPTION|HASHTAGS)\s*:?\s*(.*)$/i);
-      if (m) { cur = m[1].toUpperCase(); secs[cur] = []; if (m[2]) secs[cur].push(m[2]); }
-      else if (cur) secs[cur].push(line); else { cur = 'HOOK'; secs[cur] = [line]; }
-    }
-    const frag = document.createDocumentFragment();
-    if (!secs.HOOK && !secs.BEATS) { const p = el('pre', null, text); p.style.cssText = 'white-space:pre-wrap;margin:0;font:15px/1.55 Inter,system-ui,sans-serif'; frag.append(p); return frag; }
-    if (secs.HOOK) { const h = el('div', 'sbHook'); h.append(el('small', null, 'Hook'), el('p', null, secs.HOOK.join(' '))); frag.append(h); }
-    if (secs.BEATS) {
-      const b = el('div', 'sbBeats');
-      for (const l of secs.BEATS) {
-        const m = l.match(/^\d+[.)]\s*(\d{1,2}:\d{2}\s*[-–]\s*\d{1,2}:\d{2})?\s*:?\s*(.*)$/) || [null, null, l];
-        const shot = (m[2].match(/\[(.*?)\]/) || [])[1], said = m[2].replace(/\[.*?\]/g, '').trim();
-        const row = el('div', 'sbBeat'); if (m[1]) row.append(el('b', null, m[1].replace(/\s/g, ''))); row.append(document.createTextNode(said)); if (shot) row.append(el('em', null, shot));
-        b.append(row);
-      }
-      frag.append(b);
-    }
-    const sec = (key, title, cls, split) => { if (!secs[key] || !secs[key].length) return; const s = el('div', 'sbSec'); s.append(el('small', null, title));
-      if (split) { const c = el('div', 'sbChips ' + (cls || '')); secs[key].join(' ').split(split).map(x => x.replace(/^[-•\d.)\s]+/, '').trim()).filter(Boolean).forEach(x => c.append(el('span', null, x))); s.append(c); }
-      else s.append(el('div', cls, secs[key].join(' '))); frag.append(s); };
-    sec('ON-SCREEN TEXT', 'On-screen text', '', /\s*(?:\n|;|\d+[.)]\s+|(?:^|\s)-\s)/);
-    sec('ENDING', 'Ending', 'sbEnd'); sec('CAPTION', 'Caption', 'sbEnd'); sec('HASHTAGS', 'Hashtags', 'sbTags', /[\s,]+/);
-    return frag;
-  }
-  window.jarvisStoryboard = storyboard;
-  function showDraft(d) {
-    $('scOut').hidden = false; $('scOutTopic').textContent = `${d.topic} (${d.seconds}s)`; $('scText').textContent = d.text;
-    let sb = $('scBoard'); if (!sb) { sb = el('div'); sb.id = 'scBoard'; $('scOut').append(sb); }
-    sb.innerHTML = ''; sb.append(storyboard(d.text));
-  }
-  function renderScripts(list) {
-    const box = $('scPast'); box.innerHTML = '';
-    if (!list.length) return;
-    box.append(el('div', 'asHead', 'Earlier drafts'));
-    for (const d of list) { const r = el('div', 'scItem'); r.append(el('b', null, d.topic), el('span', null, new Date(d.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))); r.onclick = () => { showDraft(d); $('script').querySelector('.asBody').scrollTop = 0; }; box.append(r); }
-  }
-  async function writeScript() {
-    const topic = $('scTopic').value.trim(); if (!topic) { $('scTopic').focus(); return; }
-    $('scWrite').disabled = true; $('scMsg').textContent = 'Writing your script... this takes about half a minute.';
-    let j; try { j = await moneyPost('/api/script', { topic, seconds: scSec, style: $('scStyle').value }); } catch { j = { error: 'failed' }; }
-    $('scWrite').disabled = false;
-    if (j.draft) { $('scMsg').textContent = ''; showDraft(j.draft); try { renderScripts((await (await fetch('/api/script')).json()).drafts || []); } catch {} return; }
-    $('scMsg').textContent = j.error === 'noclaude' ? 'The script helper needs Claude Code on this computer (see the README).' : "I couldn't write that just now. Try again in a moment.";
-  }
-  $('scWrite').onclick = writeScript;
-  $('scTopic').addEventListener('keydown', e => { if (e.key === 'Enter') writeScript(); });
-  $('script').querySelectorAll('[data-sec]').forEach(b => b.onclick = () => { scSec = +b.dataset.sec; $('script').querySelectorAll('[data-sec]').forEach(x => x.classList.toggle('on', x === b)); });
-  $('scCopy').onclick = async () => { try { await navigator.clipboard.writeText($('scText').textContent); $('scCopy').textContent = 'Copied'; setTimeout(() => { $('scCopy').textContent = 'Copy'; }, 1500); } catch {} };
-
   // ---- Song guessing game ----
   // Five songs from playlists you made. Each plays from somewhere in the middle, with the name hidden.
   // Guess by voice or typing: 2 points in the first 10 seconds, 1 point after, 25 seconds a song.
@@ -3124,7 +3082,6 @@ body.lite .appScreen::after{animation:none!important}
   window.jarvisGuessOk = guessOk;
   async function startQuiz() {
     if (qz) return;
-    $('apps').hidden = true;
     say("Let's play! I'll play five songs from your playlists. Guess the name.");
     let j; try { j = await (await fetch('/api/music/quiz')).json(); } catch { j = { error: 'failed', rounds: [] }; }
     if (!j.rounds || !j.rounds.length) return say(j.error === 'nospotify' ? 'The song game needs Spotify connected first.' : j.error === 'nosongs' ? 'I need a playlist you made with a few songs in it.' : "I couldn't start the game just now.");
@@ -3171,8 +3128,6 @@ body.lite .appScreen::after{animation:none!important}
   $('qzIn').addEventListener('keydown', e => { if (e.key === 'Enter' && $('qzIn').value.trim()) { quizGuess($('qzIn').value.trim()); $('qzIn').value = ''; } });
   $('qzSkip').onclick = () => reveal(false);
   $('qzStop').onclick = () => { endQuiz(true); say('Game stopped.'); };
-  let moneySeen = -1;
-  function moneyNotice(n) { if (moneySeen >= 0 && n > moneySeen) addLog(`I found ${n - moneySeen === 1 ? 'a new money idea' : (n - moneySeen) + ' new money ideas'} for you. They're in Apps, under Money ideas.`, 'ai'); moneySeen = n; }
   function dayLabel(t) {
     const d = new Date(t), n = new Date(), a = new Date(d.getFullYear(), d.getMonth(), d.getDate()), b = new Date(n.getFullYear(), n.getMonth(), n.getDate());
     const diff = Math.round((a - b) / 86400000);
@@ -3246,18 +3201,15 @@ body.lite .appScreen::after{animation:none!important}
   function openChess() { if (window.jarvisChess) window.jarvisChess.open(); else say("The chess app is still loading. Try again in a second."); }
   if (/[?&]gmail=connected/.test(location.search)) { history.replaceState(null, '', '/'); setTimeout(openMail, 300); }
 
-  $('modelBtn').onclick = e => { e.stopPropagation(); $('apps').hidden = true; $('modelMenu').hidden = !$('modelMenu').hidden; };
+  $('modelBtn').onclick = e => { e.stopPropagation(); $('modelMenu').hidden = !$('modelMenu').hidden; };
   document.addEventListener('click', e => {
     if (!$('modelMenu').hidden && !$('modelMenu').contains(e.target)) $('modelMenu').hidden = true;
-    if (!$('apps').hidden && !$('apps').contains(e.target)) $('apps').hidden = true;
   });
   $('modelMenu').addEventListener('mouseover', e => { const b = e.target.closest('[data-model]'); if (b) showModelInfo(b.dataset.model); });
   $('modelMenu').addEventListener('mouseleave', () => showModelInfo(model()));
   // Apps: one place for everything Jarvis can open or switch on. A tap runs the same thing as saying it.
-  $('appsBtn').onclick = e => { e.stopPropagation(); $('modelMenu').hidden = true; $('apps').hidden = !$('apps').hidden; };
   $('apps').addEventListener('click', e => {
     const b = e.target.closest('[data-app]'); if (!b) return;
-    $('apps').hidden = true;
     const a = b.dataset.app;
     if (a === 'youtube') { setYT(true); $('ytQ').focus(); return; }
     if (a === 'spotify') { setLyrics(true); setTab('lyrics'); return; } // the full player: lyrics, up next and playlists in one
@@ -3266,12 +3218,9 @@ body.lite .appScreen::after{animation:none!important}
     if (a === 'gmail') return openMail();
     if (a === 'chess') return openChess();
     if (a === 'charts') return openChart();
-    if (a === 'money') return openMoney();
-    if (a === 'script') return openScript();
     if (a === 'quiz') return startQuiz();
-    if (a === 'puzzles') return window.jarvisChess && window.jarvisChess.puzzles();
   });
-  addEventListener('keydown', e => { if (e.key === 'Escape') { $('apps').hidden = true; $('modelMenu').hidden = true; } });
+  addEventListener('keydown', e => { if (e.key === 'Escape') { $('modelMenu').hidden = true; } });
   $('modelMenu').addEventListener('click', e => {
     const b = e.target.closest('[data-model]'); if (!b) return;
     $('modelMenu').hidden = true;
@@ -3291,7 +3240,6 @@ body.lite .appScreen::after{animation:none!important}
       renderTrading();
       checkAlerts(tstate);
       sayRoutine(tstate.routine);
-      if (typeof tstate.moneyWaiting === 'number') moneyNotice(tstate.moneyWaiting);
     } catch {
       tstate = null;
       $('mode').textContent = 'SERVER OFFLINE'; $('mode').className = 'mode';
