@@ -325,3 +325,11 @@ Quick chats use Claude's smallest model with a short prompt, so they're light on
 
 When you pick a Claude model, Claude can search the web and read files on this PC, but it can't run commands, change files, send or buy anything. Your note in data/about-me.md (say "edit about me") goes with every chat, the quick ones too. Developer notes moved to DEVNOTES.md.
 
+## Knowing Jarvis hears you
+
+While Jarvis listens, the line under the core and the core itself move with your voice, and the words it hears show under the status as you talk. You hear a rising blip when it starts listening, a quick double tick when it got what you said, and a soft falling tone when it stops listening without hearing anything. "Turn off listening sounds" mutes them.
+
+## Performance mode
+
+"Performance mode" (or "reduce lag") makes Jarvis use as little of your PC as it can, and everything still works: no animations or glass blur, a smaller, slower core, Claude's quick model answers instead of loading the free model, money idea and wish list hunts pause, practice on past prices runs every 3 hours, and the live picture of Jarvis's browser updates less often. It's remembered after a restart. "Performance mode off" brings everything back.
+

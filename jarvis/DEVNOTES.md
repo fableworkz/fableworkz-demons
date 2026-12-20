@@ -31,4 +31,5 @@ Short notes on how the parts fit, for whoever works on the code next. Not read b
 - Cancel while thinking: thinkingNow/askAbort/respGen in index.html; NEVERMIND in heardCommand; name alone while thinking drops it.
 - Claude first: app.js claudeFirst() (<=12 GB RAM or slow local, CHAT_BRAIN env); intent skipped then; claude.ask carries ROOM_ACTIONS, ACTION lines run via roomAction and are stripped from streamed parts. claude.chat uses CHAT_TOOL_ARGS (web + read, .env denied). claude.usage() counters; chattedWithin gates the money hunt.
 - Claude voice: claudeOn() -> pickClaudeVoice (natural/en-US ranking), "change Claude's voice" cycles (jarvis_claude_voice). Beat white flash only with jarvis_flash=on.
-
+- Voice meter: micMeter() inside drawWave (own getUserMedia analyser, released 5 s after listening ends), #heard shows interim words; tone() beep/gotIt/doneListening, jarvis_sounds=off.
+- Performance mode: perf.js (data/perf.json) via POST /api/perf; claudeFirst, opps/wish paused, engine.practiceEvery 3, inb.setLite frame gap 300 ms; page liteOn() orb 220 pts/350 ms; pcStats every 15 s.

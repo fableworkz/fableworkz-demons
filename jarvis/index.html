@@ -897,6 +897,9 @@ header #clock{font:400 30px var(--mono)!important;letter-spacing:.06em;color:var
 #status{font:700 11px var(--hudf)!important;letter-spacing:.36em!important;color:var(--accent)!important;text-shadow:0 0 10px var(--accent)}
 #statusNice{font:400 12px var(--mono)!important;letter-spacing:.18em!important;text-transform:uppercase;color:rgba(190,230,255,.75)!important}
 #statusNice::before{background:var(--accent)!important;box-shadow:0 0 8px var(--accent)}
+/* What Jarvis hears, word by word, while it listens: so you can see it heard you (and what it thinks you said). */
+#heard{min-height:1.5em;max-width:min(720px,90vw);margin:6px auto 0;text-align:center;font:500 17px/1.4 var(--hudf,system-ui);color:#e8f8ff;opacity:0;transition:opacity .25s;text-shadow:0 0 12px rgba(58,216,255,.55)}
+#heard.on{opacity:1}#heard.done{opacity:.55}
 /* Music card on the main page */
 #player.panel{border-radius:3px!important}
 #pArt{border-radius:2px!important}
@@ -1332,6 +1335,7 @@ body.music-min #player{display:none!important}
   </div>
   <div id="status">STANDBY</div>
   <div id="statusNice" aria-live="polite">Ready</div>
+  <div id="heard" aria-live="polite"></div>
   <div id="stage"><button type="button" id="stClose" title="Hide the player. The music keeps playing.">Hide player</button><img id="stArt" alt="" aria-hidden="true"><div id="stSong"><b id="stTitle"></b><span id="stArtist"></span></div><div id="stView"><div id="stLines"></div></div><div id="stVideo" hidden><div id="stVideoBox"><div id="ytPlayerEl"></div></div><div id="stVideoBar"><span id="ytMsg" hidden></span><a id="ytOpen" target="_blank" rel="noopener noreferrer">Open on YouTube</a><button id="stVideoLights" type="button" title="Your lights follow the colors on screen. Chrome asks once to share this tab.">Lights: match video</button><button id="stVideoClose" type="button">Close video</button></div></div></div>
   <section id="player" class="panel" aria-label="Music player">
     <div id="pArtWrap"><img id="pArt" alt="" hidden><span id="pArtBlank" aria-hidden="true"></span></div>
@@ -1530,8 +1534,36 @@ body.music-min #player{display:none!important}
   // Once: switch performance mode back off for everyone, since it used to remove the glass look.
   try { if (!localStorage.getItem('jarvis_lite_v2')) { localStorage.removeItem('jarvis_lite'); localStorage.setItem('jarvis_lite_v2', '1'); } } catch {}
   const liteOn = () => { try { return localStorage.getItem('jarvis_lite') === 'on'; } catch { return false; } };
+  // Performance mode, on this page and in the black window (see server/perf.js).
+  function setPerf(on) {
+    try { on ? localStorage.setItem('jarvis_lite', 'on') : localStorage.removeItem('jarvis_lite'); } catch {}
+    document.body.classList.toggle('lite', on);
+    fetch('/api/perf', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) }).catch(() => {});
+  }
   document.body.classList.toggle('lite', liteOn());
   let lastWave = 0;
+  // The voice meter: while Jarvis listens, the line and the core move with your voice, so you can see it hears you.
+  // The mic level is only a loudness number, read on this PC; the meter lets go of the mic 5 seconds after listening ends.
+  let micLvl = 0, meter = null, meterOffAt = 0;
+  function micMeter(on) {
+    if (on) meterOffAt = 0;
+    else if (meter && !meterOffAt) meterOffAt = Date.now() + 5000;
+    if (meter && meter.an) { const b = meter.buf; meter.an.getFloatTimeDomainData(b); let sum = 0; for (let i = 0; i < b.length; i++) sum += b[i] * b[i]; const r = Math.sqrt(sum / b.length); micLvl = micLvl * 0.6 + Math.min(1, r * 6) * 0.4; }
+    else micLvl *= 0.8;
+    if (on && !meter && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      meter = { pending: true };
+      navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then(stream => {
+        if (!meter) { stream.getTracks().forEach(t => t.stop()); return; }
+        const ctx = new (window.AudioContext || window.webkitAudioContext)(), an = ctx.createAnalyser(); an.fftSize = 512;
+        ctx.createMediaStreamSource(stream).connect(an);
+        Object.assign(meter, { stream, ctx, an, buf: new Float32Array(an.fftSize), pending: false });
+      }).catch(() => { meter = { failed: true }; });
+    }
+    if (meter && meterOffAt && Date.now() > meterOffAt) {
+      try { meter.stream && meter.stream.getTracks().forEach(t => t.stop()); meter.ctx && meter.ctx.close(); } catch {}
+      meter = null; meterOffAt = 0; micLvl = 0;
+    }
+  }
   function drawWave(ts = 0) {
     if (standby) return;
     if (document.hidden || document.body.classList.contains('inactive') || document.body.classList.contains('inb-open') || (window.jarvisScreenOff && window.jarvisScreenOff()) || ts - lastWave < (document.body.classList.contains('lite') ? 100 : 33)) { requestAnimationFrame(drawWave); return; } // about 30 frames a second is plenty
@@ -1541,7 +1573,8 @@ body.music-min #player{display:none!important}
     const col = WAVE[pageBody.dataset.state] || WAVE.idle;
     wctx.strokeStyle = col; wctx.lineWidth = 2; wctx.shadowBlur = document.body.classList.contains('lite') ? 0 : 12; wctx.shadowColor = col;
     wctx.beginPath();
-    const amp = (speaking ? 30 : 6) + level * 30;
+    const hearing = !speaking && micBtn.classList.contains('on'); micMeter(hearing);
+    const amp = speaking ? 30 + level * 30 : hearing ? 6 + micLvl * 90 : 6;
     for (let x = 0; x <= w; x += 4) {
       const t = Date.now() / 200;
       const y = h/2 + Math.sin(x*0.03 + t) * amp * Math.sin(x*0.005 + t*0.5) * (0.6 + 0.4*Math.random());
@@ -1549,7 +1582,7 @@ body.music-min #player{display:none!important}
     }
     wctx.stroke();
     core.classList.toggle('talking', speaking);
-    core.style.setProperty('--lvl', speaking ? (0.35 + level * 0.65).toFixed(2) : '0');
+    core.style.setProperty('--lvl', speaking ? (0.35 + level * 0.65).toFixed(2) : hearing ? Math.min(1, micLvl * 2.2).toFixed(2) : '0');
     requestAnimationFrame(drawWave);
   }
   drawWave();
@@ -1569,12 +1602,12 @@ body.music-min #player{display:none!important}
   function drawOrb(ts = 0) {
     if (standby || !octx) return;
     const lite = document.body.classList.contains('lite');
-    if (document.hidden || document.body.classList.contains('inactive') || (window.jarvisScreenOff && window.jarvisScreenOff()) || ts - orbLast < (lite || document.body.classList.contains('inb-open') ? 150 : 33)) { requestAnimationFrame(drawOrb); return; }
+    if (document.hidden || document.body.classList.contains('inactive') || (window.jarvisScreenOff && window.jarvisScreenOff()) || ts - orbLast < (liteOn() ? 350 : lite || document.body.classList.contains('inb-open') ? 150 : 33)) { requestAnimationFrame(drawOrb); return; }
     const dt = Math.min(100, ts - orbLast); orbLast = ts;
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5), size = Math.round(orb.clientWidth * dpr);
     if (size < 10) { requestAnimationFrame(drawOrb); return; }
     if (orb.width !== size) { orb.width = orb.height = size; }
-    const n = lite ? 380 : 1100; if (!orbPts || orbPts.length !== n) orbInit(n);
+    const n = liteOn() ? 220 : lite ? 380 : 1100; if (!orbPts || orbPts.length !== n) orbInit(n);
     if (ts - orbColAt > 400) {
       orbColAt = ts; octx.fillStyle = '#39d0ff';
       try { octx.fillStyle = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#39d0ff'; } catch {}
@@ -2031,8 +2064,10 @@ body.music-min #player{display:none!important}
     }
     if (/\b(no|stop( the)?|turn off( the)?|without( the)?) (white )?(flash(es|ing)?|blink(s|ing)?)\b|\bstop (the lights )?(from )?(blinking|flashing)( white)?\b/.test(q)) { localStorage.removeItem('jarvis_flash'); return say("Okay, no white flashes. The lights stay the song's colour and just pulse brighter on the beat."); }
     if (/\b(flash|blink) (on|with|to) the beats?\b|\bturn on (the )?(white )?(beat )?flash(es)?\b/.test(q)) { localStorage.setItem('jarvis_flash', 'on'); return say('Okay, big beats flash the lights toward white for a moment.'); }
-    if (/\b(turn off|stop|exit|no more) (performance|lite) mode\b|\b(normal|full|fancy) (visuals|graphics|look)\b/.test(q)) { try { localStorage.removeItem('jarvis_lite'); } catch {} document.body.classList.remove('lite'); return say('Full visuals are back.'); }
-    if (/\b(performance|lite|lightweight) mode\b|\breduce (the )?lag\b/.test(q)) { try { localStorage.setItem('jarvis_lite', 'on'); } catch {} document.body.classList.add('lite'); return say('Performance mode is on. The glass look stays, and I stopped the animations, so I use less of your computer.'); }
+    if (/\b(turn off|mute|no more|stop( the)?) (the )?(listening )?(sounds|beeps|blips)\b/.test(q)) { localStorage.setItem('jarvis_sounds', 'off'); return say('Okay, no listening sounds. The words I hear still show under the status.'); }
+    if (/\b(turn on|bring back)( the)? (listening )?(sounds|beeps|blips)\b/.test(q)) { localStorage.removeItem('jarvis_sounds'); return say('Listening sounds are back on.'); }
+    if (/\b(turn off|stop|exit|no more|end) (performance|lite|low power) mode\b|\b(performance|lite|low power) mode off\b|\b(normal|full|fancy) (visuals|graphics|look)\b/.test(q)) { setPerf(false); return say('Performance mode is off. Full visuals are back, and my background work starts again.'); }
+    if (/\b(performance|lite|lightweight|low power|battery saver) mode\b|\breduce (the )?lag\b|\buse less (of my )?(pc|computer|power)\b/.test(q)) { setPerf(true); return say("Performance mode is on. I dropped the animations and the glass blur, Claude's quick model answers instead of loading my free model, money idea and wish list hunts are paused, practice runs every 3 hours, and my browser's live picture updates less often. Everything still works. Say \"performance mode off\" to go back."); }
     // "Should I hold Anthropic?": Jarvis's read of analysts, news and the price trend, whoever you're talking to.
     if (!memoryAsk && /\b(should i|buy|sell|hold|keep|analysts?)\b/.test(q) && /\b(stocks?|shares?|anthropic|nvidia|ant|nvda|analysts?)\b/.test(q)) {
       try { const j = await (await fetch('/api/advice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw }) })).json(); if (j.say) return say(j.say); } catch {}
@@ -2257,12 +2292,14 @@ body.music-min #player{display:none!important}
 
   // The CPU/MEM readout shows this PC's real numbers.
   // When the PC is busy, the animations go light by themselves (like "performance mode") until it calms down.
-  let autoLite = false, calm = 0, liteAt = 0; // goes light at once when busy, and back only after 30 minutes and a calm half minute, so it doesn't flicker between the two
+  let autoLite = false, calm = 0, liteAt = 0, perfSynced = false; // goes light at once when busy, and back only after 30 minutes and a calm half minute, so it doesn't flicker between the two
   async function pcStats() { try { const j = await (await fetch('/api/pcstats')).json(); if (j && j.at) $('cpu').textContent = `${j.cpu}% / ${j.mem}%${j.diskFreeGB != null ? `  DISK ${j.diskFreeGB} GB FREE` : ''}`;
+    if (j && j.perf === false && liteOn() && !perfSynced) { perfSynced = true; setPerf(true); } // performance mode from before this update reaches the black window too
+    if (j && j.perf && !liteOn()) { try { localStorage.setItem('jarvis_lite', 'on'); } catch {} document.body.classList.add('lite'); } // turned on from another window
     if (j && j.busy && !document.body.classList.contains('lite')) { autoLite = true; liteAt = Date.now(); document.body.classList.add('lite'); }
     else if (j && !j.busy && autoLite && j.cpu < 50 && ++calm >= 6 && Date.now() - liteAt > 30 * 60000) { autoLite = false; calm = 0; if (localStorage.getItem('jarvis_lite') !== 'on') document.body.classList.remove('lite'); }
     if (j && (j.busy || j.cpu >= 50)) calm = 0; } catch {} }
-  pcStats(); setInterval(pcStats, 5000);
+  pcStats(); setInterval(() => { if (!liteOn() || Date.now() % 15000 < 5000) pcStats(); }, 5000); // every 15 seconds in performance mode
 
 
   // The browser opening animation, played whenever Jarvis opens its own browser.
@@ -3270,19 +3307,36 @@ body.music-min #player{display:none!important}
     }
     window.jarvisShow = show;
     function startRec() { if (running || blocked) return; try { rec.start(); running = true; } catch { /* already running */ } show(); }
-    function beep() {
+    // Listening sounds: a rising blip when Jarvis starts listening, a quick double tick when it heard what you said,
+    // and a soft falling tone when it stops listening without hearing anything. "Turn off listening sounds" mutes them.
+    function tone(freqs, gap = 0.09, vol = 0.07) {
+      if (localStorage.getItem('jarvis_sounds') === 'off') return;
       try {
-        const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
-        o.frequency.value = 880; g.gain.value = 0.08; o.connect(g); g.connect(a.destination);
-        o.start(); o.stop(a.currentTime + 0.12); o.onended = () => a.close();
+        const a = new (window.AudioContext || window.webkitAudioContext)();
+        freqs.forEach((f, i) => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; g.gain.setValueAtTime(vol, a.currentTime + i * gap); g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + i * gap + 0.11); o.connect(g); g.connect(a.destination); o.start(a.currentTime + i * gap); o.stop(a.currentTime + i * gap + 0.12); });
+        setTimeout(() => a.close().catch(() => {}), 200 + freqs.length * gap * 1000);
       } catch { /* no sound, still listening */ }
     }
-    function wake() { if (window.jarvisActive) window.jarvisActive(); const was = listening(); if (!was) wokeAt = Date.now(); commandUntil = Date.now() + 10000; if (!was) beep(); show(); setTimeout(show, 10100); }
+    const beep = () => tone([660, 990], 0.07);
+    const gotIt = () => tone([1175, 1175], 0.08, 0.05);
+    const doneListening = () => tone([520, 390], 0.1, 0.05);
+    // The words Jarvis hears, shown under the status while it listens.
+    const heardEl = $('heard'); let heardTimer = null;
+    function showHeard(text, done = false) {
+      if (!heardEl) return; clearTimeout(heardTimer);
+      heardEl.textContent = text; heardEl.className = text ? (done ? 'on done' : 'on') : '';
+      heardTimer = setTimeout(() => { heardEl.className = ''; }, done ? 2500 : 6000);
+    }
+    let silentSince = 0;
+    function wake() {
+      if (window.jarvisActive) window.jarvisActive(); const was = listening(); if (!was) wokeAt = Date.now(); commandUntil = Date.now() + 10000; if (!was) beep(); show();
+      const myWake = wokeAt; setTimeout(() => { show(); if (!listening() && wokeAt === myWake && lastCmdAt < myWake && !speaking) { doneListening(); showHeard(''); } }, 10100);
+    }
     const alts = r => Array.from({ length: r.length || 0 }, (_, k) => (r[k] && r[k].transcript || '').trim()).filter(Boolean);
     function wakeIn(r) { for (const t of alts(r)) { const m = findWake(t); if (m) return { text: t, m }; } return null; }
     const NEVERMIND = /^\W*(?:(?:oh|ok(?:ay)?|wait|actually|no)\W+)?(never ?mind|cancel( that| it)?|forget (it|that|about it)|scratch that|stop|hold on|wait|don'?t worry about it)(?:\W+(?:jarvis|please))?\W*$/i;
     function heardCommand(text) {
-      lastCmdAt = Date.now(); commandUntil = 0; show();
+      lastCmdAt = Date.now(); commandUntil = 0; show(); gotIt(); showHeard(text, true);
       // Still thinking about the last thing: "nevermind" drops it; anything else replaces it.
       if (window.jarvisThinking && window.jarvisThinking()) { window.jarvisCancelThinking(); if (NEVERMIND.test(text)) return say('Okay, never mind.'); }
       const ends = inConvo && convoEnds(text);
@@ -3337,6 +3391,7 @@ body.music-min #player{display:none!important}
           if (part && speaking && bargeIn(part, false)) { early.cut = i; continue; }
           if (!part || speaking || isEcho(part)) continue;
           if (interimWoke !== i && wakeIn(e.results[i])) { interimWoke = i; if (!listening()) wake(); }
+          if (listening()) { const f0 = findWake(part); showHeard(f0 ? f0.rest : part); }
           else if (listening() && Date.now() - wokeAt < 25000) commandUntil = Math.max(commandUntil, Date.now() + 4000);
           // Speed: Chrome waits a second or more after you stop talking before it says it's sure. When the words
           // haven't changed for 0.8 seconds, Jarvis goes ahead with them, and ignores Chrome's late copy.

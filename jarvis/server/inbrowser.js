@@ -39,7 +39,7 @@ export function inBrowser({ root, home = os.homedir(), env = process.env, platfo
   const times = { start: 0, load: 0, loadAt: 0 };
   let navAt = 0;
   const idleMin = Number(env.BROWSER_IDLE_MIN || 20);
-  const quality = Number(env.BROWSER_QUALITY || 55), frameGapMs = Number(env.BROWSER_FRAME_MS || 80);
+  const quality = Number(env.BROWSER_QUALITY || 55); let frameGapMs = Number(env.BROWSER_FRAME_MS || 80);
   let casting = false;
   // The live picture only runs while the panel is open, so a job in the background costs no picture-making.
   async function cast(on) {
@@ -211,6 +211,8 @@ export function inBrowser({ root, home = os.homedir(), env = process.env, platfo
     },
     // Quits the browser for real, to free memory.
     async quit() { if (workingNow) return false; quit(); push({ state: { ...state, closed: true } }); },
+    // Performance mode: the live picture of Jarvis's browser updates about 3 times a second instead of 12.
+    setLite(on) { frameGapMs = on ? 300 : Number(env.BROWSER_FRAME_MS || 80); },
     // Starts the browser in the background so the first "open your browser" is quick.
     async warm() { if (platform !== 'win32' && !env.JARVIS_BROWSER) return false; return start(); },
     timings: () => ({ ...times }),

@@ -6,6 +6,7 @@ import { projectsManager } from './projects.js';
 import { breakdownManager } from './breakdowns.js';
 import { displayWatch } from './displays.js';
 import { loadGuard } from './load.js';
+import { perfMode } from './perf.js';
 import { progress } from './progress.js';
 import { warmup } from './warmup.js';
 import { alpaca } from './broker.js';
@@ -51,7 +52,9 @@ const state = loadState(() => initialState(cfg, Date.now()));
 const broker = alpaca({ keyId: env.ALPACA_KEY_ID, secret: env.ALPACA_SECRET, live });
 const analysts = analystWatch({ broker, env, symbols: cfg.symbols });
 const load = loadGuard().start(); // background work waits while this PC is busy (see load.js)
+let perf = null; // performance mode (see perf.js), set up below once the parts it touches exist
 const engine = new Engine({ broker, cfg, state, save, analysts, busy: () => load.busy() });
+engine.practiceEvery = () => (perf && perf.on() ? 3 : 1);
 
 // First start only: practice on recent history before trading live prices.
 const warmupDays = Number(env.WARMUP_DAYS ?? 10);
@@ -119,7 +122,7 @@ const opps = opportunities({ root, claude, jbrowser, env });
 // Short on memory: let go of the free AI model and the kept-open Claude session while they're not in use. Both start
 // again by themselves on the next question (a few seconds slower).
 setInterval(() => { if (load.memFree() < 15) { brain.unload().catch(() => {}); if (!claude.off()) claude.stop(); } }, 60000).unref();
-setInterval(() => { if (!load.busy() && !claude.chattedWithin(10 * 60000)) opps.tick() /* the money hunt gives way while you're chatting */.catch(e => console.error('Money ideas:', e.message)); }, 5 * 60000); // the hunt itself paces to about one idea every 30 minutes
+setInterval(() => { if (!load.busy() && !(perf && perf.on()) && !claude.chattedWithin(10 * 60000)) opps.tick() /* the money hunt gives way while you're chatting */.catch(e => console.error('Money ideas:', e.message)); }, 5 * 60000); // the hunt itself paces to about one idea every 30 minutes
 setTimeout(() => opps.tick().catch(() => {}), 3 * 60000);
 const agent = inb ? agentRunner({ inb, claude, env }) : null;
 process.on('exit', () => { if (inb) inb.quit(); }); // don't leave Jarvis's browser running after Jarvis closes
@@ -138,16 +141,18 @@ setInterval(() => ambient.tick().catch(() => {}), 5 * 60000);
 desktop.music = async step => { const m = parseMusic(step); return m ? await music.act(m) : ''; }; // "play" steps in your modes
 const wish = wishList({ root, claude, desktop, hw, env });
 // Your Claude Code projects. When a task you said yes to finishes, it shows up (and is read out) like the other updates.
+perf = perfMode({ root, onChange: on => { if (on) brain.unload().catch(() => {}); if (inb && inb.setLite) inb.setLite(on); } });
+if (perf.on() && inb && inb.setLite) inb.setLite(true);
 const breakdowns = breakdownManager({ env, progress, onDone: r => { engine.update('project', r.say, { project: r.project, ok: r.ok }); save(state); } });
 const projects = projectsManager({ env, progress, onDone: r => { engine.update('project', r.say, { project: r.project, ok: r.ok }); save(state); } });
-setInterval(() => { if (!load.busy()) wish.tick().catch(e => console.error('Wish list:', e.message)); }, 10 * 60000);
+setInterval(() => { if (!load.busy() && !(perf && perf.on())) wish.tick().catch(e => console.error('Wish list:', e.message)); }, 10 * 60000);
 setTimeout(() => wish.tick().catch(() => {}), 60000);
-createApp({ engine, root, hw, rec, lights, routines, analysts, chess: null /* Chess.com app retired for the Chess app; chesscom.js stays for later */, calendar, gmail, youtube: youtube({ env }), brain, claude, notes, music, computer: computerControl({ desktop }), desktop, wish, jbrowser, opps, inb, agent, money, ambient, projects, breakdowns, displays: displayWatch(), load, lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
+createApp({ engine, root, hw, rec, lights, routines, analysts, chess: null /* Chess.com app retired for the Chess app; chesscom.js stays for later */, calendar, gmail, youtube: youtube({ env }), brain, claude, notes, music, computer: computerControl({ desktop }), desktop, wish, jbrowser, opps, inb, agent, money, ambient, projects, breakdowns, displays: displayWatch(), load, perf, lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
   if (e.code === 'EADDRINUSE') { console.log(`Something else is already using port ${port}, most likely another Jarvis window. Close the other one, then run npm start again.`); process.exit(2); }
   throw e;
 }).listen(port, '127.0.0.1', async () => {
   console.log(`Jarvis on http://127.0.0.1:${port}  (${live ? 'LIVE MONEY' : 'paper account'}, tracking ${cfg.symbols.join(', ')})`);
-  const smallPc = os.totalmem() <= 12 * 1024 ** 3 && !/^local$/i.test(env.CHAT_BRAIN || '');
+  const smallPc = (os.totalmem() <= 12 * 1024 ** 3 || perf.on()) && !/^local$/i.test(env.CHAT_BRAIN || '');
   if (await brain.available() && smallPc && !claude.off()) console.log(`Free AI model: on (${brain.model()}) as the backup. Chat goes to Claude's quick model first on this PC, so the free model only loads when it's needed (CHAT_BRAIN=local in .env changes that).`);
   else if (await brain.available()) {
     console.log(`Free AI model: on (${brain.model()}), getting it ready...`);

@@ -310,7 +310,7 @@ export class Engine {
   // mix of stocks and a different stretch of past weeks, up to 72 sessions (a whole weekend) before the market opens again.
   async maybeTrainNight(now) {
     if (this.busy()) return; // the PC is busy: practice waits for a quieter moment
-    const n = this.state.night, every = (this.cfg.trainEveryMin || 60) * 60000;
+    const n = this.state.night, every = (this.cfg.trainEveryMin || 60) * 60000 * (this.practiceEvery ? this.practiceEvery() : 1);
     if (n && !n.reported) { if (n.sessions >= (this.cfg.maxPracticeSessions || 72) || now - (n.lastAt || 0) < every) return; }
     else if (n && now - (n.lastAt || 0) < every) return;
     await this.train(now);

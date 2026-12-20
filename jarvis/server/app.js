@@ -51,13 +51,13 @@ export function isLongChat(q) {
   return t.split(/\s+/).length >= 16 || /^(explain|describe|write|plan|compare|summari[sz]e|help me (with|write|plan|figure|understand)|teach me|walk me through|break down|give me (a|some) (plan|list|ideas|tips|breakdown))\b|\b(step by step|in detail|pros and cons|what do you think about|tell me (all )?about|how does .+ work|why (does|do|is|are|did) )/.test(t);
 }
 
-export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null, desktop = null, wish = null, jbrowser = null, opps = null, inb = null, agent = null, money = null, ambient = null, projects = null, breakdowns = null, displays = null, load = null }) {
+export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null, desktop = null, wish = null, jbrowser = null, opps = null, inb = null, agent = null, money = null, ambient = null, projects = null, breakdowns = null, displays = null, load = null, perf = null }) {
   const intentFull = intentParser({ env: process.env, fetchFn, brain, claude });
   // Claude first: on a PC like this one (12 GB of memory or less, or a local model that writes slowly), everyday chat goes
   // to Claude's quick model, which starts talking in a second or two, and the free local model is only the backup
   // (when Claude isn't set up or your plan's limit is reached). CHAT_BRAIN=local in .env keeps the old way.
   const claudeFirst = () => !/^local$/i.test(process.env.CHAT_BRAIN || '') && !!claude && !(claude.off && claude.off()) && !(claude.limited && claude.limited())
-    && (/^claude$/i.test(process.env.CHAT_BRAIN || '') || os.totalmem() <= 12 * 1024 ** 3 || !!(brain && brain.speed && brain.speed() > 0 && brain.speed() < Number(process.env.LOCAL_FAST_TPS || 12)));
+    && (/^claude$/i.test(process.env.CHAT_BRAIN || '') || !!(perf && perf.on()) || os.totalmem() <= 12 * 1024 ** 3 || !!(brain && brain.speed && brain.speed() > 0 && brain.speed() < Number(process.env.LOCAL_FAST_TPS || 12)));
   // In that mode the extra "what did they mean" step is skipped (Claude's answer does it), so nothing waits on it.
   const intent = async text => claudeFirst() ? { action: 'none', arg: '' } : intentFull(text);
   // Your note about yourself, kept short so every chat stays light on your Claude plan.
@@ -410,7 +410,8 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
         return send(res, 200, r || { notComputer: true });
       }
       // Real processor, memory and disk numbers for the HUD.
-      if (req.method === 'GET' && url.pathname === '/api/pcstats') return send(res, 200, { ...(desktop && desktop.stats ? await desktop.stats() : {}), busy: !!(load && load.busy()) });
+      if (req.method === 'GET' && url.pathname === '/api/pcstats') return send(res, 200, { ...(desktop && desktop.stats ? await desktop.stats() : {}), busy: !!(load && load.busy()), perf: !!(perf && perf.on()) });
+      if (req.method === 'POST' && url.pathname === '/api/perf') { const b = await readJson(req); return send(res, 200, { on: perf ? perf.set(!!b.on) : false }); }
       // Jarvis working on its own in its browser panel, and money projects.
       if (req.method === 'POST' && url.pathname === '/api/agent/run') {
         const { goal } = await readJson(req);
