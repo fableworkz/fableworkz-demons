@@ -627,6 +627,8 @@ body.video-on #stView{display:none}
 /* Performance mode keeps the Liquid Glass (blur over still things is cheap) and stops what moves behind it */
 body.lite *,body.lite *::before,body.lite *::after{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}
 body.lite [class*="ring"],body.lite #core{filter:none!important}
+/* Blurred glass is the heaviest thing for the graphics chip, so performance mode drops the blur behind panels. */
+body.lite *,body.lite *::before,body.lite *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 /* Inactive mode: everything fades down while you're away; a double clap brings it back. */
 #idleCover{position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.95);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;opacity:0;pointer-events:none;transition:opacity 1.6s ease;color:rgba(255,255,255,.55);font:300 15px/1.4 inherit;letter-spacing:.04em}
 #idleCover b{font-weight:200;font-size:clamp(48px,9vw,120px);color:rgba(255,255,255,.7);letter-spacing:.02em}
@@ -1532,7 +1534,7 @@ body.music-min #player{display:none!important}
   let lastWave = 0;
   function drawWave(ts = 0) {
     if (standby) return;
-    if (document.hidden || document.body.classList.contains('inactive') || document.body.classList.contains('inb-open') || ts - lastWave < (document.body.classList.contains('lite') ? 100 : 33)) { requestAnimationFrame(drawWave); return; } // about 30 frames a second is plenty
+    if (document.hidden || document.body.classList.contains('inactive') || document.body.classList.contains('inb-open') || (window.jarvisScreenOff && window.jarvisScreenOff()) || ts - lastWave < (document.body.classList.contains('lite') ? 100 : 33)) { requestAnimationFrame(drawWave); return; } // about 30 frames a second is plenty
     lastWave = ts;
     const w = wave.width, h = wave.height;
     wctx.clearRect(0, 0, w, h);
@@ -1567,7 +1569,7 @@ body.music-min #player{display:none!important}
   function drawOrb(ts = 0) {
     if (standby || !octx) return;
     const lite = document.body.classList.contains('lite');
-    if (document.hidden || document.body.classList.contains('inactive') || ts - orbLast < (lite || document.body.classList.contains('inb-open') ? 150 : 33)) { requestAnimationFrame(drawOrb); return; }
+    if (document.hidden || document.body.classList.contains('inactive') || (window.jarvisScreenOff && window.jarvisScreenOff()) || ts - orbLast < (lite || document.body.classList.contains('inb-open') ? 150 : 33)) { requestAnimationFrame(drawOrb); return; }
     const dt = Math.min(100, ts - orbLast); orbLast = ts;
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5), size = Math.round(orb.clientWidth * dpr);
     if (size < 10) { requestAnimationFrame(drawOrb); return; }
@@ -1662,7 +1664,19 @@ body.music-min #player{display:none!important}
   // onPart gets each sentence; the return value is the whole answer (or null).
   // While the answer is on its way: the status says THINKING, and a soft tick after a moment, so you know it heard you.
   let thinkTimers = [];
+  // Cancelling while Jarvis is still thinking: "nevermind", or "Jarvis" and a new request. The question in flight is
+  // dropped (its answer is never said), and the new one goes ahead.
+  let thinkingNow = false, askAbort = null, respGen = 0;
+  function cancelThinking() {
+    if (!thinkingNow) return false;
+    respGen++; answerId++; thinkingNow = false;
+    try { askAbort && askAbort.abort(); } catch {} askAbort = null;
+    thinking(false); return true;
+  }
+  window.jarvisThinking = () => thinkingNow;
+  window.jarvisCancelThinking = cancelThinking;
   function thinking(on) {
+    thinkingNow = !!on;
     thinkTimers.forEach(clearTimeout); thinkTimers = [];
     if (!on) { if (statusEl.textContent === 'THINKING') statusEl.textContent = 'STANDBY'; return; }
     thinkTimers.push(setTimeout(() => { if (!speaking) statusEl.textContent = 'THINKING'; }, 250));
@@ -1675,7 +1689,8 @@ body.music-min #player{display:none!important}
   }
   async function askNow(raw, onPart) {
     try {
-      const r = await fetch('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw, stream: !!onPart }) });
+      const ac = new AbortController(); askAbort = ac;
+      const r = await fetch('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw, stream: !!onPart }), signal: ac.signal });
       if (!r.ok) return null;
       const type = (r.headers && r.headers.get && r.headers.get('content-type')) || '';
       if (!/ndjson/.test(type) || !r.body || !r.body.getReader) return (await r.json()).say || null;
@@ -1886,7 +1901,8 @@ body.music-min #player{display:none!important}
     return false;
   }
   async function intentCall(raw) {
-    try { const r = await fetch('/api/intent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw }), signal: AbortSignal.timeout(15000) }); return r.ok ? await r.json() : null; } catch { return null; }
+    const ac = new AbortController(); askAbort = ac; const tm = setTimeout(() => ac.abort(), 15000);
+    try { const r = await fetch('/api/intent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw }), signal: ac.signal }); return r.ok ? await r.json() : null; } catch { return null; } finally { clearTimeout(tm); if (askAbort === ac) askAbort = null; }
   }
   window.jarvisVoice = { politeStrip, voiceIntent, looksLikeCommand };
   // Typing is the quiet backup: press / to jump to the type box, Escape to put everything away.
@@ -2064,7 +2080,10 @@ body.music-min #player{display:none!important}
     // Sounds like you want something done that the words above didn't catch: ask the AI which action it is.
     if (looksLikeCommand(q)) {
       const before0 = statusEl.textContent; if (!speaking) statusEl.textContent = 'THINKING';
+      const g0 = respGen; thinkingNow = true;
       const it = await intentCall(raw);
+      thinkingNow = false;
+      if (g0 !== respGen) return; // you cancelled it
       if (!speaking && statusEl.textContent === 'THINKING') statusEl.textContent = before0;
       if (it && it.action && it.action !== 'none' && await runIntent(it, raw)) return;
     }
@@ -2171,7 +2190,7 @@ body.music-min #player{display:none!important}
     if (!j || typeof j.count !== 'number') return;
     if (j.count === 0 && !screenOff()) { screenAuto = true; say("I can't find a monitor, so I'll read everything out loud. Say \"the screen's back\" when you can see me again."); }
     else if (j.count > 0 && screenAuto) { screenAuto = false; }
-  }, 60000);
+  }, 180000);
 
 
   // ---------- Wish list: Jarvis's own ideas, shown in the corner with Yes and No ----------
@@ -2210,7 +2229,12 @@ body.music-min #player{display:none!important}
 
 
   // The CPU/MEM readout shows this PC's real numbers.
-  async function pcStats() { try { const j = await (await fetch('/api/pcstats')).json(); if (j && j.at) $('cpu').textContent = `${j.cpu}% / ${j.mem}%${j.diskFreeGB != null ? `  DISK ${j.diskFreeGB} GB FREE` : ''}`; } catch {} }
+  // When the PC is busy, the animations go light by themselves (like "performance mode") until it calms down.
+  let autoLite = false, calm = 0, liteAt = 0; // goes light at once when busy, and back only after 30 minutes and a calm half minute, so it doesn't flicker between the two
+  async function pcStats() { try { const j = await (await fetch('/api/pcstats')).json(); if (j && j.at) $('cpu').textContent = `${j.cpu}% / ${j.mem}%${j.diskFreeGB != null ? `  DISK ${j.diskFreeGB} GB FREE` : ''}`;
+    if (j && j.busy && !document.body.classList.contains('lite')) { autoLite = true; liteAt = Date.now(); document.body.classList.add('lite'); }
+    else if (j && !j.busy && autoLite && j.cpu < 50 && ++calm >= 6 && Date.now() - liteAt > 30 * 60000) { autoLite = false; calm = 0; if (localStorage.getItem('jarvis_lite') !== 'on') document.body.classList.remove('lite'); }
+    if (j && (j.busy || j.cpu >= 50)) calm = 0; } catch {} }
   pcStats(); setInterval(pcStats, 5000);
 
 
@@ -3229,8 +3253,11 @@ body.music-min #player{display:none!important}
     function wake() { if (window.jarvisActive) window.jarvisActive(); const was = listening(); if (!was) wokeAt = Date.now(); commandUntil = Date.now() + 10000; if (!was) beep(); show(); setTimeout(show, 10100); }
     const alts = r => Array.from({ length: r.length || 0 }, (_, k) => (r[k] && r[k].transcript || '').trim()).filter(Boolean);
     function wakeIn(r) { for (const t of alts(r)) { const m = findWake(t); if (m) return { text: t, m }; } return null; }
+    const NEVERMIND = /^\W*(?:(?:oh|ok(?:ay)?|wait|actually|no)\W+)?(never ?mind|cancel( that| it)?|forget (it|that|about it)|scratch that|stop|hold on|wait|don'?t worry about it)(?:\W+(?:jarvis|please))?\W*$/i;
     function heardCommand(text) {
       lastCmdAt = Date.now(); commandUntil = 0; show();
+      // Still thinking about the last thing: "nevermind" drops it; anything else replaces it.
+      if (window.jarvisThinking && window.jarvisThinking()) { window.jarvisCancelThinking(); if (NEVERMIND.test(text)) return say('Okay, never mind.'); }
       const ends = inConvo && convoEnds(text);
       // A plain "no" to a yes-or-no question or in the song game is an answer, not a goodbye.
       if (ends && !(ends === 'no' && ((pendingYes && Date.now() - pendingYes.at < 30000) || (window.jarvisQuiz && window.jarvisQuiz.active())))) {
@@ -3310,6 +3337,9 @@ body.music-min #player{display:none!important}
         // What you said when you cut it off: a stop word alone just stops it; anything else is your next request.
         if (cutHere && STOP_WORDS.test(heard.replace(/\b(jarvis|jervis|javis|garvis)\b/ig, ' ').trim())) continue;
         if (!cutHere && isEcho(heard)) continue;
+        // While it's thinking (not talking yet), "nevermind" works without the name, and the name alone drops the question.
+        if (!found && window.jarvisThinking && window.jarvisThinking() && NEVERMIND.test(heard)) { heardCommand(heard); retry = 250; continue; }
+        if (found && !found.m.rest && window.jarvisThinking && window.jarvisThinking()) { window.jarvisCancelThinking(); wake(); retry = 250; continue; }
         if (cutHere && !found) { heardCommand(heard); retry = 250; continue; }
         if (found) {
           if (listening() && inConvo && convoEnds(heard)) heardCommand(heard); // "thanks Jarvis" ends it, it doesn't wake it again

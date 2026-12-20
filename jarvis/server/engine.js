@@ -55,8 +55,8 @@ export function initialState(cfg, now) {
 }
 
 export class Engine {
-  constructor({ broker, cfg, state, save = () => {}, now = () => Date.now(), analysts = null }) {
-    Object.assign(this, { broker, cfg, state, save, now, analysts });
+  constructor({ broker, cfg, state, save = () => {}, now = () => Date.now(), analysts = null, busy = () => false }) {
+    Object.assign(this, { broker, cfg, state, save, now, analysts, busy });
     // Bots from before the newer kinds (RSI, breakout, MACD) existed get one of each, and the committee joins.
     if (state && state.variants) {
       const added = addMissingKinds(state, newPortfolio, cfg.paperCash, now());
@@ -309,6 +309,7 @@ export class Engine {
   // While the market is closed (nights, weekends, holidays): a practice session about every hour, each on a different
   // mix of stocks and a different stretch of past weeks, up to 72 sessions (a whole weekend) before the market opens again.
   async maybeTrainNight(now) {
+    if (this.busy()) return; // the PC is busy: practice waits for a quieter moment
     const n = this.state.night, every = (this.cfg.trainEveryMin || 60) * 60000;
     if (n && !n.reported) { if (n.sessions >= (this.cfg.maxPracticeSessions || 72) || now - (n.lastAt || 0) < every) return; }
     else if (n && now - (n.lastAt || 0) < every) return;

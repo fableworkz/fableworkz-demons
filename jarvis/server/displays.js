@@ -1,9 +1,9 @@
 // How many monitors Windows sees, so Jarvis can switch to voice only when none is plugged in.
-// Asks Windows at most once a minute. Returns null when it can't tell (not Windows, or Windows wouldn't say).
+// Asks Windows every few minutes. Returns null when it can't tell (not Windows, or Windows wouldn't say).
 import { execFile } from 'node:child_process';
 
 const PS = "$m = @(Get-CimInstance -Namespace root\\wmi -ClassName WmiMonitorBasicDisplayParams -ErrorAction Stop | Where-Object { $_.Active }); $m.Count";
-export function displayWatch({ platform = process.platform, exec = execFile, everyMs = 60000 } = {}) {
+export function displayWatch({ platform = process.platform, exec = execFile, everyMs = 170000 } = {}) {
   let last = { at: 0, count: null }, pending = null;
   function ask() {
     return new Promise(resolve => {

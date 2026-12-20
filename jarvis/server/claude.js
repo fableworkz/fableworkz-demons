@@ -109,7 +109,7 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
         split.end();
         if (v === undefined) stopWarm();
         resolve(v);
-        clearTimeout(warmIdle); warmIdle = setTimeout(stopWarm, 20 * 60 * 1000); if (warmIdle.unref) warmIdle.unref(); // let it go after 20 quiet minutes
+        clearTimeout(warmIdle); warmIdle = setTimeout(stopWarm, 8 * 60 * 1000); if (warmIdle.unref) warmIdle.unref(); // let it go after 8 quiet minutes
         if (warmTurns >= 25) stopWarm(); // and start fresh now and then, so it stays quick
         if (queue.length) queue.shift()();
       };
@@ -332,5 +332,5 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
       child.on('close', code => finish(code === 0));
     });
   }
-  return { ask, chat, think, stepSession, limited, webAsk, webThink, lastSource: () => lastSource, warm: () => startWarm(), stop: stopWarm, newChat() { chatLog = []; saveChat(); }, check, off: () => off, missing: () => missing };
+  return { ask, chat, think, stepSession, limited, webAsk, webThink, lastSource: () => lastSource, warm: () => startWarm(), stop: () => { if (!warmJob) stopWarm(); }, newChat() { chatLog = []; saveChat(); }, check, off: () => off, missing: () => missing };
 }

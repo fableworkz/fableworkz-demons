@@ -337,7 +337,15 @@ test('the local AI lets go of memory sooner on a PC that is short on it', async 
   const { keepAlive } = await import('../chat.js');
   const GB = 1024 ** 3;
   assert.equal(keepAlive({ env: {}, total: 32 * GB, free: 16 * GB }), '2h');
-  assert.equal(keepAlive({ env: {}, total: 8 * GB, free: 3 * GB }), '30m');
-  assert.equal(keepAlive({ env: {}, total: 8 * GB, free: 1 * GB }), '10m');
+  assert.equal(keepAlive({ env: {}, total: 8 * GB, free: 3 * GB }), '5m');
+  assert.equal(keepAlive({ env: {}, total: 8 * GB, free: 1 * GB }), '1m');
   assert.equal(keepAlive({ env: { OLLAMA_KEEP: '5m' }, total: 32 * GB, free: 16 * GB }), '5m');
 });
+
+test('the local AI can let go of its memory when the PC runs short, but not mid-conversation', async () => {
+  const { chatBrain } = await import('../chat.js');
+  const calls = [];
+  const brain = chatBrain({ fetchFn: async (u, o) => { calls.push({ u, body: o && o.body ? JSON.parse(o.body) : null }); return { ok: false, json: async () => ({}) }; } });
+  assert.equal(await brain.unload(), false, 'no model picked yet');
+});
+

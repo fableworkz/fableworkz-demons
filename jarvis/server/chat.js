@@ -41,11 +41,11 @@ export function sentences(onPart) {
 }
 
 // Keeps the model loaded between messages so it answers fast, but on a PC that's short on memory (like 8 GB with a
-// browser open) it lets go after 30 minutes of quiet, or 10 when memory is nearly full, so Windows doesn't slow to a crawl. OLLAMA_KEEP in .env overrides it.
+// browser open) it lets go after 5 quiet minutes, or 1 when memory is nearly full, so Windows doesn't slow to a crawl. OLLAMA_KEEP in .env overrides it.
 export function keepAlive({ env = process.env, free = os.freemem(), total = os.totalmem() } = {}) {
   if (env.OLLAMA_KEEP) return String(env.OLLAMA_KEEP);
-  if (free < 1.5 * 1024 ** 3) return '10m';
-  return total <= 12 * 1024 ** 3 ? '30m' : '2h';
+  if (free < 1.5 * 1024 ** 3) return '1m';
+  return total <= 12 * 1024 ** 3 ? '5m' : '2h';
 }
 
 export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 7000, maxMs = 45000, prefer = null, ctx = 0 } = {}) {
@@ -104,7 +104,14 @@ export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 
   }
 
   // onPart gets each sentence as soon as it's ready. Returns the whole answer, or null so Jarvis can try Claude.
+  let usedAt = 0;
+  // Lets go of the model's memory now (Ollama loads it again on the next question).
+  async function unload() {
+    if (!model || Date.now() - usedAt < 90000) return false;
+    try { await fetchFn(`${base}/api/generate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, keep_alive: 0 }), signal: AbortSignal.timeout(5000) }); return true; } catch { return false; }
+  }
   async function reply(text, facts, notes = '', onPart = null) {
+    usedAt = Date.now();
     if (!await available()) return null;
     const ac = new AbortController();
     let out = '', gotWord = false;
@@ -143,5 +150,5 @@ export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 
   }
 
   async function installed() { try { const r = await fetchFn(`${base}/api/tags`, { signal: AbortSignal.timeout(1500) }); return ((await r.json()).models || []).map(m => m.name); } catch { return []; } }
-  return { available, warm, reply, note, installed, history: () => history.slice(), model: () => model, tuned: () => tuned, skippedMyAi: () => skipped, speed: () => tps };
+  return { available, warm, reply, unload, note, installed, history: () => history.slice(), model: () => model, tuned: () => tuned, skippedMyAi: () => skipped, speed: () => tps };
 }

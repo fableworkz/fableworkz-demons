@@ -50,7 +50,7 @@ export function isLongChat(q) {
   return t.split(/\s+/).length >= 16 || /^(explain|describe|write|plan|compare|summari[sz]e|help me (with|write|plan|figure|understand)|teach me|walk me through|break down|give me (a|some) (plan|list|ideas|tips|breakdown))\b|\b(step by step|in detail|pros and cons|what do you think about|tell me (all )?about|how does .+ work|why (does|do|is|are|did) )/.test(t);
 }
 
-export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null, desktop = null, wish = null, jbrowser = null, opps = null, inb = null, agent = null, money = null, ambient = null, projects = null, breakdowns = null, displays = null }) {
+export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null, desktop = null, wish = null, jbrowser = null, opps = null, inb = null, agent = null, money = null, ambient = null, projects = null, breakdowns = null, displays = null, load = null }) {
   const intent = intentParser({ env: process.env, fetchFn, brain, claude });
   async function readJson(req) {
     let body = '';
@@ -89,6 +89,21 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     };
   }
   const TOOK = /\b(how long did (that|it|this) take|how long (was|did) (that|it)|why (is|was) (it|that|this|the browser|your browser) (so )?slow|time (that|it))\b/i;
+  // "Why are you so laggy": how busy the PC is, and what Jarvis itself is doing right now.
+  const LAG = /\b(why (is|are) (you|it|jarvis|my (pc|computer|laptop)|everything) (so )?(laggy|slow|lagging)|(you'?re|it'?s|jarvis is|my (pc|computer) is) (so |really |super )?(laggy|lagging|slow)( again)?|what'?s (using|slowing( down)?) my (pc|computer))\b/i;
+  function lagReport() {
+    const parts = [];
+    if (load) parts.push(`Your processor is at about ${load.cpu()}% and ${100 - load.memFree()}% of memory is in use.`);
+    const doing = [];
+    if (breakdowns && breakdowns.busy()) doing.push(`Claude Code is making the ${breakdowns.busy().name} breakdown video, which is heavy`);
+    if (projects && projects.jobs().length) doing.push(`Claude Code is working in ${projects.jobs().map(j => j.name).join(' and ')}`);
+    if (agent && agent.busy && agent.busy()) doing.push('my browser is working on something');
+    if (brain && brain.loaded && brain.loaded()) doing.push('my free AI model is loaded in memory');
+    parts.push(doing.length ? `Right now ${doing.join(', and ')}.` : "Nothing heavy is running in my background, so it's most likely Chrome: my animated screen, my own browser, or other tabs.");
+    if (load && load.busy()) parts.push("While it's this busy, my background work, like practice runs and money idea hunts, waits, and the visuals go lighter.");
+    parts.push('Say "performance mode" for lighter visuals all the time, or "stop looking for money ideas" to pause the hunt.');
+    return parts.join(' ');
+  }
   async function health(st) {
     const bots = (st.leaderboard || []).length, open = st.market && st.market.open;
     const parts = [bots ? `Practice trading is running with ${bots} bots, and the market is ${open ? 'open' : 'closed'}.` : `Practice trading is running, and the market is ${open ? 'open' : 'closed'}.`];
@@ -114,6 +129,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     const noted = notes ? notes.handle(q) : null;
     if (noted) { lastSay = noted; return { say: noted, from: 'jarvis' }; }
     if (HEALTH.test(q)) return { say: await health(st), from: 'jarvis' };
+    if (LAG.test(q)) { const t = lagReport(); lastSay = t; return { say: t, from: 'jarvis' }; }
     if (TOOK.test(q)) { const t = took(); lastSay = t; return { say: t, from: 'jarvis' }; }
     const adv = await advice(q);
     if (adv) { lastSay = adv; return { say: adv, from: 'jarvis' }; }
@@ -361,7 +377,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
         return send(res, 200, r || { notComputer: true });
       }
       // Real processor, memory and disk numbers for the HUD.
-      if (req.method === 'GET' && url.pathname === '/api/pcstats') return send(res, 200, desktop && desktop.stats ? await desktop.stats() : {});
+      if (req.method === 'GET' && url.pathname === '/api/pcstats') return send(res, 200, { ...(desktop && desktop.stats ? await desktop.stats() : {}), busy: !!(load && load.busy()) });
       // Jarvis working on its own in its browser panel, and money projects.
       if (req.method === 'POST' && url.pathname === '/api/agent/run') {
         const { goal } = await readJson(req);

@@ -4,6 +4,7 @@ import { createApp } from './app.js';
 import { projectsManager } from './projects.js';
 import { breakdownManager } from './breakdowns.js';
 import { displayWatch } from './displays.js';
+import { loadGuard } from './load.js';
 import { progress } from './progress.js';
 import { warmup } from './warmup.js';
 import { alpaca } from './broker.js';
@@ -48,7 +49,8 @@ const state = loadState(() => initialState(cfg, Date.now()));
 
 const broker = alpaca({ keyId: env.ALPACA_KEY_ID, secret: env.ALPACA_SECRET, live });
 const analysts = analystWatch({ broker, env, symbols: cfg.symbols });
-const engine = new Engine({ broker, cfg, state, save, analysts });
+const load = loadGuard().start(); // background work waits while this PC is busy (see load.js)
+const engine = new Engine({ broker, cfg, state, save, analysts, busy: () => load.busy() });
 
 // First start only: practice on recent history before trading live prices.
 const warmupDays = Number(env.WARMUP_DAYS ?? 10);
@@ -113,7 +115,10 @@ const inb = /^window$/i.test(env.BROWSER_MODE || '') ? null : inBrowser({ root, 
 const jbrowser = jarvisBrowser({ root, env, focus: dir => desktop.focusProfile(dir), inapp: inb });
 jbrowser.startWatch();
 const opps = opportunities({ root, claude, jbrowser, env });
-setInterval(() => opps.tick().catch(e => console.error('Money ideas:', e.message)), 5 * 60000); // the hunt itself paces to about one idea every 30 minutes
+// Short on memory: let go of the free AI model and the kept-open Claude session while they're not in use. Both start
+// again by themselves on the next question (a few seconds slower).
+setInterval(() => { if (load.memFree() < 15) { brain.unload().catch(() => {}); if (!claude.off()) claude.stop(); } }, 60000).unref();
+setInterval(() => { if (!load.busy()) opps.tick().catch(e => console.error('Money ideas:', e.message)); }, 5 * 60000); // the hunt itself paces to about one idea every 30 minutes
 setTimeout(() => opps.tick().catch(() => {}), 3 * 60000);
 const agent = inb ? agentRunner({ inb, claude, env }) : null;
 process.on('exit', () => { if (inb) inb.quit(); }); // don't leave Jarvis's browser running after Jarvis closes
@@ -134,9 +139,9 @@ const wish = wishList({ root, claude, desktop, hw, env });
 // Your Claude Code projects. When a task you said yes to finishes, it shows up (and is read out) like the other updates.
 const breakdowns = breakdownManager({ env, progress, onDone: r => { engine.update('project', r.say, { project: r.project, ok: r.ok }); save(state); } });
 const projects = projectsManager({ env, progress, onDone: r => { engine.update('project', r.say, { project: r.project, ok: r.ok }); save(state); } });
-setInterval(() => wish.tick().catch(e => console.error('Wish list:', e.message)), 10 * 60000);
+setInterval(() => { if (!load.busy()) wish.tick().catch(e => console.error('Wish list:', e.message)); }, 10 * 60000);
 setTimeout(() => wish.tick().catch(() => {}), 60000);
-createApp({ engine, root, hw, rec, lights, routines, analysts, chess: null /* Chess.com app retired for the Chess app; chesscom.js stays for later */, calendar, gmail, youtube: youtube({ env }), brain, claude, notes, music, computer: computerControl({ desktop }), desktop, wish, jbrowser, opps, inb, agent, money, ambient, projects, breakdowns, displays: displayWatch(), lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
+createApp({ engine, root, hw, rec, lights, routines, analysts, chess: null /* Chess.com app retired for the Chess app; chesscom.js stays for later */, calendar, gmail, youtube: youtube({ env }), brain, claude, notes, music, computer: computerControl({ desktop }), desktop, wish, jbrowser, opps, inb, agent, money, ambient, projects, breakdowns, displays: displayWatch(), load, lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
   if (e.code === 'EADDRINUSE') { console.log(`Something else is already using port ${port}, most likely another Jarvis window. Close the other one, then run npm start again.`); process.exit(2); }
   throw e;
 }).listen(port, '127.0.0.1', async () => {
