@@ -3959,7 +3959,7 @@ body.music-min #player{display:none!important}
     if (pr && pr.sessions) $('tPractice').textContent = `While the market is closed, the bots practice on past prices about every hour. So far: ${pr.sessions} session${pr.sessions === 1 ? '' : 's'}, ${pr.tested} strategies tested${pr.stocks ? `, last one on ${pr.stocks} stocks over ${pr.days} days` : ''}${pr.best ? `. Best: ${pr.best.desc}, ${pr.best.ret >= 0 ? '+' : ''}${Number(pr.best.ret).toFixed(1)}%` : ''}.`;
     const waiting = (t.proposals || []).filter(p => p.status === 'pending' || !p.status).length;
     $('tApprovals').hidden = !waiting; $('tApprovals').textContent = `${waiting} approval${waiting === 1 ? '' : 's'} waiting`;
-    const syms = [...new Set([...(t.symbols || []), ...(t.watching || [])])].slice(0, 6);
+    const syms = [...new Set([...(t.symbols || []), ...(t.watchlist || []), ...(t.watching || [])])].slice(0, Math.max(6, (t.symbols || []).length + (t.watchlist || []).length));
     $('tWatch').innerHTML = syms.map(sym => {
       const p = t.prices && t.prices[sym], o = t.dayOpen && t.dayOpen[sym], day = p && o ? (p / o - 1) * 100 : null, v = (t.analysts || {})[sym];
       return `<div class="tCard"><div class="top"><span class="sym">${esc(sym)}</span><span class="nm">${esc(NAMES[sym] || '')}</span><span class="px">${p != null ? '$' + Number(p).toFixed(2) : '--'}</span><span class="chg ${tCls(day)}">${day != null ? tPct(day) : ''}</span></div>${spark(v && v.closes)}${v ? `<div class="chips"><span class="chip ${esc(v.lean)}">Leaning ${esc(v.lean)}</span><span class="chip r${esc(v.risk && v.risk.level || '')}">Risk ${esc(v.risk && v.risk.level || 'unknown')}</span><span class="chip">Confidence ${v.confidence ?? '--'}%</span></div><div class="conf" title="How confident Jarvis is in this read"><i style="width:${Math.max(0, Math.min(100, v.confidence || 0))}%"></i></div><p>${esc((v.reasons || []).slice(0, 3).join('; ') || 'No analyst news lately.')}.</p>${v.risk && v.risk.level !== 'unknown' ? `<p>Risk: ${esc(v.risk.why)}.</p>` : ''}${v.change ? `<p>Would change my mind: ${esc(v.change)}.</p>` : ''}` : '<p>Jarvis is still reading the news on this one.</p>'}<div class="acts"><button type="button" data-chart="${esc(sym)}">Live chart</button>${v && v.say ? `<button type="button" data-say="${esc(sym)}">Read it to me</button>` : ''}</div></div>`;
@@ -4061,7 +4061,15 @@ body.music-min #player{display:none!important}
     const fresh = list.filter(u => u.t > Number(seen));
     if (!fresh.length) return;
     try { localStorage.setItem('jarvis_bot_seen', String(latest)); } catch {}
-    for (const u of fresh.slice(-5)) addLog(u.text, 'ai');
+    for (const u of fresh.slice(-5)) if (u.kind !== 'advice') addLog(u.text, 'ai');
+    // A heads up about your own stocks: a corner card and one short spoken line. Advice only.
+    const adv = fresh.filter(u => u.kind === 'advice').slice(-2);
+    for (const u of adv) {
+      const lean = { buy: 'leaning buy', sell: 'leaning sell', hold: 'leaning hold' }[u.lean] || 'new read';
+      toast({ kicker: 'Your stocks', title: `${u.name || u.sym || 'Your stock'}: ${lean}`, text: u.text });
+    }
+    adv.forEach((u, i) => { if (i < adv.length - 1 || document.hidden) addLog(u.text, 'ai'); });
+    if (adv.length && !document.hidden) { const u = adv[adv.length - 1]; try { say(u.text, 'ai', `Heads up, sir. My read on ${u.name || u.sym} is ${({ buy: 'leaning buy', sell: 'leaning sell', hold: 'leaning hold' })[u.lean] || 'new'}. It's a guess, not a sure thing. The details are on screen.`); } catch {} }
   }
   function botsReply() {
     const s = tstate; if (!s) return "The trading part isn't running right now.";

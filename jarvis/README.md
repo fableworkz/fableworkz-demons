@@ -93,6 +93,10 @@ The weather comes from Open-Meteo (free, no account). The news comes from Alpaca
 
 **"Should I hold Anthropic?"** Ask "should I buy, sell or hold Anthropic?" or "what do analysts say about NVIDIA?" and Jarvis gives its read with the reasons. The morning briefing includes a one-line read on Anthropic too. It's a read of the data, not a sure thing and not financial advice. Jarvis can't see or trade your real shares (they're in Cash App).
 
+**Heads ups on your stocks.** Jarvis also tells you on its own when its read on one of your stocks changes (say from hold to leaning sell), when a big analyst upgrade or downgrade comes out, or when the price moves 5% or more in a day. You get a corner card and one short spoken line, with how sure it is and how risky the stock looks. At most one per stock every 6 hours, and never between 10 at night and 8 in the morning. It's a guess, not a sure thing and not financial advice; the call is yours. Set `"adviceNudges": false` in data/config to turn them off.
+
+**Watchlist.** Say "add Apple to my watchlist", "keep an eye on Tesla stock", "take Apple off my watchlist" or "what's on my watchlist". Watched stocks show on the trading screen with Jarvis's read, the practice bots trade them with pretend money, and you get the same heads ups. Watching a stock never places a real-money trade.
+
 Optional: a free Finnhub key adds the count of analyst buy, hold and sell ratings. Sign up at finnhub.io, then put `FINNHUB_API_KEY=your key` in `.env`.
 
 ## Talking to Claude

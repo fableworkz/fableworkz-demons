@@ -141,6 +141,9 @@ export function analystWatch({ broker, env = {}, symbols = [], fetchFn = fetch, 
   }
   return {
     views,
+    // Your watchlist adds stocks to read (the list is copied, so a refresh in progress isn't changed under it).
+    setSymbols(list) { symbols = [...new Set(list)]; last = 0; },
+    symbols: () => symbols.slice(),
     // Refreshes at most every half hour.
     async maybeRefresh(prices) { if (now() - last >= everyMs) await refresh(prices); },
     refresh,

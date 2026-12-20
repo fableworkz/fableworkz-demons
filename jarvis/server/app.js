@@ -5,6 +5,7 @@ import { pickModel } from './claude.js';
 import path from 'node:path';
 import { readVersion } from './update.js';
 import { advise } from './analysts.js';
+import { parseWatch } from './engine.js';
 import { quizRounds } from './quiz.js';
 import { intentParser } from './intent.js';
 import { adviceText } from './modelpick.js';

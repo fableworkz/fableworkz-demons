@@ -16,6 +16,32 @@ import { pickStocks } from './picker.js';
 import { advise } from './analysts.js';
 import { nightTrain, nightLine } from './night.js';
 
+// Your watchlist: "add Apple to my watchlist". Common names become tickers; a ticker you say works as is.
+export const TICKERS = { apple: 'AAPL', microsoft: 'MSFT', amazon: 'AMZN', google: 'GOOGL', alphabet: 'GOOGL', meta: 'META', facebook: 'META', tesla: 'TSLA', nvidia: 'NVDA', amd: 'AMD', netflix: 'NFLX', intel: 'INTC', anthropic: 'ANT', roblox: 'RBLX', palantir: 'PLTR', uber: 'UBER', disney: 'DIS', 'coca cola': 'KO', coke: 'KO', nike: 'NKE', paypal: 'PYPL', spotify: 'SPOT', snapchat: 'SNAP', snap: 'SNAP', walmart: 'WMT', costco: 'COST', broadcom: 'AVGO', oracle: 'ORCL', salesforce: 'CRM', shopify: 'SHOP', 'jp morgan': 'JPM', jpmorgan: 'JPM', visa: 'V', 'the s&p': 'SPY', 's&p 500': 'SPY', 'the s and p': 'SPY', nasdaq: 'QQQ', micron: 'MU' };
+export function parseWatch(text) {
+  const t = String(text || '').toLowerCase().replace(/[?.!]+$/, '').trim();
+  const m = t.match(/^(?:add|put) (.+?) (?:to|on) (?:my |the )?watch ?list$|^(?:watch|keep an eye on|track) (.+? (?:stock|shares)|\$[a-z]{1,5})(?: for me)?$/); // "watch Netflix" alone could mean the show, so a bare watch needs "stock"
+  const r = t.match(/^(?:remove|take|drop) (.+?) (?:from|off) (?:my |the )?watch ?list$|^stop (?:watching|tracking) (.+?)(?: stock| shares)?$/);
+  if (/^(?:what'?s|show|read) (?:on )?(?:my |the )?watch ?list$|^what am i watching$/.test(t)) return { list: true };
+  const raw = (m && (m[1] || m[2])) || (r && (r[1] || r[2])); if (!raw) return null;
+  const name = raw.replace(/\b(stock|stocks|shares)\b/g, '').trim();
+  const sym = TICKERS[name] || (/^\$?[a-z]{1,5}$/.test(name) ? name.replace('$', '').toUpperCase() : null);
+  if (!sym) return null;
+  return { sym, on: !!m };
+}
+
+// A nudge in plain words: what changed, Jarvis's lean, how sure, how risky, and that the call is yours.
+export function adviceNudge(v, { why, day = 0, from = null } = {}) {
+  const lean = { buy: 'leaning buy', sell: 'leaning sell', hold: 'leaning hold' }[v.lean];
+  const sure = v.confidence >= 65 ? `fairly confident (${v.confidence}%)` : v.confidence >= 40 ? `medium confidence (${v.confidence}%)` : `low confidence (${v.confidence}%)`;
+  const lead = why === 'move' ? `${v.name} is ${day > 0 ? 'up' : 'down'} ${Math.abs(day).toFixed(1)}% today. My read is ${lean}`
+    : why === 'analyst' ? `New analyst move on ${v.name}: ${v.latest ? v.latest.headline : 'a rating change'}. My read is ${lean}`
+    : from ? `My read on ${v.name} changed from ${from} to ${lean}` : `My read on ${v.name} is ${lean}`;
+  const reasons = (v.reasons || []).slice(0, 3).join('; ');
+  const risk = v.risk && v.risk.level !== 'unknown' ? ` Risk is ${v.risk.level}: ${v.risk.why}.` : '';
+  return `${lead}, ${sure}.${reasons ? ` Why: ${reasons}.` : ''}${risk} It's a guess, not a sure thing, and not financial advice. The call is yours; I can't trade your shares.`;
+}
+
 // Big, busy stocks the bots also practice on after hours, a different handful each session (practice only).
 export const PRACTICE_POOL = ['AAPL', 'MSFT', 'AMZN', 'GOOGL', 'META', 'TSLA', 'AMD', 'NFLX', 'AVGO', 'JPM', 'V', 'KO', 'DIS', 'PLTR', 'UBER', 'INTC', 'COST', 'WMT', 'BAC', 'XOM', 'CRM', 'ORCL', 'SHOP', 'SNAP', 'RBLX', 'NKE', 'PYPL', 'SPY', 'QQQ', 'MU'];
 
@@ -36,6 +62,7 @@ export class Engine {
       const added = addMissingKinds(state, newPortfolio, cfg.paperCash, now());
       if (added.length) this.note(`New kinds of practice bots joined: ${added.map(v => describe(v)).join('; ')}.`);
       state.committee ||= { pf: newPortfolio(cfg.paperCash, now()), lessons: {}, votes: {} };
+      if (state.watchlist && state.watchlist.length && analysts && analysts.setSymbols) analysts.setSymbols([...cfg.symbols, ...state.watchlist]);
     }
   }
 
@@ -59,6 +86,8 @@ export class Engine {
     const now = this.now();
     this.expireProposals(now);
     if (!(await this.broker.isOpen())) {
+      // News and analyst moves happen after hours too, so your stocks still get a read and a nudge when it changes.
+      if (this.analysts) { try { await this.analysts.maybeRefresh(state.prices); } catch {} this.adviceCheck(now); }
       if (state.marketOpen === true) { this.closeDay(now); await this.train(now); await this.wrapUp(now); } // the market just closed: report, practice, wrap-up
       else await this.maybeTrainNight(now);
       state.marketOpen = false; this.save(state); return;
@@ -66,6 +95,7 @@ export class Engine {
     if (state.marketOpen === false) this.morningNote();
     state.marketOpen = true;
     if (this.analysts) { try { await this.analysts.maybeRefresh(state.prices); } catch (e) { this.note(`Couldn't check analyst news: ${e.message}`); } }
+    this.adviceCheck(now);
 
     const auto = this.autoPaper();
     const held = await this.broker.positions();
@@ -143,6 +173,46 @@ export class Engine {
     this.save(state);
   }
 
+  // Adds or removes a stock on your watchlist: the trading screen shows it with Jarvis's read, the practice bots
+  // trade it with pretend money, and Jarvis nudges you when its read changes. Your real account is never touched.
+  watch(sym, on) {
+    const { state, cfg } = this;
+    state.watchlist ||= [];
+    if (on) { if (cfg.symbols.includes(sym) || state.watchlist.includes(sym)) return { say: `${sym} is already on your watchlist.` }; state.watchlist = state.watchlist.concat(sym).slice(-15); }
+    else { if (!state.watchlist.includes(sym)) return { say: `${sym} isn't on your watchlist.` }; state.watchlist = state.watchlist.filter(x => x !== sym); }
+    if (this.analysts && this.analysts.setSymbols) this.analysts.setSymbols([...cfg.symbols, ...state.watchlist]);
+    this.save(state);
+    return { say: on ? `Added ${sym} to your watchlist. You'll see it on the trading screen with my read, the practice bots will trade it with pretend money, and I'll give you a heads up when my read on it changes.` : `Took ${sym} off your watchlist.`, watchlist: [...cfg.symbols, ...state.watchlist] };
+  }
+
+  // Nudges about your own stocks: when Jarvis's read on one changes (say from hold to leaning sell), when a big
+  // analyst move comes out, or when the price moves 5% or more in a day. At most one per stock every 6 hours, never
+  // between 10 at night and 8 in the morning. Advice only, in plain words: Jarvis can't buy or sell your shares.
+  adviceCheck(now) {
+    const { state, cfg } = this;
+    if (!this.analysts || cfg.adviceNudges === false) return [];
+    const h = new Date(now).getHours(); if (h >= 22 || h < 8) return [];
+    state.advice ||= {};
+    const out = [];
+    for (const sym of cfg.adviceSymbols || [...cfg.symbols, ...(state.watchlist || [])]) {
+      const v = this.analysts.view(sym); if (!v) continue;
+      const last = state.advice[sym], p = state.prices[sym], o = state.day && state.day.open ? state.day.open[sym] : null;
+      const day = p && o ? (p / o - 1) * 100 : 0;
+      const head = v.latest ? v.latest.headline : '';
+      let why = null;
+      if (!last) { if (v.lean !== 'hold' && v.confidence >= 55) why = 'read'; }
+      else if (v.lean !== last.lean && v.confidence >= 45) why = 'read';
+      else if (head && head !== last.head && /upgrad|downgrad/i.test(head)) why = 'analyst';
+      else if (Math.abs(day) >= 5 && !(last.bigMoveDay === dayKey(now))) why = 'move';
+      if (!why || (last && now - last.at < 6 * 3600000)) { if (!last) state.advice[sym] = { lean: v.lean, head, at: 0 }; continue; }
+      const text = adviceNudge(v, { why, day, from: last && last.lean });
+      state.advice[sym] = { lean: v.lean, head, at: now, bigMoveDay: Math.abs(day) >= 5 ? dayKey(now) : (last && last.bigMoveDay) };
+      this.update('advice', text, { sym, name: v.name, lean: v.lean, confidence: v.confidence });
+      out.push({ sym, why, text });
+    }
+    return out;
+  }
+
   // Practice orders on their own happen only on the paper account. With a live account, this is always false.
   autoPaper() { return this.cfg.autoPaper === true && this.broker.live === false; }
 
@@ -153,7 +223,7 @@ export class Engine {
   // Today's stocks: your own list, plus what's held, plus the bots' picks.
   universe(held = {}) {
     const { state, cfg } = this;
-    const keep = [...Object.keys(held), ...state.variants.flatMap(v => Object.keys(state.portfolios[v.id].positions || {}))];
+    const keep = [...(state.watchlist || []), ...Object.keys(held), ...state.variants.flatMap(v => Object.keys(state.portfolios[v.id].positions || {}))];
     const picks = cfg.pickStocks && state.universe ? state.universe.picked : [];
     return [...new Set([...cfg.symbols, ...keep, ...picks])];
   }
@@ -173,10 +243,10 @@ export class Engine {
   }
 
   // One update for you, shown in Jarvis.
-  update(kind, text) {
+  update(kind, text, extra = null) {
     const { state } = this;
     const t = this.now();
-    (state.updates ||= []).push({ id: `u${t.toString(36)}${state.updates.length}`, t, kind, text });
+    (state.updates ||= []).push({ id: `u${t.toString(36)}${state.updates.length}`, t, kind, text, ...(extra || {}) });
     if (state.updates.length > 60) state.updates.shift();
     this.note(text);
   }
@@ -356,7 +426,7 @@ export class Engine {
     return {
       live: !!this.broker.live,
       marketOpen: state.marketOpen ?? null,
-      symbols: cfg.symbols,
+      symbols: cfg.symbols, watchlist: state.watchlist || [],
       watching: state.universe && state.universe.day === dayKey(now) ? state.universe.picked : [],
       autoPaper: this.autoPaper(),
       updates: (state.updates || []).slice(-15),
@@ -379,7 +449,7 @@ export class Engine {
       log: state.log.slice(-20).reverse(),
       lastReport: (state.reports || []).slice(-1)[0] || null,
       invest: investSummary(state.invest, state.prices, now),
-      analysts: this.analysts ? Object.fromEntries(cfg.symbols.map(s => [s, this.analysts.view(s)]).filter(([, v]) => v).map(([s, v]) => [s, { lean: v.lean, score: v.score, reasons: v.reasons, confidence: v.confidence, risk: v.risk, change: v.change, closes: v.closes, say: advise(v) }])) : {},
+      analysts: this.analysts ? Object.fromEntries([...cfg.symbols, ...(state.watchlist || [])].map(s => [s, this.analysts.view(s)]).filter(([, v]) => v).map(([s, v]) => [s, { lean: v.lean, score: v.score, reasons: v.reasons, confidence: v.confidence, risk: v.risk, change: v.change, closes: v.closes, say: advise(v) }])) : {},
     };
   }
 }
