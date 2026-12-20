@@ -1,3 +1,4 @@
+import os from 'node:os';
 // Free-form conversation. If a free AI model runs on this computer through Ollama (https://ollama.com),
 // Jarvis uses it to talk about anything. Without it, Jarvis still answers with its built-in replies.
 // Nothing here costs money and nothing leaves the computer: Ollama runs on 127.0.0.1.
@@ -39,11 +40,19 @@ export function sentences(onPart) {
   };
 }
 
+// Keeps the model loaded between messages so it answers fast, but on a PC that's short on memory (like 8 GB with a
+// browser open) it lets go after 30 minutes of quiet, or 10 when memory is nearly full, so Windows doesn't slow to a crawl. OLLAMA_KEEP in .env overrides it.
+export function keepAlive({ env = process.env, free = os.freemem(), total = os.totalmem() } = {}) {
+  if (env.OLLAMA_KEEP) return String(env.OLLAMA_KEEP);
+  if (free < 1.5 * 1024 ** 3) return '10m';
+  return total <= 12 * 1024 ** 3 ? '30m' : '2h';
+}
+
 export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 7000, maxMs = 45000, prefer = null, ctx = 0 } = {}) {
   const base = (env.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/+$/, '');
   const history = [];
   let model = null, ok = false, checkedAt = 0, tuned = false, skipped = false, tps = 0, thinkOff = true;
-  const KEEP = '2h'; // keep the model loaded, so it doesn't have to start up again for each message
+  const KEEP = keepAlive; // how long the model stays loaded between messages (shorter when the PC is low on memory)
 
   function note(user, assistant) {
     history.push({ role: 'user', content: user }, { role: 'assistant', content: assistant });
@@ -83,7 +92,7 @@ export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 
     try {
       const r = await fetchFn(`${base}/api/chat`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, stream: false, keep_alive: KEEP, ...(thinkOff ? { think: false } : {}), options: { num_predict: 8 },
+        body: JSON.stringify({ model, stream: false, keep_alive: KEEP(), ...(thinkOff ? { think: false } : {}), options: { num_predict: 8 },
           messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: 'hi' }] }),
         signal: AbortSignal.timeout(120000),
       });
@@ -105,7 +114,7 @@ export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 
     try {
       const r = await fetchFn(`${base}/api/chat`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, stream: true, keep_alive: KEEP, ...(thinkOff ? { think: false } : {}), options: { num_predict: 120, ...(ctx && !tuned ? { num_ctx: ctx } : {}) },
+        body: JSON.stringify({ model, stream: true, keep_alive: KEEP(), ...(thinkOff ? { think: false } : {}), options: { num_predict: 120, ...(ctx && !tuned ? { num_ctx: ctx } : {}) },
           messages: [{ role: 'system', content: SYSTEM }, ...history, { role: 'user', content: `${context(facts, new Date(), notes)}\n${text}` }] }),
         signal: ac.signal,
       });

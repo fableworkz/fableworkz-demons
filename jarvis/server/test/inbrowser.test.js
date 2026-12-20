@@ -79,3 +79,17 @@ test('closing the panel while Jarvis works only hides it; the job keeps going', 
   assert.ok(log.some(([m, p]) => m === 'Page.navigate' && p.url === 'about:blank'));
   await b.quit();
 });
+
+test('uses a browser left over from last time instead of starting a second one', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'inb-')), home = fs.mkdtempSync(path.join(os.tmpdir(), 'inbh-')), log = [];
+  fs.mkdirSync(path.join(root, 'data', 'browser'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'data', 'browser', 'DevToolsActivePort'), '9444\n/devtools/browser/old');
+  let spawned = 0;
+  const b = inBrowser({ root, home, env: { JARVIS_BROWSER: process.execPath }, platform: 'win32', spawnFn: () => { spawned++; return { on() {}, kill() {} }; }, WS: fakeChrome(log),
+    fetchFn: async u => ({ ok: u === 'http://127.0.0.1:9444/json/version' }), wait: () => new Promise(r => setTimeout(r, 1)) });
+  const r = await b.open('https://example.com/');
+  assert.equal(r.inapp, true); assert.equal(spawned, 0);
+  assert.deepEqual(log[0], ['connect', 'ws://127.0.0.1:9444/devtools/browser/old']);
+  await b.quit();
+  assert.ok(log.some(([m]) => m === 'Browser.close'), 'quitting closes it too');
+});

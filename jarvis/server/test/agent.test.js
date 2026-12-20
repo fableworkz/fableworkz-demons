@@ -167,3 +167,11 @@ test('money projects: Jarvis never sets up bank, payment or trading accounts', a
   assert.match((await m.setup('Cash App')).say, /don't set up bank, payment or trading accounts/);
   assert.match((await m.setup('Robinhood')).say, /don't set up/);
 });
+
+test('stops instead of going round in circles when the page stops changing', async () => {
+  let thinks = 0;
+  const inb = { open: async () => ({ inapp: true }), working() {}, elements: async () => [{ i: 0, tag: 'a', text: 'More', x: 1, y: 1 }], pageText: async () => 'Same page', state: () => ({ url: 'https://x.example/' }), clickAt: async () => {}, typeText() {}, scrollBy: async () => {}, back() {}, go() {} };
+  const r = await agentRunner({ inb, claude: { think: async () => { thinks++; return '{"action":"click","i":0}'; } }, env: {} }).run({ goal: 'g', start: 'https://x.example/' });
+  assert.ok(thinks <= 4, `gave up after ${thinks} tries`);
+  assert.match(r.say, /going round in circles/);
+});

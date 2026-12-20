@@ -84,6 +84,7 @@ export function agentRunner({ inb, claude, env = process.env }) {
       if (!inb || !claude || !claude.think) return { ok: false, say: "I can't work in my browser right now." };
       const job = running = { stop: false };
       const notes = [], left = new Set();
+      let lastKey = '', stuck = 0, moved = false, hint = ''; // the same page after a click, again and again: Jarvis is going round in circles
       let summary = '', stoppedFor = '';
       const t0 = Date.now(); let thinkMs = 0, steps = 0;
       const label = String(goal).replace(/\s+/g, ' ').slice(0, 50);
@@ -101,6 +102,14 @@ export function agentRunner({ inb, claude, env = process.env }) {
           let [els, text] = await Promise.all([inb.elements(), inb.pageText()]);
           let st = inb.state();
           show(step - 1, 'Reading the page');
+          const key = `${st.url}|${text.length}|${els.length}`;
+          hint = '';
+          if (moved && key === lastKey) {
+            stuck++;
+            if (stuck >= 3) { stoppedFor = 'the page stopped changing, so I stopped instead of going round in circles'; break; }
+            hint = 'Your last action did not change the page. Try something different: another link, scrolling, or going back.';
+          } else if (moved) stuck = 0;
+          lastKey = key; moved = false;
           if (isCheck(st.url, text)) {
             show(step - 1, 'Waiting for you to prove you\'re human'); // a human check: wait for you to solve it in the panel, then carry on
             inb.working(true, 'Waiting for you');
@@ -114,7 +123,7 @@ export function agentRunner({ inb, claude, env = process.env }) {
             [els, text] = await Promise.all([inb.elements(), inb.pageText()]); st = inb.state();
           }
           const tt = Date.now();
-          const acts = parseSteps(await ask(stepPrompt({ goal, url: st.url, title: st.title, text, els, notes, step, max, fill, mode })));
+          const acts = parseSteps(await ask(stepPrompt({ goal, url: st.url, title: st.title, text, els, notes: hint ? [...notes, hint] : notes, step, max, fill, mode })));
           thinkMs += Date.now() - tt; steps++;
           if (!acts.length) break;
           let end = false;
@@ -129,6 +138,7 @@ export function agentRunner({ inb, claude, env = process.env }) {
             if (act.action === 'done') { summary = String(act.summary || '').slice(0, 800); end = true; break; }
             if (act.action === 'note') { const n = String(act.note || '').slice(0, 300); notes.push(n); if (onNote) onNote(n); continue; }
             const before = inb.state().url;
+            if (act.action !== 'type') moved = true;
             show(step - 1, act.action === 'click' ? `Clicking ${el && el.text ? `"${String(el.text).slice(0, 30)}"` : 'a link'}` : act.action === 'type' ? 'Typing' : act.action === 'scroll' ? 'Scrolling' : act.action === 'back' ? 'Going back' : 'Opening a page');
             if (act.action === 'click') await inb.clickAt(el.x, el.y);
             else if (act.action === 'type') { await inb.clickAt(el.x, el.y); await inb.typeText(String(act.text || '')); }
@@ -141,7 +151,7 @@ export function agentRunner({ inb, claude, env = process.env }) {
         }
       } catch { /* the browser closed or a step failed: report what we have */ } finally { progress.end('browser', job.stop ? 'Stopped' : 'Done'); if (sess) sess.close(); inb.working(false); running = null; lastRun = { at: Date.now(), ms: Date.now() - t0, thinkMs, steps }; }
       if (job.stop) return { ok: true, say: 'Stopped.', notes };
-      const tail = stoppedFor && /yours to (press|do|fill)|human/.test(stoppedFor) ? ` I stopped there: ${stoppedFor}.` : '';
+      const tail = stoppedFor && /yours to (press|do|fill)|human|circles/.test(stoppedFor) ? ` I stopped there: ${stoppedFor}.` : '';
       const yours = left.size ? ` Left for you: ${[...left].slice(0, 4).join('; ')}.` : '';
       return { ok: true, say: (summary || (notes.length ? `Here's what I found: ${notes.filter(n => !/^Left for the user/.test(n)).slice(0, 4).join(' ')}` : 'I looked through it but didn\'t find much.')) + tail + yours, notes, summary, left: [...left] };
     },

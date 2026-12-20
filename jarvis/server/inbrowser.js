@@ -29,7 +29,7 @@ export function typedToUrl(t) {
   return urlFor(s, true);
 }
 
-export function inBrowser({ root, home = os.homedir(), env = process.env, platform = os.platform(), spawnFn = spawn, WS = globalThis.WebSocket, wait = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
+export function inBrowser({ root, home = os.homedir(), env = process.env, platform = os.platform(), spawnFn = spawn, WS = globalThis.WebSocket, fetchFn = globalThis.fetch, wait = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
   const profile = path.join(root, 'data', 'browser'), downloads = path.join(home, 'Downloads', 'Jarvis');
   let proc = null, ws = null, seq = 0, session = null, target = null, starting = null, mainFrame = null;
   const pending = new Map(), viewers = new Set();
@@ -81,6 +81,7 @@ export function inBrowser({ root, home = os.homedir(), env = process.env, platfo
   }
   function quit() {
     clearInterval(shotTimer); shotTimer = null; clearTimeout(idleTimer);
+    try { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ id: ++seq, method: 'Browser.close' })); } catch {} // also closes one left over from last time
     try { if (ws) ws.close(); } catch {}
     try { if (proc) proc.kill(); } catch {}
     proc = null; ws = null; session = null; lastFrame = null;
@@ -112,11 +113,17 @@ export function inBrowser({ root, home = os.homedir(), env = process.env, platfo
       push({ status: 'Starting browser' });
       try { fs.mkdirSync(downloads, { recursive: true }); } catch {}
       const portFile = path.join(profile, 'DevToolsActivePort');
-      try { fs.unlinkSync(portFile); } catch {}
-      proc = spawnFn(exe, [`--user-data-dir=${profile}`, '--headless=new', '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1',
-        '--no-first-run', '--no-default-browser-check', '--disable-sync', ...LIGHT_FLAGS, `--window-size=${size.w},${size.h}`, 'about:blank'], { stdio: 'ignore', windowsHide: true });
-      proc.on && proc.on('exit', () => { proc = null; ws = null; session = null; push({ state: { ...state, closed: true } }); });
+      // A browser left over from last time (Jarvis closed without tidying up) still holds the profile, and a new one
+      // would quietly hand off to it and exit. So if it's still answering, use it instead of starting another.
       let info = null;
+      try {
+        const [port, p] = fs.readFileSync(portFile, 'utf8').split(/\r?\n/);
+        if (port && fetchFn) { const r = await Promise.race([fetchFn(`http://127.0.0.1:${Number(port)}/json/version`), wait(1500).then(() => null)]); if (r && r.ok) info = { port: Number(port), p, reused: true }; }
+      } catch {}
+      if (!info) try { fs.unlinkSync(portFile); } catch {}
+      if (!info) proc = spawnFn(exe, [`--user-data-dir=${profile}`, '--headless=new', '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1',
+        '--no-first-run', '--no-default-browser-check', '--disable-sync', ...LIGHT_FLAGS, `--window-size=${size.w},${size.h}`, 'about:blank'], { stdio: 'ignore', windowsHide: true });
+      if (proc && proc.on) proc.on('exit', () => { proc = null; ws = null; session = null; push({ state: { ...state, closed: true } }); });
       for (let i = 0; i < 150 && !info; i++) { await wait(200); try { const [port, p] = fs.readFileSync(portFile, 'utf8').split(/\r?\n/); if (port) info = { port, p }; } catch {} }
       if (!info) { push({ status: "My browser didn't start. Your PC may be too busy: try again in a moment." }); try { proc && proc.kill(); } catch {} return false; }
       ws = new WS(`ws://127.0.0.1:${info.port}${info.p}`);

@@ -121,7 +121,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     let say = smallTalk(q, lastSay), from = 'jarvis';
     const known = notes ? notes.forTheAI() : '';
     // Anything current (news, scores, prices, opening hours) or "look it up": Claude searches the web and reads pages.
-    if (!say && claude && claude.webAsk && needsWeb(q, lastSay)) { const look = needsWeb(q, lastSay); const w0 = Date.now(); say = await claude.webAsk(look, { model: pickModel(look, { env: process.env }) === 'haiku' ? (process.env.WEB_MODEL || 'haiku') : 'sonnet' }); lastWeb = { at: Date.now(), ms: Date.now() - w0 }; if (say) from = 'web'; }
+    if (!say && claude && claude.webAsk && needsWeb(q, lastSay)) { const look = needsWeb(q, lastSay); const w0 = Date.now(); progress.set('web', { label: 'Looking it up online', done: 0, total: 1, what: String(look).slice(0, 70) }); say = await claude.webAsk(look, { model: pickModel(look, { env: process.env }) === 'haiku' ? (process.env.WEB_MODEL || 'haiku') : 'sonnet' }); lastWeb = { at: Date.now(), ms: Date.now() - w0 }; progress.end('web', say ? 'Found it' : 'Nothing found'); if (say) from = 'web'; }
     const cm = pickModel(q, { env: process.env });
     // Short questions go to the free model on this PC. Long, open questions go to Claude first when this PC's model
     // writes slowly (a CPU-only PC writes about 5 words a second), so you aren't kept waiting. LONG_CHAT=local keeps it all on your PC.

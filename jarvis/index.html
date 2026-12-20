@@ -2315,6 +2315,14 @@ body.music-min #player{display:none!important}
       const earned = (pr.earned || []).reduce((a, e) => a + e.amount, 0);
       const meta = document.createElement('p'); meta.textContent = [pr.summary, pr.earn && `Could earn: ${pr.earn}`, pr.deadline && pr.deadline !== 'none' && `Deadline: ${pr.deadline}`, earned && `Earned: $${earned}`].filter(Boolean).join(' ');
       box.append(st, b, meta);
+      // A gig site this project uses: Jarvis can get the account and profile ready (you set the password and press the final buttons).
+      const site = [['upwork', 'Upwork'], ['fiverr', 'Fiverr'], ['freelancer', 'Freelancer'], ['peopleperhour', 'PeoplePerHour'], ['contra', 'Contra'], ['etsy', 'Etsy'], ['ebay', 'eBay']].find(([k]) => `${pr.title} ${pr.link || ''}`.toLowerCase().replace(/[^a-z]/g, '').includes(k));
+      if (site) {
+        const sb = document.createElement('div'); sb.className = 'mpBtns';
+        const acc = document.createElement('button'); acc.type = 'button'; acc.textContent = `Get my ${site[1]} account ready`; acc.onclick = async () => { say(`Getting the ${site[1]} sign-up ready. The password, terms and Create account stay yours.`); const j = await mpost('setup', { site: site[1], id: pr.id }); say(j.say); };
+        const prof = document.createElement('button'); prof.type = 'button'; prof.textContent = `Fill out my ${site[1]} profile`; prof.onclick = async () => { say(`Filling in your ${site[1]} profile. I'll stop before Publish.`); const j = await mpost('setup', { site: site[1], id: pr.id, profile: true }); say(j.say); };
+        sb.append(acc, prof); box.append(sb);
+      }
       (pr.steps || []).forEach((s2, i) => { const l = document.createElement('label'); const c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!s2.done; c.onchange = () => mpost('step', { id: pr.id, i, done: c.checked }); const t = document.createElement('span'); t.textContent = s2.text; l.append(c, t); box.append(l); });
       (pr.drafts || []).forEach((d, i) => {
         const w = document.createElement('div'); w.className = 'dr';
