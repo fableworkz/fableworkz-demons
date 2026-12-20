@@ -703,6 +703,122 @@ body.quiz #lyrics{display:none!important}
 body.lite .appScreen,body.lite #wx,body.lite .mnCard,body.lite #quiz{animation:none}
 .cxApp [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){.appScreen:not([hidden]),#wx:not([hidden]),.mnCard{animation:none}}
+/* ===== Redesign: every app page uses the music player's look =====
+   Soft drifting color light behind the page (the app's own two colors, like the album colors behind the lyrics),
+   big heavy Segoe titles, white text that fades for less important lines, flat rows, solid color pill buttons. */
+.appScreen{--h1:#5be3ff;--h2:#2f6bff;overflow:hidden;font-family:var(--read)!important;background:#07080d!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.appScreen::before,.appScreen::after{content:"";position:absolute;width:80vmax;height:80vmax;border-radius:50%;pointer-events:none;z-index:0;opacity:.5}
+.appScreen::before{left:-22vmax;top:-34vmax;background:radial-gradient(circle,var(--h1),transparent 66%);animation:drift1 38s ease-in-out infinite alternate}
+.appScreen::after{right:-28vmax;bottom:-40vmax;background:radial-gradient(circle,var(--h2),transparent 66%);animation:drift2 46s ease-in-out infinite alternate}
+.appScreen>*{position:relative;z-index:1}
+.appScreen .asTop{display:grid;grid-template-columns:auto 1fr auto;align-items:end;gap:24px;padding:40px max(24px,calc((100% - 860px)/2 + 24px)) 22px;background:none}
+.asGlyph{width:132px;height:132px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(145deg,var(--h1),var(--h2));box-shadow:0 24px 60px rgba(0,0,0,.45);animation:glyphIn .6s cubic-bezier(.2,.9,.3,1.2) both}
+.asGlyph svg{width:62px;height:62px;fill:#fff;filter:drop-shadow(0 3px 8px rgba(0,0,0,.25))}
+@keyframes glyphIn{from{opacity:0;transform:scale(.86)}to{opacity:1;transform:none}}
+.appScreen .asTitle{font:800 clamp(34px,4.6vw,60px)/1.04 var(--read);letter-spacing:-.015em;color:#fff}
+.asSub{font-size:16px;color:rgba(255,255,255,.65);margin-top:8px}
+.appScreen .asTop .asDone{align-self:start;font:600 15px var(--read);padding:8px 18px}
+.appScreen .asBody{width:min(860px,100%);padding:4px 24px 32px;gap:14px;font-family:var(--read)}
+.appScreen .asHead,.appScreen .calDay{text-transform:none;letter-spacing:-.01em;font:800 22px/1.2 var(--read);color:#fff;padding:14px 2px 6px}
+.appScreen .asNote,.appScreen .asLink{color:rgba(255,255,255,.6);font-family:var(--read)}
+.appScreen .asLead{font:800 26px var(--read)}
+.appScreen .asInput{background:rgba(255,255,255,.1);border-radius:10px;height:48px;font:16px var(--read)}
+.appScreen .asInput:focus{background:rgba(255,255,255,.16);box-shadow:0 0 0 2px var(--h1)}
+.appScreen .asBtn,.appScreen .asDone{border-radius:20px;font:700 14.5px var(--read);padding:9px 18px}
+.appScreen .asBtn.primary,#mnFind,#scWrite{background:var(--h1);color:#000;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.appScreen .asBtn.primary:hover,#mnFind:hover,#scWrite:hover{filter:brightness(1.1)}
+.appScreen .asCard{border-radius:12px;background:rgba(255,255,255,.06)}
+.appScreen :focus-visible{outline:2px solid var(--h1);outline-offset:2px}
+/* Money ideas */
+#money .mnCard{box-shadow:none;border-radius:12px;padding:16px 18px;gap:8px;background:rgba(255,255,255,.06);transition:background .2s}
+#money .mnCard:hover{background:rgba(255,255,255,.09)}
+#money .mnCard.approved{box-shadow:inset 4px 0 0 var(--h1)}
+#money .mnTitle{font:700 20px/1.25 var(--read)}
+#money .mnWhy{font-size:15px;color:rgba(255,255,255,.75);line-height:1.5}
+#money .mnMeta span{background:rgba(255,255,255,.12);padding:4px 11px;font-size:13px;color:rgba(255,255,255,.85)}
+#money .mnMeta span:nth-child(2){background:var(--h1);color:#000;font-weight:700}
+#money .mnNeeds{color:rgba(255,255,255,.65)}
+#money .mnPlan{border-radius:10px;padding:10px 12px;background:rgba(0,0,0,.22)}
+/* Calendar */
+#cal .calEv{box-shadow:none;grid-template-columns:96px 1fr;border-left:none;padding:12px 14px;border-radius:10px;background:none;margin-bottom:2px;transition:background .2s}
+#cal .calEv:hover{background:rgba(255,255,255,.08)}
+#cal .calTime{font:700 15px var(--read);color:var(--h1)}
+#cal .calTitle{font:600 17px var(--read)}
+#cal .calWhere{font-size:13.5px;color:rgba(255,255,255,.6)}
+/* Script helper: big topic box, and the script shown like lyrics: the hook big and bright, then the beats */
+#script #scTopic{height:60px;font-size:20px;padding:0 18px}
+#script .scLen{background:rgba(255,255,255,.1);border-radius:20px}
+#script .scLen button{border-radius:20px;font-family:var(--read)}
+#script .scLen button.on{background:#fff;color:#000}
+#scOut{background:none!important;padding:0!important;box-shadow:none!important}
+.appScreen .asBody>*{flex-shrink:0}
+#scOut .scTop b{font:800 22px var(--read)}
+#scText{display:none}
+.sbHook{margin:6px 0 8px}
+.sbHook small,.sbSec small{display:block;font:700 14px var(--read);color:var(--h1);margin-bottom:6px}
+.sbHook p{font:800 clamp(26px,3.2vw,40px)/1.2 var(--read);letter-spacing:-.01em;margin:0;color:#fff;max-width:26ch}
+.sbBeats{display:flex;flex-direction:column;gap:2px;margin-top:12px}
+.sbBeat{display:grid;grid-template-columns:96px 1fr;column-gap:14px;padding:10px 12px;border-radius:10px;font-size:17px;line-height:1.45;color:rgba(255,255,255,.9)}
+.sbBeat:hover{background:rgba(255,255,255,.08)}
+.sbBeat b{font:700 14px/1.9 var(--read);color:rgba(255,255,255,.5);font-variant-numeric:tabular-nums}
+.sbBeat em{grid-column:2;font-style:normal;font-size:14px;color:rgba(255,255,255,.55);margin-top:2px}
+.sbSec{margin-top:18px}
+.sbChips{display:flex;flex-wrap:wrap;gap:8px}.sbChips span{padding:8px 14px;border-radius:20px;background:rgba(255,255,255,.12);font-weight:700;font-size:15px}
+.sbEnd{font-size:17px;line-height:1.5;color:rgba(255,255,255,.9)}
+.sbTags span{background:none;padding:0;color:var(--h1);font-weight:600}
+#script .scItem{border-radius:10px;background:none}#script .scItem:hover{background:rgba(255,255,255,.08)}
+/* Chess: same look, emerald for games and amber for puzzles */
+#chess.cxApp{font-family:var(--read)}
+#chess.cxApp .asTop{padding:14px 24px 4px;grid-template-columns:auto 1fr auto;align-items:center;gap:14px}
+#chess.cxApp .asGlyph{width:44px;height:44px;box-shadow:0 10px 24px rgba(0,0,0,.4)}#chess.cxApp .asGlyph svg{width:24px;height:24px}
+#chess.cxApp .asTitle{font-size:32px}#chess.cxApp .asSub{display:none}
+#chess.cxApp .asTop .asDone{align-self:center}
+#chess.cxApp[data-mode="puzzle"]{--h1:#ffb020!important;--h2:#ff5e62!important}
+#chess .cxBoard{border-radius:10px;box-shadow:0 24px 60px rgba(0,0,0,.5)}
+#chess .cxCard,#chess .cxCoach{background:rgba(255,255,255,.06);border-radius:12px;box-shadow:none}
+#chess .cxHead{text-transform:none;letter-spacing:-.01em;font:800 20px var(--read);color:#fff}
+#chess .cxLevelRow .big{font:800 30px var(--read)}
+#chess .cxBig{background:var(--h1);color:#000;font-family:var(--read);font-weight:700;border-radius:24px}
+#chess .cxSeg{border-radius:20px}#chess .cxSeg button{border-radius:20px;font-family:var(--read)}
+#chess .cxSeg button.on{background:#fff;color:#000}
+#chess #cxLevel{accent-color:var(--h1)}
+#chess .cxTool{border-radius:20px;background:rgba(255,255,255,.12)}
+/* Song quiz: the round sits on blurred light like the lyrics page */
+#quiz{--h1:#bf5af2;font-family:var(--read);background:radial-gradient(120% 90% at 20% 0%,rgba(191,90,242,.45),transparent 60%),radial-gradient(100% 80% at 100% 100%,rgba(61,123,255,.4),transparent 60%),rgba(12,10,20,.92);border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+#quiz .qzTop{font:700 15px var(--read);color:rgba(255,255,255,.7)}
+#qzScore{color:#fff}
+#qzArtWrap{border-radius:10px;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+#qzQ{font-family:var(--read);font-weight:800}
+#qzMsg{font:800 24px var(--read)}
+#qzTime{background:#fff}
+#quiz .qzBtns button,#qzSkip,#qzStop{border-radius:20px;font-family:var(--read);font-weight:700}
+/* Weather: the sky behind it follows the weather */
+#wx{font-family:var(--read)}
+#wx[data-sky="clear"]{background:linear-gradient(170deg,#3aa0ff,#1f5fc4 55%,#173f86)}
+#wx[data-sky="cloudy"]{background:linear-gradient(170deg,#61758f,#34445e 55%,#1a2335)}
+#wx[data-sky="rain"]{background:linear-gradient(170deg,#3b5a70,#1d364c 55%,#0f1c2b)}
+#wx[data-sky="snow"]{background:linear-gradient(170deg,#9fbfe0,#6283a8 55%,#2b405a)}
+#wx[data-sky="storm"]{background:linear-gradient(170deg,#3e3658,#211d38 55%,#0f0d1c)}
+#wx[data-sky="night"]{background:linear-gradient(170deg,#1c2650,#0d1431 55%,#060a1a)}
+#wxCity{font:800 38px var(--read)}
+#wxTemp{font:200 128px/1 var(--read);letter-spacing:-.03em}
+#wxSky{font:700 20px var(--read)}
+#wx .wxCard{background:rgba(255,255,255,.12);border-radius:14px}
+#wx .wxHead{text-transform:none;letter-spacing:0;font:700 15px var(--read);color:rgba(255,255,255,.7)}
+/* Apps menu */
+#apps{font-family:var(--read);background:rgba(22,22,30,.92)!important;backdrop-filter:blur(40px) saturate(1.6);-webkit-backdrop-filter:blur(40px) saturate(1.6);box-shadow:0 30px 80px rgba(0,0,0,.55),inset 0 0 0 1px rgba(255,255,255,.08)}
+.appName{letter-spacing:0!important;font:600 12.5px var(--read)!important;color:rgba(255,255,255,.85)}
+#appsTitle{font:800 26px var(--read)}
+.appsHead{text-transform:none;letter-spacing:0;font:700 15px var(--read);color:rgba(255,255,255,.65)}
+.appIcon{box-shadow:0 10px 24px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.35)}
+/* Live chart */
+#chartBar{font:800 24px var(--read);color:#fff}
+#chartBar button{border:none;border-radius:20px;background:rgba(255,255,255,.12);color:#fff;font:700 14px var(--read);padding:7px 16px;cursor:pointer}
+#chartBar button:hover{background:rgba(255,255,255,.22)}
+#chartBar button.on{background:#fff;color:#000}
+@media (max-width:700px){.appScreen .asTop{grid-template-columns:auto 1fr;padding:22px 16px 14px;gap:14px}.appScreen .asTop .asDone{position:absolute;top:14px;right:14px}.asGlyph{width:72px;height:72px}.asGlyph svg{width:36px;height:36px}.appScreen .asBody{padding:4px 14px 24px}}
+body.lite .appScreen::before,body.lite .appScreen::after,body.lite .asGlyph{animation:none}
+@media (prefers-reduced-motion:reduce){.appScreen::before,.appScreen::after,.asGlyph{animation:none}}
 </style>
 </head>
 <body data-state="idle">
@@ -2518,6 +2634,7 @@ body.lite .appScreen,body.lite #wx,body.lite .mnCard,body.lite #quiz{animation:n
     show('wxNow');
     if (j.error || !j.now) { $('wxTemp').textContent = ''; $('wxIcon').innerHTML = ''; $('wxSky').textContent = "I couldn't get the weather just now."; $('wxMore').textContent = ''; return; }
     $('wxPlace').textContent = j.place;
+    { const c = j.now.code, hr = new Date().getHours(); $('wx').dataset.sky = c >= 95 ? 'storm' : (c >= 71 && c <= 77) || c === 85 || c === 86 ? 'snow' : (c >= 51 && c <= 67) || (c >= 80 && c <= 82) ? 'rain' : (hr >= 20 || hr < 6) ? 'night' : c <= 1 ? 'clear' : 'cloudy'; }
     $('wxIcon').innerHTML = wxIcon(j.now.code); $('wxTemp').textContent = j.now.temp + '°'; $('wxSky').textContent = j.now.sky;
     const d0 = j.days[0]; $('wxMore').textContent = `Feels like ${j.now.feels}°` + (d0 ? `  ·  H ${d0.hi}°  L ${d0.lo}°` : '') + `  ·  Wind ${j.now.wind} mph`;
     const hr = t => { const h = +t.slice(11, 13); return h === 0 ? '12 AM' : h < 12 ? h + ' AM' : h === 12 ? '12 PM' : (h - 12) + ' PM'; };
@@ -2535,7 +2652,22 @@ body.lite .appScreen,body.lite #wx,body.lite .mnCard,body.lite #quiz{animation:n
 
   // Calendar, Gmail and Chess.com screens.
   const screens = ['cal', 'mail', 'chess', 'money', 'script'];
-  function showScreen(id) { if (ytOpen()) setYT(false); if (lyricsOpen()) setLyrics(false); $('wx').hidden = true; if (id !== 'chess' && window.jarvisChess && window.jarvisChess.isOpen()) window.jarvisChess.close(); screens.forEach(x => $(x).hidden = x !== id); }
+  // Each app page gets a hero: its icon as a glowing glyph, a big title and a live line under it, in the app's own colors.
+  const HERO = { cal: ['calendar', 'Your next seven days'], money: ['money', 'Ways you could earn, picked for you'], script: ['script', 'Hook, beats and caption for your next video'], chess: ['chess', 'Play, review and fix your mistakes'] };
+  function heroize(id) {
+    const sec = $(id); if (!sec || !HERO[id]) return;
+    const ic = document.querySelector(`#apps [data-app="${HERO[id][0]}"] .appIcon`);
+    if (ic) { sec.style.setProperty('--h1', ic.style.getPropertyValue('--g1')); sec.style.setProperty('--h2', ic.style.getPropertyValue('--g2')); }
+    const top = sec.querySelector('.asTop'); if (!top || top.querySelector('.asGlyph')) return;
+    const t = top.querySelector('.asTitle'); if (!t) return;
+    const g = document.createElement('div'); g.className = 'asGlyph'; g.setAttribute('aria-hidden', 'true'); g.innerHTML = ic ? ic.innerHTML : '';
+    const box = document.createElement('div'); t.replaceWith(box); box.append(t);
+    const sub = document.createElement('div'); sub.className = 'asSub'; sub.id = id + 'Sub'; sub.textContent = HERO[id][1]; box.append(sub);
+    top.prepend(g);
+  }
+  window.jarvisHero = heroize;
+  function showScreen(id) {
+    heroize(id); if (ytOpen()) setYT(false); if (lyricsOpen()) setLyrics(false); $('wx').hidden = true; if (id !== 'chess' && window.jarvisChess && window.jarvisChess.isOpen()) window.jarvisChess.close(); screens.forEach(x => $(x).hidden = x !== id); }
   window.jarvisScreens = showScreen;
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { $(b.dataset.close).hidden = true; });
   addEventListener('keydown', e => { if (e.key === 'Escape' && !/^(INPUT|TEXTAREA)$/.test((e.target && e.target.tagName) || '')) { if (window.jarvisChess && window.jarvisChess.isOpen()) window.jarvisChess.close(); screens.forEach(x => $(x).hidden = true); } });
@@ -2563,7 +2695,8 @@ body.lite .appScreen,body.lite #wx,body.lite .mnCard,body.lite #quiz{animation:n
     if (j.error) { $('mnMsg').textContent = "I couldn't reach the black window."; return; }
     if (document.activeElement !== $('mnAbout')) $('mnAbout').value = j.about || '';
     $('mnMsg').textContent = j.running ? 'Looking for ideas...' : j.lastRun ? `Last looked ${new Date(j.lastRun).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.` : 'No ideas yet. Press Find ideas now, or wait until after 3 PM.';
-    const groups = [['new', 'New'], ['approved', 'Working on'], ['done', 'Done']];
+    { const n = j.ideas.filter(i => i.status === 'new').length, w = j.ideas.filter(i => i.status === 'approved').length; if ($('moneySub')) $('moneySub').textContent = n || w ? `${n} new idea${n === 1 ? '' : 's'}${w ? `, ${w} you're working on` : ''}` : 'Ways you could earn, picked for you'; }
+    const groups = [['new', 'New ideas'], ['approved', 'Working on'], ['done', 'Done']];
     for (const [k, name] of groups) { const xs = j.ideas.filter(i => i.status === k); if (!xs.length) continue; list.append(el('div', 'asHead', name)); xs.forEach(i => list.append(moneyCard(i))); }
   }
   async function openMoney(find) {
@@ -2587,7 +2720,41 @@ body.lite .appScreen,body.lite #wx,body.lite .mnCard,body.lite #quiz{animation:n
     renderScripts(j.drafts || []);
     if (topic) { $('scTopic').value = topic; writeScript(); } else $('scTopic').focus();
   }
-  function showDraft(d) { $('scOut').hidden = false; $('scOutTopic').textContent = `${d.topic} (${d.seconds}s)`; $('scText').textContent = d.text; }
+  // The script as a storyboard: the hook big, beats on a timeline with what's on screen, then text, ending, caption and tags.
+  function storyboard(text) {
+    const secs = {}; let cur = null;
+    for (const raw of String(text).split('\n')) {
+      const line = raw.trim(); if (!line) continue;
+      const m = line.match(/^(HOOK|BEATS|ON-SCREEN TEXT|ENDING|CAPTION|HASHTAGS)\s*:?\s*(.*)$/i);
+      if (m) { cur = m[1].toUpperCase(); secs[cur] = []; if (m[2]) secs[cur].push(m[2]); }
+      else if (cur) secs[cur].push(line); else { cur = 'HOOK'; secs[cur] = [line]; }
+    }
+    const frag = document.createDocumentFragment();
+    if (!secs.HOOK && !secs.BEATS) { const p = el('pre', null, text); p.style.cssText = 'white-space:pre-wrap;margin:0;font:15px/1.55 Inter,system-ui,sans-serif'; frag.append(p); return frag; }
+    if (secs.HOOK) { const h = el('div', 'sbHook'); h.append(el('small', null, 'Hook'), el('p', null, secs.HOOK.join(' '))); frag.append(h); }
+    if (secs.BEATS) {
+      const b = el('div', 'sbBeats');
+      for (const l of secs.BEATS) {
+        const m = l.match(/^\d+[.)]\s*(\d{1,2}:\d{2}\s*[-–]\s*\d{1,2}:\d{2})?\s*:?\s*(.*)$/) || [null, null, l];
+        const shot = (m[2].match(/\[(.*?)\]/) || [])[1], said = m[2].replace(/\[.*?\]/g, '').trim();
+        const row = el('div', 'sbBeat'); if (m[1]) row.append(el('b', null, m[1].replace(/\s/g, ''))); row.append(document.createTextNode(said)); if (shot) row.append(el('em', null, shot));
+        b.append(row);
+      }
+      frag.append(b);
+    }
+    const sec = (key, title, cls, split) => { if (!secs[key] || !secs[key].length) return; const s = el('div', 'sbSec'); s.append(el('small', null, title));
+      if (split) { const c = el('div', 'sbChips ' + (cls || '')); secs[key].join(' ').split(split).map(x => x.replace(/^[-•\d.)\s]+/, '').trim()).filter(Boolean).forEach(x => c.append(el('span', null, x))); s.append(c); }
+      else s.append(el('div', cls, secs[key].join(' '))); frag.append(s); };
+    sec('ON-SCREEN TEXT', 'On-screen text', '', /\s*(?:\n|;|\d+[.)]\s+|(?:^|\s)-\s)/);
+    sec('ENDING', 'Ending', 'sbEnd'); sec('CAPTION', 'Caption', 'sbEnd'); sec('HASHTAGS', 'Hashtags', 'sbTags', /[\s,]+/);
+    return frag;
+  }
+  window.jarvisStoryboard = storyboard;
+  function showDraft(d) {
+    $('scOut').hidden = false; $('scOutTopic').textContent = `${d.topic} (${d.seconds}s)`; $('scText').textContent = d.text;
+    let sb = $('scBoard'); if (!sb) { sb = el('div'); sb.id = 'scBoard'; $('scOut').append(sb); }
+    sb.innerHTML = ''; sb.append(storyboard(d.text));
+  }
   function renderScripts(list) {
     const box = $('scPast'); box.innerHTML = '';
     if (!list.length) return;
