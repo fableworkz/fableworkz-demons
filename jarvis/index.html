@@ -1607,7 +1607,27 @@ body.music-min #player{display:none!important}
 
   // A British voice that lives on this computer starts talking right away. Google's online voice sounds similar
   // but waits on the internet first. "Use the Google voice" switches back, "use the fast voice" undoes that.
-  function pickVoice(voices) {
+  // When you pick a Claude model, Claude talks in its own voice: a calm, warm US voice, different from Jarvis's.
+  // (Claude's voice in the Claude app isn't available to other apps, so this picks the closest from your PC's voices.)
+  // "Change Claude's voice" tries the next one, and it's remembered.
+  let previewClaude = false;
+  const claudeOn = () => { if (previewClaude) return true; try { const m = localStorage.getItem('jarvis_model'); return !!m && m !== 'jarvis'; } catch { return false; } };
+  function claudeVoices(voices) {
+    const en = voices.filter(v => /^en/i.test(v.lang));
+    const rank = v => (/natural|neural/i.test(v.name) ? 0 : 3) + (/en[-_]US/i.test(v.lang) ? 0 : 1) + (/aria|jenny|ava|emma|samantha|google us english|zira/i.test(v.name) ? 0 : 2);
+    return en.slice().sort((a, b) => rank(a) - rank(b));
+  }
+  function pickClaudeVoice(voices) {
+    const list = claudeVoices(voices), want = localStorage.getItem('jarvis_claude_voice');
+    return (want && list.find(v => v.name === want)) || list.find(v => v !== pickJarvisVoice(voices)) || list[0];
+  }
+  function nextClaudeVoice() {
+    const list = claudeVoices(speechSynthesis.getVoices()); if (!list.length) return null;
+    const cur = pickClaudeVoice(speechSynthesis.getVoices()), i = list.indexOf(cur), nx = list[(i + 1) % list.length];
+    localStorage.setItem('jarvis_claude_voice', nx.name); return nx;
+  }
+  function pickVoice(voices) { return claudeOn() ? pickClaudeVoice(voices) : pickJarvisVoice(voices); }
+  function pickJarvisVoice(voices) {
     const gb = v => /en[-_]GB/i.test(v.lang), male = v => /male|daniel|george|ryan|thomas|oliver|arthur/i.test(v.name) && !/female/i.test(v.name);
     const google = localStorage.getItem('jarvis_tts') === 'google';
     return (!google && voices.find(v => v.localService && gb(v) && male(v)))
@@ -1622,7 +1642,7 @@ body.music-min #player{display:none!important}
     const voices = speechSynthesis.getVoices();
     const v = pickVoice(voices);
     if (v) u.voice = v;
-    u.pitch = 0.8; u.rate = voicePrefs().rate; u.volume = voicePrefs().volume;
+    u.pitch = claudeOn() ? 1 : 0.8; u.rate = voicePrefs().rate; u.volume = voicePrefs().volume;
     u.onstart = () => { speaking = true; statusEl.textContent = 'SPEAKING'; };
     u.onend = u.onerror = () => { speaking = false; talkEnd = Date.now(); statusEl.textContent = 'STANDBY'; if (window.jarvisShow) window.jarvisShow(); if (window.jarvisAfterTalk) window.jarvisAfterTalk(); };
     speechSynthesis.cancel();
@@ -1723,7 +1743,7 @@ body.music-min #player{display:none!important}
     const voices = speechSynthesis.getVoices();
     const v = pickVoice(voices);
     if (v) u.voice = v;
-    u.pitch = 0.8; u.rate = voicePrefs().rate; u.volume = voicePrefs().volume;
+    u.pitch = claudeOn() ? 1 : 0.8; u.rate = voicePrefs().rate; u.volume = voicePrefs().volume;
     u.onstart = () => { speaking = true; statusEl.textContent = 'SPEAKING'; };
     u.onend = u.onerror = () => { speaking = speechSynthesis.speaking || false; talkEnd = Date.now(); if (!speaking) { statusEl.textContent = 'STANDBY'; if (window.jarvisShow) window.jarvisShow(); if (window.jarvisAfterTalk) window.jarvisAfterTalk(); } };
     speechSynthesis.speak(u);
@@ -2004,6 +2024,13 @@ body.music-min #player{display:none!important}
     { const pick = q.match(/\b(?:talk to|switch to|use|let me talk to|put me through to|go back to|back to)\s+(?:claude\s*)?(jarvis|claude|haiku|sonnet|opus)\b/);
       if (pick) { const m = pick[1] === 'claude' ? (model() === 'jarvis' ? 'sonnet' : model()) : pick[1]; setModel(m); return say(m === 'jarvis' ? "It's me again, sir." : `You're talking to ${MODEL_NAMES[m]} now. Music, lights and routines still work. Say back to Jarvis any time.`); }
       if (model() !== 'jarvis' && /^\W*(start a )?new (chat|conversation)\W*$/.test(q)) return claudeChat('', true); }
+    if (/\b(change|switch|next|different|new) claude'?s? voice\b|\bchange (the )?voice for claude\b|\bclaude'?s? voice (sucks|is bad)\b/.test(q)) {
+      const v = nextClaudeVoice(); if (!v) return say("I can't find other voices on this computer.");
+      previewClaude = true; try { say(`This is Claude's voice now. Say change Claude's voice again to hear the next one.`); } finally { previewClaude = false; }
+      return;
+    }
+    if (/\b(no|stop( the)?|turn off( the)?|without( the)?) (white )?(flash(es|ing)?|blink(s|ing)?)\b|\bstop (the lights )?(from )?(blinking|flashing)( white)?\b/.test(q)) { localStorage.removeItem('jarvis_flash'); return say("Okay, no white flashes. The lights stay the song's colour and just pulse brighter on the beat."); }
+    if (/\b(flash|blink) (on|with|to) the beats?\b|\bturn on (the )?(white )?(beat )?flash(es)?\b/.test(q)) { localStorage.setItem('jarvis_flash', 'on'); return say('Okay, big beats flash the lights toward white for a moment.'); }
     if (/\b(turn off|stop|exit|no more) (performance|lite) mode\b|\b(normal|full|fancy) (visuals|graphics|look)\b/.test(q)) { try { localStorage.removeItem('jarvis_lite'); } catch {} document.body.classList.remove('lite'); return say('Full visuals are back.'); }
     if (/\b(performance|lite|lightweight) mode\b|\breduce (the )?lag\b/.test(q)) { try { localStorage.setItem('jarvis_lite', 'on'); } catch {} document.body.classList.add('lite'); return say('Performance mode is on. The glass look stays, and I stopped the animations, so I use less of your computer.'); }
     // "Should I hold Anthropic?": Jarvis's read of analysts, news and the price trend, whoever you're talking to.
@@ -2683,7 +2710,7 @@ body.music-min #player{display:none!important}
   // Pulse: while a song plays, the lights hit on every beat and settle back between beats, from 80% up to 100%.
   // The mic hears the speakers (only a loudness number, nothing is recorded or sent anywhere). It listens to the
   // bass, where the kick drum is, and compares each moment with the song's own quiet and loud parts, so a quiet
-  // song pulses as clearly as a loud one. Big beats also flash the colour toward white for a moment.
+  // song pulses as clearly as a loud one. "Flash on the beat" also flashes the colour toward white on big beats (off by default).
   // With headphones or no mic, it falls back to the lyrics: each new line is a pulse, or a slow breath without lyrics.
   let pulse = null;
   async function startPulse() {
@@ -2724,7 +2751,7 @@ body.music-min #player{display:none!important}
     const changed = Math.abs(b - lastPulseBright) >= 3 || pulse.flash !== lastPulseFlash;
     if (!beat && (!changed || now - lastPulseSent < 90)) return;
     lastPulseSent = now; lastPulseBright = b; lastPulseFlash = pulse.flash;
-    lightsFollow(b, beat ? 0 : 160, pulse.flash ? 0.45 : 0); // hits land at once, the fall back is smooth
+    lightsFollow(b, beat ? 0 : 160, pulse.flash && localStorage.getItem('jarvis_flash') === 'on' ? 0.45 : 0); // hits land at once, the fall back is smooth; the white flash is off unless you turn it on
   }
   // How low the lights go between beats (out of 100): 80 unless you've asked for a stronger or softer pulse.
   const pulseLow = () => { const v = Number(localStorage.getItem('jarvis_pulse_low')); return v >= 30 && v <= 95 ? v : 80; };
