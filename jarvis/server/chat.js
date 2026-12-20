@@ -42,7 +42,7 @@ export function sentences(onPart) {
 export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 7000, maxMs = 45000, prefer = null, ctx = 0 } = {}) {
   const base = (env.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/+$/, '');
   const history = [];
-  let model = null, ok = false, checkedAt = 0, tuned = false, skipped = false;
+  let model = null, ok = false, checkedAt = 0, tuned = false, skipped = false, tps = 0, thinkOff = true;
   const KEEP = '2h'; // keep the model loaded, so it doesn't have to start up again for each message
 
   function note(user, assistant) {
@@ -83,11 +83,13 @@ export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 
     try {
       const r = await fetchFn(`${base}/api/chat`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, stream: false, keep_alive: KEEP, options: { num_predict: 1 },
+        body: JSON.stringify({ model, stream: false, keep_alive: KEEP, ...(thinkOff ? { think: false } : {}), options: { num_predict: 8 },
           messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: 'hi' }] }),
         signal: AbortSignal.timeout(120000),
       });
-      await r.json();
+      const j = await r.json();
+      if (j && j.error && /think/i.test(j.error)) thinkOff = false; // an older Ollama that doesn't know the setting
+      if (j && j.eval_count > 1 && j.eval_duration) tps = j.eval_count / (j.eval_duration / 1e9);
       return true;
     } catch { return false; }
   }
@@ -103,7 +105,7 @@ export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 
     try {
       const r = await fetchFn(`${base}/api/chat`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, stream: true, keep_alive: KEEP, options: { num_predict: 120, ...(ctx && !tuned ? { num_ctx: ctx } : {}) },
+        body: JSON.stringify({ model, stream: true, keep_alive: KEEP, ...(thinkOff ? { think: false } : {}), options: { num_predict: 120, ...(ctx && !tuned ? { num_ctx: ctx } : {}) },
           messages: [{ role: 'system', content: SYSTEM }, ...history, { role: 'user', content: `${context(facts, new Date(), notes)}\n${text}` }] }),
         signal: ac.signal,
       });
@@ -116,6 +118,8 @@ export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 
           const one = line.slice(0, i); line = line.slice(i + 1);
           if (!one.trim()) continue;
           let j; try { j = JSON.parse(one); } catch { continue; }
+          if (j.error && /think/i.test(j.error)) thinkOff = false;
+          if (j.done && j.eval_count && j.eval_duration) tps = j.eval_count / (j.eval_duration / 1e9); // how fast this PC writes
           const t = (j.message && j.message.content) || '';
           if (t) { gotWord = true; out += t; split.push(t); }
         }
@@ -123,12 +127,12 @@ export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 
     } catch { if (!out) checkedAt = 0; }
     clearTimeout(firstTimer); clearTimeout(allTimer);
     split.end();
-    out = out.replace(/[*_#`]/g, '').trim();
+    out = out.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').replace(/[*_#`]/g, '').trim(); // thinking models: keep only the answer
     if (!out) return null;
     note(text, out);
     return out;
   }
 
   async function installed() { try { const r = await fetchFn(`${base}/api/tags`, { signal: AbortSignal.timeout(1500) }); return ((await r.json()).models || []).map(m => m.name); } catch { return []; } }
-  return { available, warm, reply, note, installed, history: () => history.slice(), model: () => model, tuned: () => tuned, skippedMyAi: () => skipped };
+  return { available, warm, reply, note, installed, history: () => history.slice(), model: () => model, tuned: () => tuned, skippedMyAi: () => skipped, speed: () => tps };
 }

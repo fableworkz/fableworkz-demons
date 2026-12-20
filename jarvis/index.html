@@ -1095,6 +1095,15 @@ body.lite .appScreen::after{animation:none!important}
 #bar #apps .appName{position:absolute;bottom:56px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:4px 9px;border:1px solid rgba(var(--crgb),.35);background:rgba(2,10,40,.92);font:600 10px var(--hudf)!important;letter-spacing:.14em;text-transform:uppercase;color:var(--c)!important;opacity:0;pointer-events:none;transition:opacity .15s}
 #bar #apps .app:hover .appName,#bar #apps .app:focus-visible .appName{opacity:1}
 @media (max-width:1000px){#bar #apps{overflow-x:auto!important;max-width:45vw}}
+/* Voice first: only the conversation, the type box and the model picker stay on screen. Everything else opens when you ask. */
+#bar #apps,#bar #apps[hidden],#miniBtn{display:none!important}
+#bar{width:min(760px,100%)!important}
+#left{opacity:0;visibility:hidden;transform:translateX(-16px);pointer-events:none;transition:opacity .35s ease,transform .35s ease,visibility 0s linear .35s}
+body.show-left #left{opacity:1;visibility:visible;transform:none;pointer-events:auto;transition:opacity .35s ease,transform .35s ease}
+body:not(.music-on) #player{display:none!important}
+@media (min-width:1001px){#center{grid-column:1 / span 2!important}#left{position:relative;z-index:6}}
+#keyHint{position:fixed;left:50%;bottom:4px;transform:translateX(-50%);font:400 10px var(--mono);letter-spacing:.12em;color:rgba(var(--crgbl),.38);pointer-events:none}
+@media (prefers-reduced-motion:reduce){#left{transition:none}}
 </style>
 </head>
 <body data-state="idle">
@@ -1270,6 +1279,7 @@ body.lite .appScreen::after{animation:none!important}
   <input id="text" placeholder="Ask anything, like 'how are my investments doing'" autocomplete="off" aria-label="Message to Jarvis">
   <button id="send" title="Send" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19.5v-15M6 10.5l6-6 6 6"/></svg></button>
 </div>
+<div id="keyHint" aria-hidden="true">Say "Hey Jarvis" &middot; press / to type</div>
 
 <script>
 (() => {
@@ -1622,6 +1632,8 @@ body.lite .appScreen::after{animation:none!important}
     if (/\b(weather|forecast)\b|\bis it (going to|gonna|supposed to) (rain|snow|storm)\b|\bhow (hot|cold|warm) is it\b|\b(do|should) i (need|bring|wear) (a|an) (jacket|coat|umbrella|hoodie)\b|\bwhat'?s it like outside\b/.test(q)) return { action: 'open_weather', speak: true };
     if (new RegExp(`^${VOICE_OPEN}( me)?( the| my)? (calendar|schedule|agenda|plans)( app)?$`).test(q) || /\bwhat('?s| is| do i have) (on )?(my )?(calendar|schedule|agenda)\b|\bwhat do i have (today|tomorrow|this week)\b|\bwhat'?s on (today|tomorrow)\b/.test(q)) return { action: 'open_calendar', speak: true };
     if (new RegExp(`^${VOICE_OPEN}( me)?( the| a)? (chess|chessboard|chess board)( app| game)?$`).test(q) || /^(let'?s |i wanna |i want to )?(play|start)( a| some)?( game of)? chess( with me)?$|^chess( time)?$/.test(q)) return { action: 'open_chess' };
+    if (new RegExp(`^${VOICE_OPEN}( me)?( the| my)? (stocks?|trading|day trading|investing|investments?|portfolio|bots|practice bots|trading bots|money|trades)( panels?| screen| page| stuff)?$`).test(q)) return { action: 'open_trading' };
+    if (/^(open |start |turn on |show )?(the )?mini jarvis( on)?$/.test(q)) return { action: 'mini' };
     return null;
   }
   const looksLikeCommand = q => /^(open|show|pull|bring|put|play|turn|switch|start|launch|close|hide|stop|pause|skip|dim|brighten|make|set|go|take|give|let'?s|search|find|look up|change|throw on|queue|i (want|wanna|need|feel like)|i'?m in the mood|can i|gimme)\b/.test(q) || /\b(lights?|music|song|playlist|weather|chess|youtube|video|chart|calendar|bots?|watch(ing)?|listen(ing)?|feel like|in the mood)\b/.test(q);
@@ -1639,7 +1651,7 @@ body.lite .appScreen::after{animation:none!important}
     clearTimeout(voiceTimer);
     try { if (ytOpen()) setYT(false); } catch {}
     try { if (lyricsOpen()) setLyrics(false); } catch {}
-    $('wx').hidden = true; $('chartPanel').classList.remove('open');
+    $('wx').hidden = true; $('chartPanel').classList.remove('open'); document.body.classList.remove('show-left');
     try { if (window.jarvisChess && window.jarvisChess.isOpen()) window.jarvisChess.close(); } catch {}
     ['cal', 'mail'].forEach(x => { if ($(x)) $(x).hidden = true; });
   }
@@ -1661,6 +1673,8 @@ body.lite .appScreen::after{animation:none!important}
     if (a === 'open_chart') { const syms = tstate ? tstate.symbols : ['ANT', 'NVDA']; const sym = syms.find(x => x.toLowerCase() === arg.toLowerCase()) || /^[A-Z]{1,5}$/i.test(arg) && arg.toUpperCase() || syms[0]; openChart(sym); voiceOpened(() => $('chartPanel').classList.remove('open')); say(`Here is the live ${sym} chart, sir.`); return true; }
     if (a === 'song_quiz') { startQuiz(); return true; }
     if (a === 'bots_status') { say(botsReply()); return true; }
+    if (a === 'open_trading') { document.body.classList.add('show-left'); voiceOpened(() => document.body.classList.remove('show-left')); say(pickLine(["Here's the trading floor, sir.", 'Your stocks and bots are up.', 'On screen.'])); return true; }
+    if (a === 'mini') { $('miniBtn').click(); say('Mini Jarvis is on.'); return true; }
     if (a === 'music_play' || a === 'music_pause' || a === 'music_next') {
       const text = a === 'music_play' ? `play ${arg || 'music'}` : a === 'music_pause' ? 'pause' : 'next song';
       const pc = await computerCall({ text }); if (pc && pc.say) { refreshMusic(800); say(pc.say); return true; }
@@ -1673,6 +1687,12 @@ body.lite .appScreen::after{animation:none!important}
     try { const r = await fetch('/api/intent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw }), signal: AbortSignal.timeout(15000) }); return r.ok ? await r.json() : null; } catch { return null; }
   }
   window.jarvisVoice = { politeStrip, voiceIntent, looksLikeCommand };
+  // Typing is the quiet backup: press / to jump to the type box, Escape to put everything away.
+  addEventListener('keydown', e => {
+    const t = e.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+    if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); $('text').focus(); }
+    else if (e.key === 'Escape' && !typing) closeAll();
+  });
 
   async function respond(raw) {
     const q = politeStrip(raw.toLowerCase().trim());
@@ -2008,11 +2028,57 @@ body.lite .appScreen::after{animation:none!important}
     const top = Math.max(1, ...coverRgb), vivid = coverRgb.map(v => Math.round(v * 255 / top));
     lightActive = true; lightsMusic({ rgb: vivid, brightness: bright, fadeMs: fadeMs || (newColour ? 1600 : 700) }); // a new song fades in slowly, lyric pulses quicker
   }
+  // Pulse: while a song plays, the lights breathe between 80% and 100% with how loud the music is in the room.
+  // The mic hears the speakers (only a loudness number, nothing is recorded or sent anywhere). With headphones
+  // or no mic, it falls back to the lyrics: each new line is a pulse, or a slow, even breathing without lyrics.
+  let pulse = null;
+  async function startPulse() {
+    if (pulse || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+    pulse = { level: 0, heardAt: 0, stop: false };
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      if (!pulse || pulse.stop) { stream.getTracks().forEach(t => t.stop()); return; }
+      const ctx = new (window.AudioContext || window.webkitAudioContext)(), an = ctx.createAnalyser();
+      an.fftSize = 1024; an.smoothingTimeConstant = 0; ctx.createMediaStreamSource(stream).connect(an);
+      const buf = new Float32Array(an.fftSize);
+      let fast = 0, slow = 0.01, peak = 0.02;
+      Object.assign(pulse, { stream, ctx, timer: setInterval(() => {
+        an.getFloatTimeDomainData(buf);
+        let sum = 0; for (let k = 0; k < buf.length; k++) sum += buf[k] * buf[k];
+        const rms = Math.sqrt(sum / buf.length);
+        fast += (rms - fast) * 0.5; slow += (rms - slow) * 0.02; peak = Math.max(peak * 0.997, fast, 0.005);
+        // How loud it is now next to the song's loud parts, plus a kick when it jumps above the running level (a beat).
+        const loud = Math.min(1, fast / peak), kick = Math.max(0, Math.min(1, (fast - slow * 1.35) / (peak * 0.5)));
+        const v = Math.min(1, 0.55 * loud + 0.65 * kick);
+        pulse.level += (v - pulse.level) * (v > pulse.level ? 0.6 : 0.14); // rises fast on a beat, settles back smoothly
+        if (rms > 0.004) pulse.heardAt = Date.now();
+      }, 50) });
+    } catch { if (pulse) pulse.denied = true; }
+  }
+  function stopPulse() {
+    if (!pulse) return;
+    pulse.stop = true; clearInterval(pulse.timer);
+    try { pulse.stream && pulse.stream.getTracks().forEach(t => t.stop()); pulse.ctx && pulse.ctx.close(); } catch {}
+    pulse = null;
+  }
+  window.jarvisPulse = () => pulse && { level: pulse.level, hearing: Date.now() - pulse.heardAt < 4000 };
+  let lastPulseBright = -1;
   function lightsTick() {
-    if (standby || videoOn) return; // while a video plays, the video decides the light colors
+    if (standby || videoOn) { stopPulse(); return; } // while a video plays, the video decides the light colors
     const m = music;
-    if (lightActive && (!m || !m.item || (!m.playing && Date.now() - lastPlaying > 20000))) { lightActive = false; lightsMusic({ stop: true }); return; }
-    if (!lightSync || !m || !m.playing || !m.item || lyr.kind !== 'synced' || lyr.id !== m.item.id) return;
+    if (lightActive && (!m || !m.item || (!m.playing && Date.now() - lastPlaying > 20000))) { lightActive = false; stopPulse(); lightsMusic({ stop: true }); return; }
+    if (!lightSync || !m || !m.playing || !m.item) { stopPulse(); return; }
+    startPulse();
+    if (pulse && !pulse.denied && Date.now() - pulse.heardAt < 4000) {
+      const b = Math.round(80 + 20 * pulse.level);
+      if (Math.abs(b - lastPulseBright) >= 2 || (b >= 99 && lastPulseBright < 99)) { lastPulseBright = b; lightsFollow(b, 140); }
+      return;
+    }
+    if (lyr.kind !== 'synced' || lyr.id !== m.item.id) { // no lyrics to go by: a slow, even breath
+      const b = Math.round(90 + 10 * Math.sin(Date.now() / 1100));
+      if (Math.abs(b - lastPulseBright) >= 3) { lastPulseBright = b; lightsFollow(b, 450); }
+      return;
+    }
     if (lightSong !== m.item.id) { lightSong = m.item.id; lightIdx = -2; }
     const pos = lyricPos();
     let i = -1; for (let k = 0; k < lyr.lines.length; k++) { if (lyr.lines[k].t <= pos) i = k; else break; }
@@ -2025,7 +2091,7 @@ body.lite .appScreen::after{animation:none!important}
   function setLightSync(on) {
     lightSync = on; lightFailUntil = 0; lightToldError = false; lastLightKey = '';
     try { localStorage.setItem('jarvis_lightsync', on ? 'on' : 'off'); } catch {}
-    if (on) lightsFollow(85); else if (lightActive) { lightActive = false; lightsMusic({ stop: true }); }
+    if (on) lightsFollow(85); else { stopPulse(); if (lightActive) { lightActive = false; lightsMusic({ stop: true }); } }
   }
 
   // Stage: when music starts, the reactor glides into the corner, smaller, and the lyrics come in where it was.
@@ -2441,14 +2507,22 @@ body.lite .appScreen::after{animation:none!important}
     let wakeOn = localStorage.getItem('jarvis_wake') !== 'off', running = false, blocked = false, commandUntil = 0, wokeAt = 0, retry = 250, interimWoke = -1, lastHeardAt = Date.now();
     const listening = () => Date.now() < commandUntil;
     const early = { i: -1, text: '', timer: null, done: -1 };
-    // Conversation: after Jarvis answers something you said out loud, it keeps listening for a follow-up,
+    // Conversation: when Jarvis asks you something out loud, it keeps listening for your answer,
     // so you don't need "Hey Jarvis" again. It ends after about 8 quiet seconds, or when you say "that's all" or "thanks".
     // "No follow-ups" turns this off, "keep the conversation going" turns it back on.
     let inConvo = false, convoAt = 0;
     const convoOn = () => localStorage.getItem('jarvis_convo') !== 'off';
     const CONVO_END = /^\W*(?:(?:ok(?:ay)?|alright|cool|great|perfect|nice)\W+)?(?:that'?s (?:all|it|everything)|thanks?(?: you)?(?: so much)?|thank you(?: jarvis)?|no thanks|nothing(?: else)?|never ?mind|i'?m (?:good|done|all set)|we'?re (?:good|done)|that'?ll be all|bye|goodbye|see (?:you|ya)|later|done|no|nope|nah)(?:\W+(?:jarvis|buddy|man|bro))?\W*$/i;
+    // It only keeps the mic open when it needs your answer: it asked you something, it's waiting on a yes or no,
+    // or the song game is on. Otherwise it goes back to waiting for "Hey Jarvis". "Keep the conversation going" listens after every answer.
+    const needsAnswer = () => localStorage.getItem('jarvis_convo') === 'always'
+      || (pendingYes && Date.now() - pendingYes.at < 30000)
+      || (window.jarvisQuiz && window.jarvisQuiz.active())
+      || /\?["'\u201d)\s]*$/.test(lastSaid.trim())
+      || /\b(yes or no|say yes|which one|pick one|or should i)\b/i.test(lastSaid);
     function followUp() {
       if (!inConvo || !wakeOn || blocked || !convoOn() || Date.now() - convoAt > 90000) return;
+      if (!needsAnswer()) { inConvo = false; show(); return; }
       wokeAt = Date.now(); commandUntil = Date.now() + 9500; // the first 1.5 seconds are skipped so it doesn't hear itself
       show(); setTimeout(() => { if (!listening() && !speaking) { inConvo = false; show(); } }, 9600);
     }
@@ -2473,8 +2547,9 @@ body.lite .appScreen::after{animation:none!important}
     function heardCommand(text) {
       commandUntil = 0; show();
       if (inConvo && CONVO_END.test(text)) { inConvo = false; return say(/thank/i.test(text) ? 'Anytime.' : 'Okay. Say "Hey Jarvis" when you need me.'); }
+      if (/\b(only (listen|keep listening) when you (ask|need)|listen only when you (ask|need))\b/i.test(text)) { localStorage.removeItem('jarvis_convo'); inConvo = false; return say("Okay. I'll only keep listening when I ask you something."); }
       if (/\b(no|stop|turn off|disable) (more )?follow[- ]?ups?\b|\bstop (the )?conversation mode\b/i.test(text)) { localStorage.setItem('jarvis_convo', 'off'); inConvo = false; return say('Okay. I\'ll wait for "Hey Jarvis" each time.'); }
-      if (/\b(keep the conversation going|follow[- ]?ups? on|turn on follow[- ]?ups?|conversation mode on)\b/i.test(text)) { localStorage.setItem('jarvis_convo', 'on'); inConvo = true; convoAt = Date.now(); return say("Okay. After I answer, I'll keep listening for a follow-up."); }
+      if (/\b(keep the conversation going|follow[- ]?ups? on|turn on follow[- ]?ups?|conversation mode on)\b/i.test(text)) { localStorage.setItem('jarvis_convo', 'always'); inConvo = true; convoAt = Date.now(); return say("Okay. After I answer, I'll keep listening for a follow-up."); }
       inConvo = convoOn(); convoAt = Date.now();
       // An answer that has nothing to say out loud (like opening a screen) still leaves room for a follow-up.
       setTimeout(() => { if (inConvo && !speaking && !listening() && Date.now() - talkEnd > 2500) followUp(); }, 2500);

@@ -3,7 +3,7 @@
 // so nothing it says can make Jarvis trade, buy, send or delete anything.
 
 export const ACTIONS = ['open_weather', 'open_calendar', 'open_chess', 'open_youtube', 'open_music', 'open_chart', 'song_quiz', 'close',
-  'music_play', 'music_pause', 'music_next', 'lights', 'bots_status', 'youtube_search', 'none'];
+  'music_play', 'music_pause', 'music_next', 'lights', 'bots_status', 'open_trading', 'youtube_search', 'none'];
 
 const clean = v => String(v == null ? '' : v).replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
 
@@ -13,6 +13,7 @@ export function intentPrompt(text) {
     `action is one of: ${ACTIONS.join(', ')}.`,
     'open_music opens the music player. music_play plays something: arg is the song, artist or playlist ("some music" means arg "music").',
     'lights: arg is the request said plainly, like "make the lights blue" or "dim the lights". open_chart: arg is a stock ticker if they named one.',
+    'open_trading shows the day trading and investing panels (stocks, practice bots, portfolio) on screen.',
     'youtube_search: arg is what to search for. close means close or hide what is on screen, or go back to the main screen.',
     'If it is a question, small talk, or anything else, use "none".',
     `They said: ${JSON.stringify(clean(text))}`,
@@ -34,7 +35,7 @@ export function intentParser({ env = {}, fetchFn = globalThis.fetch, brain = nul
     if (!brain || !(await brain.available())) return null;
     try {
       const r = await fetchFn(`${base}/api/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(timeoutMs),
-        body: JSON.stringify({ model: brain.model(), stream: false, format: 'json', options: { temperature: 0 }, keep_alive: '2h', messages: [{ role: 'user', content: intentPrompt(text) }] }) });
+        body: JSON.stringify({ model: brain.model(), stream: false, think: false, format: 'json', options: { temperature: 0 }, keep_alive: '2h', messages: [{ role: 'user', content: intentPrompt(text) }] }) });
       const j = await r.json();
       return parseIntent(j && j.message && j.message.content);
     } catch { return null; }

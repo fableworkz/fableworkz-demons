@@ -5,7 +5,7 @@ import { PassThrough } from 'node:stream';
 import http from 'node:http';
 import { chatBrain } from '../chat.js';
 import { claudeFallback } from '../claude.js';
-import { createApp } from '../app.js';
+import { createApp, isLongChat } from '../app.js';
 
 const json = v => ({ json: async () => v });
 
@@ -304,4 +304,21 @@ test('a stuck Claude session is dropped and the old way answers instead', async 
   assert.equal(await c.ask('hi'), 'From the old way.');
   assert.equal(await c.ask('hi again'), 'From the old way.');
   assert.equal(warm.calls.length, 1, 'not tried again after it got stuck');
+});
+
+test('on a slow PC, long questions go to Claude first and short ones stay on the PC', async () => {
+  assert.equal(isLongChat('explain how black holes form'), true);
+  assert.equal(isLongChat('what time is it'), false);
+  const engine = { summary: () => ({ leaderboard: [], prices: {}, market: { open: false } }) };
+  const asked = [];
+  const brain = { speed: () => 5.8, reply: async q => { asked.push('local:' + q); return 'Local answer.'; }, note() {}, history: () => [] };
+  const claude = { off: () => false, ask: async q => { asked.push('claude:' + q); return 'Claude answer.'; } };
+  const app = createApp({ engine, root: '.', brain, claude });
+  assert.equal((await askApp(app, 'explain how black holes form')).from, 'claude');
+  assert.equal((await askApp(app, 'whats your favorite color')).from, 'local');
+  assert.deepEqual(asked, ['claude:explain how black holes form', 'local:whats your favorite color']);
+  brain.speed = () => 40; // a fast graphics card keeps everything local
+  assert.equal((await askApp(app, 'explain how stars form')).from, 'local');
+  claude.ask = async () => null; brain.speed = () => 5.8; // Claude can't answer: the PC still does
+  assert.equal((await askApp(app, 'explain how planets form')).from, 'local');
 });

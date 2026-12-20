@@ -26,6 +26,12 @@ const HEALTH = /\b(status check|system'?s? check|are you working|is everything w
 const WAKE_MODEL_URL = 'https://github.com/dscripka/openWakeWord/releases/download/v0.5.1';
 const WAKE_MODELS = ['melspectrogram.onnx', 'embedding_model.onnx', 'hey_jarvis_v0.1.onnx'];
 
+// A question that needs a long answer: explain, plan, write, compare, or simply a long question.
+export function isLongChat(q) {
+  const t = String(q || '').toLowerCase().trim();
+  return t.split(/\s+/).length >= 16 || /^(explain|describe|write|plan|compare|summari[sz]e|help me (with|write|plan|figure|understand)|teach me|walk me through|break down|give me (a|some) (plan|list|ideas|tips|breakdown))\b|\b(step by step|in detail|pros and cons|what do you think about|tell me (all )?about|how does .+ work|why (does|do|is|are|did) )/.test(t);
+}
+
 export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null }) {
   const intent = intentParser({ env: process.env, fetchFn, brain, claude });
   async function readJson(req) {
@@ -67,8 +73,13 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     const facts = [answer('how is paper trading going', st), answer('prices', st)].filter(Boolean).join(' ');
     let say = smallTalk(q, lastSay), from = 'jarvis';
     const known = notes ? notes.forTheAI() : '';
+    // Short questions go to the free model on this PC. Long, open questions go to Claude first when this PC's model
+    // writes slowly (a CPU-only PC writes about 5 words a second), so you aren't kept waiting. LONG_CHAT=local keeps it all on your PC.
+    const slowPc = brain && brain.speed && brain.speed() > 0 && brain.speed() < Number(process.env.LOCAL_FAST_TPS || 12);
+    const longOne = !!(!say && slowPc && claude && !(claude.off && claude.off()) && !/^local$/i.test(process.env.LONG_CHAT || '') && isLongChat(q));
+    if (longOne) { say = await claude.ask(q, { facts, notes: known, history: brain ? brain.history() : [], onPart }); if (say) from = 'claude'; }
     if (!say && brain) { say = await brain.reply(q, facts, known, onPart); from = 'local'; }
-    if (!say && claude) { say = await claude.ask(q, { facts, notes: known, history: brain ? brain.history() : [], onPart }); from = 'claude'; }
+    if (!say && claude && !longOne) { say = await claude.ask(q, { facts, notes: known, history: brain ? brain.history() : [], onPart }); from = 'claude'; }
     if (say && brain && from !== 'local') brain.note(q, say);
     lastSay = say || lastSay;
     return { say, from };
@@ -158,7 +169,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
       // "Upgrade your brain": the strongest free model this PC can run, and the one command to get it.
       if (req.method === 'GET' && url.pathname === '/api/brain') {
         if (!hw || !rec) return send(res, 200, { say: "I can't check this computer right now." });
-        return send(res, 200, { say: adviceText(hw, rec, brain && brain.installed ? await brain.installed() : [], brain && brain.available && await brain.available() ? { model: brain.model(), tuned: brain.tuned && brain.tuned(), skippedMyAi: brain.skippedMyAi && brain.skippedMyAi() } : {}), model: (brain && brain.model && brain.model()) || rec.model, ctx: rec.ctx, hw });
+        return send(res, 200, { say: adviceText(hw, rec, brain && brain.installed ? await brain.installed() : [], brain && brain.available && await brain.available() ? { model: brain.model(), tuned: brain.tuned && brain.tuned(), skippedMyAi: brain.skippedMyAi && brain.skippedMyAi(), speed: brain.speed ? brain.speed() : 0 } : {}), model: (brain && brain.model && brain.model()) || rec.model, ctx: rec.ctx, hw });
       }
       // Voice first: what Jarvis's own matching missed, turned into one safe action (open, close, music, lights...).
       if (req.method === 'POST' && url.pathname === '/api/intent') {

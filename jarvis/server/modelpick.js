@@ -37,7 +37,8 @@ export function recommend({ ramGB = 0, vramGB = 0 } = {}) {
 
 export function adviceText(hw, rec, installed = [], use = {}) {
   // use: { model, tuned, skippedMyAi } from the chat brain, so Jarvis says what it's actually using.
-  if (use.tuned) return `I'm using my-ai, the model your rip setup made, built from a standard model. It already has a long memory, so I can keep a lot more of our conversation in mind.`;
+  const slow = use.speed > 0 && use.speed < 12 ? ` On this PC it writes about ${Math.max(1, Math.round(use.speed))} words a second, so it handles quick questions and commands, and I hand long answers to Claude.` : '';
+  if (use.tuned) return `I'm using my-ai, the model your rip setup made, built from a standard model. It already has a long memory, so I can keep a lot more of our conversation in mind.${slow}`;
   const skip = use.skippedMyAi ? ' Your rip setup made my-ai from a version with its safety training removed, so I keep it out of my own actions. You can still chat with it yourself by typing: ollama run my-ai.' : '';
   return adviceCore(hw, rec, installed) + skip;
 }
