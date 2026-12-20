@@ -6,6 +6,7 @@ import { alpaca } from './broker.js';
 import { Engine, initialState } from './engine.js';
 import { root, loadEnv, makeCfg, loadState, saveState as save } from './config.js';
 import { lightController } from './lights.js';
+import { hardware, recommend } from './modelpick.js';
 import { chatBrain } from './chat.js';
 import { claudeFallback } from './claude.js';
 import { notesStore } from './memory.js';
@@ -68,7 +69,8 @@ loop();
 setInterval(loop, cfg.tickMs);
 
 const port = Number(env.PORT || 8787);
-const brain = chatBrain({ env }), claude = claudeFallback({ env, chatFile: path.join(root, 'data', 'claude-chat.json') });
+const hw = await hardware(), rec = recommend(hw);
+const brain = chatBrain({ env, prefer: rec.model, ctx: Number(env.OLLAMA_CTX) || rec.ctx }), claude = claudeFallback({ env, chatFile: path.join(root, 'data', 'claude-chat.json') });
 // Opens the Spotify app quietly (minimised) when music is asked for and nothing is playing anywhere. Windows only.
 function launchSpotify() {
   if (process.platform !== 'win32') return false;
@@ -93,7 +95,7 @@ const gmail = env.JARVIS_GMAIL === '1' ? makeGmail({ env, file: path.join(root, 
 const routines = makeRoutines({ file: path.join(root, 'data', 'routines.json'), lights, music, engine, broker, symbols: cfg.symbols, analysts, calendar, gmail });
 setInterval(() => routines.tick().catch(e => console.error('Routines:', e.message)), 20000);
 const notes = notesStore({ file: path.join(root, 'data', 'notes.json') });
-createApp({ engine, root, lights, routines, analysts, chess: null /* Chess.com app retired for the Chess app; chesscom.js stays for later */, calendar, gmail, youtube: youtube({ env }), brain, claude, notes, music, computer: computerControl(), lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
+createApp({ engine, root, hw, rec, lights, routines, analysts, chess: null /* Chess.com app retired for the Chess app; chesscom.js stays for later */, calendar, gmail, youtube: youtube({ env }), brain, claude, notes, music, computer: computerControl(), lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
   if (e.code === 'EADDRINUSE') { console.log(`Something else is already using port ${port}, most likely another Jarvis window. Close the other one, then run npm start again.`); process.exit(2); }
   throw e;
 }).listen(port, '127.0.0.1', async () => {

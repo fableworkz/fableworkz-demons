@@ -1697,6 +1697,9 @@ body.lite .appScreen::after{animation:none!important}
     }
     pendingYes = null;
     { const vi = voiceIntent(q); if (vi && await runIntent(vi, raw)) return; }
+    if (/\b(upgrade|improve|boost) (your|ur) (brain|ai|model)\b|\b(best|strongest|biggest|which|what) (free )?(ai )?model\b.*\b(pc|computer|use|get|run|handle)\b|\bwhat model are you (using|running)\b|\bget smarter\b/.test(q)) {
+      try { const j = await (await fetch('/api/brain')).json(); return say(j.say); } catch { return say("I couldn't reach the black window."); }
+    }
     if (/\buse (the )?google voice\b/.test(q)) { localStorage.setItem('jarvis_tts', 'google'); return say("Okay, I'm using Google's voice. It can take a moment longer to start talking."); }
     if (/\buse (the )?(fast|faster|quick|local|computer'?s?) voice\b/.test(q)) { localStorage.removeItem('jarvis_tts'); return say('Okay, I am using the fast voice on your computer.'); }
     if (/\b(mic|microphone) (check|test)\b|\b(check|test) (my |the )?(mic|microphone)\b|\bwhy (can'?t|don'?t|won'?t) you hear me\b|\bwake word (check|status)\b/.test(q)) return say(window.jarvisMicCheck ? window.jarvisMicCheck() : "Voice needs Chrome or Edge.");

@@ -2,6 +2,7 @@
 // Jarvis uses it to talk about anything. Without it, Jarvis still answers with its built-in replies.
 // Nothing here costs money and nothing leaves the computer: Ollama runs on 127.0.0.1.
 
+import { isStandard, myAiIsStandard } from './localmodel.js';
 // The instructions stay exactly the same from one message to the next, so the model can reuse its earlier work
 // and answer faster. What changes (the time, trading numbers, your notes) goes with your newest message instead.
 export const SYSTEM = [
@@ -38,15 +39,16 @@ export function sentences(onPart) {
   };
 }
 
-export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 7000, maxMs = 45000 } = {}) {
+export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 7000, maxMs = 45000, prefer = null, ctx = 0 } = {}) {
   const base = (env.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/+$/, '');
   const history = [];
-  let model = null, ok = false, checkedAt = 0;
+  let model = null, ok = false, checkedAt = 0, tuned = false, skipped = false;
   const KEEP = '2h'; // keep the model loaded, so it doesn't have to start up again for each message
 
   function note(user, assistant) {
     history.push({ role: 'user', content: user }, { role: 'assistant', content: assistant });
-    if (history.length > 12) history.splice(0, history.length - 12); // the last 6 back-and-forths: enough to follow a conversation, still quick
+    const keep = ctx >= 16384 || tuned ? 24 : 12; // with a bigger memory (see modelpick.js), more of the chat is kept
+    if (history.length > keep) history.splice(0, history.length - keep);
   }
 
   async function available() {
@@ -57,9 +59,19 @@ export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 
       const r = await fetchFn(`${base}/api/tags`, { signal: AbortSignal.timeout(1500) });
       const names = ((await r.json()).models || []).map(m => m.name);
       const want = env.OLLAMA_MODEL;
-      // The small 1b model answers fastest, so it wins if you downloaded it. OLLAMA_MODEL in .env picks one yourself.
-      model = (want && names.find(n => n === want || n.startsWith(want + ':'))) || names.find(n => /^llama3\.2:1b/.test(n))
-        || names.find(n => /^llama3\.2/.test(n)) || names[0] || null;
+      // OLLAMA_MODEL in .env is your own pick and always wins. Otherwise only standard models (see localmodel.js):
+      // a my-ai that rip built from a standard model (it already has a long memory), then the strongest
+      // standard model that fits this PC, then the small fast ones.
+      const safe = names.filter(n => isStandard(n));
+      const mine = names.find(n => /^my-ai(:|$)/.test(n));
+      tuned = false;
+      if (want) model = names.find(n => n === want || n.startsWith(want + ':')) || null;
+      else model = null;
+      if (model && /^my-ai(:|$)/.test(model)) tuned = true;
+      if (!model && !want && mine && await myAiIsStandard({ fetchFn, base, names })) { model = mine; tuned = true; }
+      if (!model) model = (prefer && safe.find(n => n === prefer || n.startsWith(prefer + ':'))) || safe.find(n => /^llama3\.2:1b/.test(n))
+        || safe.find(n => /^llama3\.2/.test(n)) || safe[0] || null;
+      skipped = !!(mine && model !== mine && !want);
       ok = !!model;
     } catch { ok = false; }
     return ok;
@@ -91,7 +103,7 @@ export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 
     try {
       const r = await fetchFn(`${base}/api/chat`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, stream: true, keep_alive: KEEP, options: { num_predict: 120 },
+        body: JSON.stringify({ model, stream: true, keep_alive: KEEP, options: { num_predict: 120, ...(ctx && !tuned ? { num_ctx: ctx } : {}) },
           messages: [{ role: 'system', content: SYSTEM }, ...history, { role: 'user', content: `${context(facts, new Date(), notes)}\n${text}` }] }),
         signal: ac.signal,
       });
@@ -117,5 +129,6 @@ export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 
     return out;
   }
 
-  return { available, warm, reply, note, history: () => history.slice(), model: () => model };
+  async function installed() { try { const r = await fetchFn(`${base}/api/tags`, { signal: AbortSignal.timeout(1500) }); return ((await r.json()).models || []).map(m => m.name); } catch { return []; } }
+  return { available, warm, reply, note, installed, history: () => history.slice(), model: () => model, tuned: () => tuned, skippedMyAi: () => skipped };
 }

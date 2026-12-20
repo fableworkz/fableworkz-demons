@@ -15,3 +15,4 @@ What Jarvis does:
 
 Commands Jarvis understands (examples): "play Blinding Lights by The Weeknd", "pause", "next song", "make the lights red", "lights off", "lights 50 percent", "focus for 25 minutes", "party mode", "movie mode", "normal mode", "good morning", "night mode", "wake me up at 6:30", "set bedtime to 10", "lights out at 1:30", "my city is Chicago", "should I hold Anthropic?".
 - Fun: a song guessing game ("play the song game") and room lights that follow the colors of a YouTube video.
+- server/modelpick.js picks the strongest standard Ollama model for the PC's memory and graphics card and a longer context; /api/brain and the voice line "upgrade your brain" say the one `ollama pull` command. server/localmodel.js keeps Jarvis on standard models: a `my-ai` made by rip is used only when built from a maker's own model; uncensored ones are skipped unless OLLAMA_MODEL picks them. Jarvis never installs anything.

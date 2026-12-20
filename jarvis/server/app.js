@@ -6,6 +6,7 @@ import { readVersion } from './update.js';
 import { advise } from './analysts.js';
 import { quizRounds } from './quiz.js';
 import { intentParser } from './intent.js';
+import { adviceText } from './modelpick.js';
 import { answer, smallTalk } from './ask.js';
 import { parseMusic } from './spotify.js';
 
@@ -25,7 +26,7 @@ const HEALTH = /\b(status check|system'?s? check|are you working|is everything w
 const WAKE_MODEL_URL = 'https://github.com/dscripka/openWakeWord/releases/download/v0.5.1';
 const WAKE_MODELS = ['melspectrogram.onnx', 'embedding_model.onnx', 'hey_jarvis_v0.1.onnx'];
 
-export function createApp({ engine, root, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null }) {
+export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null }) {
   const intent = intentParser({ env: process.env, fetchFn, brain, claude });
   async function readJson(req) {
     let body = '';
@@ -154,6 +155,11 @@ export function createApp({ engine, root, fetchFn = globalThis.fetch, lights = n
         return send(res, 200, fs.readFileSync(file), 'application/octet-stream');
       }
       if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...engine.summary(), tradingOffline: !!engine.offline, version, routine: routines ? routines.latest() : null });
+      // "Upgrade your brain": the strongest free model this PC can run, and the one command to get it.
+      if (req.method === 'GET' && url.pathname === '/api/brain') {
+        if (!hw || !rec) return send(res, 200, { say: "I can't check this computer right now." });
+        return send(res, 200, { say: adviceText(hw, rec, brain && brain.installed ? await brain.installed() : [], brain && brain.available && await brain.available() ? { model: brain.model(), tuned: brain.tuned && brain.tuned(), skippedMyAi: brain.skippedMyAi && brain.skippedMyAi() } : {}), model: (brain && brain.model && brain.model()) || rec.model, ctx: rec.ctx, hw });
+      }
       // Voice first: what Jarvis's own matching missed, turned into one safe action (open, close, music, lights...).
       if (req.method === 'POST' && url.pathname === '/api/intent') {
         const b = await readJson(req);
