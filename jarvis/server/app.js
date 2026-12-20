@@ -1,6 +1,7 @@
 // HTTP routes for the Jarvis page. Kept separate from server.js so tests can run it with a fake broker.
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import { pickModel } from './claude.js';
 import path from 'node:path';
 import { readVersion } from './update.js';
@@ -51,7 +52,16 @@ export function isLongChat(q) {
 }
 
 export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null, desktop = null, wish = null, jbrowser = null, opps = null, inb = null, agent = null, money = null, ambient = null, projects = null, breakdowns = null, displays = null, load = null }) {
-  const intent = intentParser({ env: process.env, fetchFn, brain, claude });
+  const intentFull = intentParser({ env: process.env, fetchFn, brain, claude });
+  // Claude first: on a PC like this one (12 GB of memory or less, or a local model that writes slowly), everyday chat goes
+  // to Claude's quick model, which starts talking in a second or two, and the free local model is only the backup
+  // (when Claude isn't set up or your plan's limit is reached). CHAT_BRAIN=local in .env keeps the old way.
+  const claudeFirst = () => !/^local$/i.test(process.env.CHAT_BRAIN || '') && !!claude && !(claude.off && claude.off()) && !(claude.limited && claude.limited())
+    && (/^claude$/i.test(process.env.CHAT_BRAIN || '') || os.totalmem() <= 12 * 1024 ** 3 || !!(brain && brain.speed && brain.speed() > 0 && brain.speed() < Number(process.env.LOCAL_FAST_TPS || 12)));
+  // In that mode the extra "what did they mean" step is skipped (Claude's answer does it), so nothing waits on it.
+  const intent = async text => claudeFirst() ? { action: 'none', arg: '' } : intentFull(text);
+  // Your note about yourself, kept short so every chat stays light on your Claude plan.
+  const aboutMe = () => { try { return fs.readFileSync(path.join(root, 'data', 'about-me.md'), 'utf8').replace(/^#.*$/gm, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 2000); } catch { return ''; } };
   async function readJson(req) {
     let body = '';
     for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
@@ -91,6 +101,14 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
   const TOOK = /\b(how long did (that|it|this) take|how long (was|did) (that|it)|why (is|was) (it|that|this|the browser|your browser) (so )?slow|time (that|it))\b/i;
   // "Why are you so laggy": how busy the PC is, and what Jarvis itself is doing right now.
   const LAG = /\b(why (is|are) (you|it|jarvis|my (pc|computer|laptop)|everything) (so )?(laggy|slow|lagging)|(you'?re|it'?s|jarvis is|my (pc|computer) is) (so |really |super )?(laggy|lagging|slow)( again)?|what'?s (using|slowing( down)?) my (pc|computer))\b/i;
+  // "How much Claude have I used": what Jarvis asked Claude for today. Jarvis can't see your plan's own meter.
+  const USAGE = /\b(how much (of my )?claude (have i|did i|did you|has jarvis) (used?|use)|my claude usage|claude usage|how much usage (have i|did i|did you) use|am i (close to|near) (my|the) (claude )?limit)\b/i;
+  function usageReport() {
+    if (!claude || !claude.usage) return "Claude isn't set up in Jarvis.";
+    const u = claude.usage(), n = (u.chat || 0) + (u.web || 0) + (u.background || 0);
+    const bits = [u.chat ? `${u.chat} chat${u.chat === 1 ? '' : 's'}` : '', u.web ? `${u.web} web lookup${u.web === 1 ? '' : 's'}` : '', u.background ? `${u.background} for background work like money ideas` : ''].filter(Boolean);
+    return `${n ? `Today I asked Claude ${n} time${n === 1 ? '' : 's'}: ${bits.join(', ')}.` : "I haven't asked Claude anything today."} ${u.limitedMin ? `Your plan's limit is reached for now, so I'm using my free model for about ${u.limitedMin} more minutes.` : "Quick chats use Claude's smallest model, so they're light."} I can't see your plan's own meter; the Claude app shows it in Settings, under Usage.`;
+  }
   function lagReport() {
     const parts = [];
     if (load) parts.push(`Your processor is at about ${load.cpu()}% and ${100 - load.memFree()}% of memory is in use.`);
@@ -130,6 +148,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     if (noted) { lastSay = noted; return { say: noted, from: 'jarvis' }; }
     if (HEALTH.test(q)) return { say: await health(st), from: 'jarvis' };
     if (LAG.test(q)) { const t = lagReport(); lastSay = t; return { say: t, from: 'jarvis' }; }
+    if (USAGE.test(q)) { const t = usageReport(); lastSay = t; return { say: t, from: 'jarvis' }; }
     if (TOOK.test(q)) { const t = took(); lastSay = t; return { say: t, from: 'jarvis' }; }
     const adv = await advice(q);
     if (adv) { lastSay = adv; return { say: adv, from: 'jarvis' }; }
@@ -142,13 +161,26 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     // Anything current (news, scores, prices, opening hours) or "look it up": Claude searches the web and reads pages.
     if (!say && claude && claude.webAsk && needsWeb(q, lastSay)) { const look = needsWeb(q, lastSay); const w0 = Date.now(); progress.set('web', { label: 'Looking it up online', done: 0, total: 1, what: String(look).slice(0, 70) }); say = await claude.webAsk(look, { model: pickModel(look, { env: process.env }) === 'haiku' ? (process.env.WEB_MODEL || 'haiku') : 'sonnet' }); lastWeb = { at: Date.now(), ms: Date.now() - w0 }; progress.end('web', say ? 'Found it' : 'Nothing found'); if (say) from = 'web'; }
     const cm = pickModel(q, { env: process.env });
+    // Claude first (see claudeFirst): one quick answer that can also carry room commands, which Jarvis then runs.
+    if (!say && claudeFirst()) {
+      const acts = [];
+      const part = onPart ? p => { const [spoken, ...rest] = String(p).split(/ACTION:/i); if (rest.length) acts.push(...rest.map(x => x.trim()).filter(Boolean)); if (spoken.trim()) onPart(spoken.trim()); } : null;
+      let r = await claude.ask(q, { facts, notes: known, about: aboutMe(), history: brain ? brain.history() : [], onPart: part, model: cm });
+      if (r) {
+        for (const m of String(r).matchAll(/ACTION:\s*(.{2,120})$/gim)) if (!acts.includes(m[1].trim())) acts.push(m[1].trim());
+        r = String(r).replace(/ACTION:.*$/gim, '').trim();
+        const done = []; for (const a of acts.slice(0, 3)) { const d = await roomAction(a.split('\n')[0]); if (d) done.push(d); }
+        say = r || done.join(' ') || 'Done.'; from = 'claude';
+        if (done.length && onPart && !r) onPart(say);
+      }
+    }
     // Short questions go to the free model on this PC. Long, open questions go to Claude first when this PC's model
     // writes slowly (a CPU-only PC writes about 5 words a second), so you aren't kept waiting. LONG_CHAT=local keeps it all on your PC.
     const slowPc = brain && brain.speed && brain.speed() > 0 && brain.speed() < Number(process.env.LOCAL_FAST_TPS || 12);
     const longOne = !!(!say && slowPc && claude && !(claude.off && claude.off()) && !/^local$/i.test(process.env.LONG_CHAT || '') && isLongChat(q));
-    if (longOne) { say = await claude.ask(q, { facts, notes: known, history: brain ? brain.history() : [], onPart, model: cm }); if (say) from = 'claude'; }
+    if (longOne) { say = await claude.ask(q, { facts, notes: known, about: aboutMe(), history: brain ? brain.history() : [], onPart, model: cm }); if (say) from = 'claude'; }
     if (!say && brain) { say = await brain.reply(q, facts, known, onPart); from = 'local'; }
-    if (!say && claude && !longOne) { say = await claude.ask(q, { facts, notes: known, history: brain ? brain.history() : [], onPart, model: cm }); from = 'claude'; }
+    if (!say && claude && !longOne) { say = await claude.ask(q, { facts, notes: known, about: aboutMe(), history: brain ? brain.history() : [], onPart, model: cm }); from = 'claude'; }
     if (say && brain && from !== 'local') brain.note(q, say);
     lastSay = say || lastSay; if (say) lastFrom = from;
     return { say, from };
@@ -241,6 +273,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
         return send(res, 200, { say: adviceText(hw, rec, brain && brain.installed ? await brain.installed() : [], brain && brain.available && await brain.available() ? { model: brain.model(), tuned: brain.tuned && brain.tuned(), skippedMyAi: brain.skippedMyAi && brain.skippedMyAi(), speed: brain.speed ? brain.speed() : 0 } : {}), model: (brain && brain.model && brain.model()) || rec.model, ctx: rec.ctx, hw });
       }
       // Voice first: what Jarvis's own matching missed, turned into one safe action (open, close, music, lights...).
+      if (req.method === 'GET' && url.pathname === '/api/brain/mode') return send(res, 200, { claudeFirst: claudeFirst() });
       if (req.method === 'POST' && url.pathname === '/api/intent') {
         const b = await readJson(req);
         return send(res, 200, await intent(String(b.text || '')));

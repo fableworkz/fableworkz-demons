@@ -306,21 +306,24 @@ test('a stuck Claude session is dropped and the old way answers instead', async 
   assert.equal(warm.calls.length, 1, 'not tried again after it got stuck');
 });
 
-test('on a slow PC, long questions go to Claude first and short ones stay on the PC', async () => {
+test('on a slow PC, chat goes to Claude first and the local model is the backup', async () => {
   assert.equal(isLongChat('explain how black holes form'), true);
   assert.equal(isLongChat('what time is it'), false);
   const engine = { summary: () => ({ leaderboard: [], prices: {}, market: { open: false } }) };
   const asked = [];
   const brain = { speed: () => 5.8, reply: async q => { asked.push('local:' + q); return 'Local answer.'; }, note() {}, history: () => [] };
-  const claude = { off: () => false, ask: async q => { asked.push('claude:' + q); return 'Claude answer.'; } };
-  const app = createApp({ engine, root: '.', brain, claude });
+  const claude = { off: () => false, limited: () => 0, ask: async (q, o) => { if (claude.limited()) return null; asked.push('claude:' + q); return o && o.onPart ? 'Claude answer.' : /lights/.test(q) ? 'Sure.\nACTION: make the lights blue' : 'Claude answer.'; } };
+  const lights = { handle: async t => ({ say: `Lights: ${t}.` }) };
+  const app = createApp({ engine, root: '.', brain, claude, lights });
   assert.equal((await askApp(app, 'explain how black holes form')).from, 'claude');
-  assert.equal((await askApp(app, 'whats your favorite color')).from, 'local');
-  assert.deepEqual(asked, ['claude:explain how black holes form', 'local:whats your favorite color']);
-  brain.speed = () => 40; // a fast graphics card keeps everything local
-  assert.equal((await askApp(app, 'explain how stars form')).from, 'local');
-  claude.ask = async () => null; brain.speed = () => 5.8; // Claude can't answer: the PC still does
+  assert.equal((await askApp(app, 'whats your favorite color')).from, 'claude', 'short ones too');
+  const room = await askApp(app, 'can you make it feel like the ocean with the lights');
+  assert.equal(room.say, 'Sure.', 'the command line is not read out'); assert.ok(!/ACTION/.test(room.say));
+  claude.limited = () => 60000; // your plan's limit is reached: the PC answers
   assert.equal((await askApp(app, 'explain how planets form')).from, 'local');
+  claude.limited = () => 0;
+  process.env.CHAT_BRAIN = 'local'; brain.speed = () => 40; // the old way, by choice
+  try { assert.equal((await askApp(app, 'explain how stars form')).from, 'local'); } finally { delete process.env.CHAT_BRAIN; }
 });
 
 test('"how long did that take" says where the time went', async () => {
@@ -349,3 +352,11 @@ test('the local AI can let go of its memory when the PC runs short, but not mid-
   assert.equal(await brain.unload(), false, 'no model picked yet');
 });
 
+
+test('"how much Claude have I used" counts what Jarvis asked for today', async () => {
+  const engine = { summary: () => ({ leaderboard: [], prices: {}, market: { open: false } }) };
+  const claude = { off: () => false, limited: () => 0, ask: async () => null, usage: () => ({ chat: 12, web: 2, background: 3, limitedMin: 0 }) };
+  const r = await askApp(createApp({ engine, root: '.', claude }), 'how much claude have i used');
+  assert.match(r.say, /17 times: 12 chats, 2 web lookups, 3 for background work/);
+  assert.match(r.say, /Settings, under Usage/);
+});

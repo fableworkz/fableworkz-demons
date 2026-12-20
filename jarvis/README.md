@@ -317,3 +317,11 @@ While it works, Claude Code may read and write files in that folder, run ffmpeg 
 
 For when your monitor is off or unplugged. Say "my screen is off" (or "voice only"), and Jarvis reads out anything that would only show in the corner, like a plan that's ready or a money idea, and you answer by voice: "yes" or "no". Cards that need the screen (installing something, a website's "are you human" check, sharing your screen) are read out but can't be answered by voice. Say "the screen's back" to go back to normal. If Windows reports no monitor at all (Jarvis checks every few minutes), it switches to this by itself and back when one is connected.
 
+## Speed and your Claude plan
+
+On a PC with 12 GB of memory or less (or a free AI model that writes slowly), everyday chat goes to Claude's quickest model first: it starts talking in a second or two and can also run room commands like "make it feel like the ocean". The free AI model is the backup, used when Claude isn't set up or your plan's limit is reached, and it's no longer loaded at start. Set `CHAT_BRAIN=local` in .env for the old way, or `CHAT_BRAIN=claude` to always use Claude first.
+
+Quick chats use Claude's smallest model with a short prompt, so they're light on your plan. The money idea hunt waits while you're chatting. "How much Claude have I used" tells you what Jarvis asked Claude for today; your plan's own meter is in the Claude app under Settings, Usage.
+
+When you pick a Claude model, Claude can search the web and read files on this PC, but it can't run commands, change files, send or buy anything. Your note in data/about-me.md (say "edit about me") goes with every chat, the quick ones too. Developer notes moved to DEVNOTES.md.
+

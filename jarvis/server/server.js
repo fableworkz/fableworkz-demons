@@ -1,5 +1,6 @@
 // Local Jarvis trading server. Run from the jarvis folder: node server/server.js
 // Listens on 127.0.0.1 only: the approve endpoint places orders, so it must not be reachable from other machines.
+import os from 'node:os';
 import { createApp } from './app.js';
 import { projectsManager } from './projects.js';
 import { breakdownManager } from './breakdowns.js';
@@ -118,7 +119,7 @@ const opps = opportunities({ root, claude, jbrowser, env });
 // Short on memory: let go of the free AI model and the kept-open Claude session while they're not in use. Both start
 // again by themselves on the next question (a few seconds slower).
 setInterval(() => { if (load.memFree() < 15) { brain.unload().catch(() => {}); if (!claude.off()) claude.stop(); } }, 60000).unref();
-setInterval(() => { if (!load.busy()) opps.tick().catch(e => console.error('Money ideas:', e.message)); }, 5 * 60000); // the hunt itself paces to about one idea every 30 minutes
+setInterval(() => { if (!load.busy() && !claude.chattedWithin(10 * 60000)) opps.tick() /* the money hunt gives way while you're chatting */.catch(e => console.error('Money ideas:', e.message)); }, 5 * 60000); // the hunt itself paces to about one idea every 30 minutes
 setTimeout(() => opps.tick().catch(() => {}), 3 * 60000);
 const agent = inb ? agentRunner({ inb, claude, env }) : null;
 process.on('exit', () => { if (inb) inb.quit(); }); // don't leave Jarvis's browser running after Jarvis closes
@@ -146,7 +147,9 @@ createApp({ engine, root, hw, rec, lights, routines, analysts, chess: null /* Ch
   throw e;
 }).listen(port, '127.0.0.1', async () => {
   console.log(`Jarvis on http://127.0.0.1:${port}  (${live ? 'LIVE MONEY' : 'paper account'}, tracking ${cfg.symbols.join(', ')})`);
-  if (await brain.available()) {
+  const smallPc = os.totalmem() <= 12 * 1024 ** 3 && !/^local$/i.test(env.CHAT_BRAIN || '');
+  if (await brain.available() && smallPc && !claude.off()) console.log(`Free AI model: on (${brain.model()}) as the backup. Chat goes to Claude's quick model first on this PC, so the free model only loads when it's needed (CHAT_BRAIN=local in .env changes that).`);
+  else if (await brain.available()) {
     console.log(`Free AI model: on (${brain.model()}), getting it ready...`);
     brain.warm().then(ok => console.log(ok ? 'Free AI model: ready' : 'Free AI model: slow to start, it will load on the first question'));
   } else console.log('Free AI model: not installed (optional, see README)');
