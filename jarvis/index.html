@@ -2664,10 +2664,14 @@ body.music-min #player{display:none!important}
     catch { music = null; }
     renderMusic();
     renderLyricsNow();
+    // Catch the next song the moment it starts: when this one is about to end, look again just after it does.
+    const left = music && music.playing && music.durationMs ? music.durationMs - musicPos() : Infinity;
+    if (left < 6000) refreshMusic(Math.max(300, left + 350));
   }
   function refreshMusic(ms = 0) { clearTimeout(musicTimer); musicTimer = setTimeout(pollMusic, ms); }
-  setInterval(() => { if (!document.hidden && !lyricsOpen()) pollMusic(); }, 4000);
-  setInterval(() => { if (!document.hidden && lyricsOpen()) pollMusic(); }, 1500); // tighter timing while the lyrics show
+  const lyricsShowing = () => lyricsOpen() || pageBody.classList.contains('stage-on');
+  setInterval(() => { if (!document.hidden && !lyricsShowing()) pollMusic(); }, 4000);
+  setInterval(() => { if (!document.hidden && lyricsShowing()) pollMusic(); }, 1500); // tighter timing while lyrics show (on the main page too), so a new song is caught sooner
   setInterval(tickMusic, 500);
   setTimeout(pollMusic, 0); // after the whole page has started, so every part it touches is ready
   // Where the music plays: a list of your Spotify devices to pick from.
@@ -2820,11 +2824,11 @@ body.music-min #player{display:none!important}
     const newColour = coverRgb.join(',') !== lastRgb; lastRgb = coverRgb.join(',');
     // The lights get the colour at full strength (brightest channel at the top), so the room isn't dim even for a dark cover.
     const top = Math.max(1, ...coverRgb), target = coverRgb.map(v => Math.round(v * 255 / top));
-    // A new song's colour blends in over about 2 seconds, and the beats keep landing during the blend, so nothing jumps.
+    // A new song's colour blends in over about a second, and the beats keep landing during the blend, so nothing jumps.
     const nowT = Date.now();
     if (newColour) { colourFade = { from: colourShown || target, to: target, at: nowT }; }
     let base = target;
-    if (colourFade) { const f = Math.min(1, (nowT - colourFade.at) / 2000), ease = f * f * (3 - 2 * f); base = colourFade.from.map((v, i) => Math.round(v + (colourFade.to[i] - v) * ease)); if (f >= 1) colourFade = null; }
+    if (colourFade) { const f = Math.min(1, (nowT - colourFade.at) / 1000), ease = f * f * (3 - 2 * f); base = colourFade.from.map((v, i) => Math.round(v + (colourFade.to[i] - v) * ease)); if (f >= 1) colourFade = null; }
     colourShown = base;
     const vivid = hueTurn(base, hue).map(v => Math.round(v + (255 - v) * whiten));
     // Eyes barely see the step from 80% to 100% LED power, so "80" is turned into the power that looks 80% as bright.
