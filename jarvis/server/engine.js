@@ -10,6 +10,7 @@ import { seedVariants, evolve, champion, rank } from './evolve.js';
 import { trade, avoids, context, learned } from './learn.js';
 import { startDay, buildReport, dayKey } from './report.js';
 import { newInvest, investTick, investSummary } from './invest.js';
+import { pickStocks } from './picker.js';
 
 export function initialState(cfg, now) {
   const variants = seedVariants();
@@ -42,14 +43,18 @@ export class Engine {
     const now = this.now();
     this.expireProposals(now);
     if (!(await this.broker.isOpen())) {
-      if (state.marketOpen === true) this.closeDay(now); // the market just closed: write the day's report
+      if (state.marketOpen === true) { this.closeDay(now); await this.wrapUp(now); } // the market just closed: write the day's report
       state.marketOpen = false; this.save(state); return;
     }
     state.marketOpen = true;
     if (this.analysts) { try { await this.analysts.maybeRefresh(state.prices); } catch (e) { this.note(`Couldn't check analyst news: ${e.message}`); } }
 
-    const closes = await this.broker.closes(cfg.symbols);
-    for (const sym of cfg.symbols) {
+    const auto = this.autoPaper();
+    const held = await this.broker.positions();
+    await this.maybePick(now, held);
+    const syms = this.universe(held);
+    const closes = await this.broker.closes(syms);
+    for (const sym of syms) {
       const c = closes[sym];
       if (c && c.length) state.prices[sym] = c[c.length - 1];
     }
@@ -64,11 +69,13 @@ export class Engine {
     if (bought.includes('steady')) this.note(`Long-term practice: put $${state.invest.amount} in, split across ${cfg.symbols.join(' and ')}. Next one in ${state.invest.everyDays} days.`);
 
     // Background paper trading: every variant acts on its own simulated money.
+    // With many stocks to choose from, each buy still uses a fair slice of the money (at most 5 slices).
+    const slices = Math.max(cfg.symbols.length, Math.min(syms.length, 5));
     for (const v of state.variants) {
-      for (const sym of cfg.symbols) {
+      for (const sym of syms) {
         const c = closes[sym];
-        if (!c || !c.length) continue;
-        trade(state.portfolios[v.id], v, sym, signal(v, c), state.prices[sym], c, now, { symbols: cfg.symbols.length, costBps: cfg.costBps, gate: (s, side, p, e) => this.gate(s, side, p, e) });
+        if (!c || !c.length || !(state.prices[sym] >= (this.mine(sym, held) ? 0 : 5))) continue;
+        trade(state.portfolios[v.id], v, sym, signal(v, c), state.prices[sym], c, now, { symbols: slices, costBps: cfg.costBps, gate: (s, side, p, e) => this.gate(s, side, p, e) });
       }
     }
 
@@ -76,18 +83,21 @@ export class Engine {
     const champ = champion(state.variants, state.portfolios, state.prices, now, cfg.minAgeMs, cfg.minTrades ?? 0);
     state.championId = champ ? champ.id : null;
     if (champ) {
-      const held = await this.broker.positions();
-      for (const sym of cfg.symbols) {
+      for (const sym of auto ? syms : cfg.symbols) {
         const c = closes[sym];
         if (!c || !c.length) continue;
         const sig = signal(champ, c);
         state.lastSignals[sym] = sig;
-        // The leader's lessons apply to you too: no buy proposal in a setup it has learned loses money.
+        // The leader's lessons apply to you too: no buy in a setup it has learned loses money.
         if (sig === 'buy' && !held[sym]) {
-          if (avoids(champ, context(c, now)) || !this.gate(sym, 'buy', state.prices[sym], null)) state.day.skippedProposals++;
+          if (avoids(champ, context(c, now)) || !this.gate(sym, 'buy', state.prices[sym], null) || (!this.mine(sym, held) && !(state.prices[sym] >= 5))) state.day.skippedProposals++;
+          else if (auto) await this.autoTrade(sym, 'buy', champ, now, held);
           else this.propose(sym, 'buy', champ, now);
         }
-        if (sig === 'sell' && held[sym] > 0) this.propose(sym, 'sell', champ, now, held[sym]);
+        if (sig === 'sell' && held[sym] > 0) {
+          if (auto) await this.autoTrade(sym, 'sell', champ, now, held);
+          else this.propose(sym, 'sell', champ, now, held[sym]);
+        }
       }
     }
 
@@ -97,6 +107,97 @@ export class Engine {
       if (born.length) { state.day.replaced += born.length; this.note(`Swapped out ${born.length} practice bots that did badly for copies of the best ones.`); }
     }
     this.save(state);
+  }
+
+  // Practice orders on their own happen only on the paper account. With a live account, this is always false.
+  autoPaper() { return this.cfg.autoPaper === true && this.broker.live === false; }
+
+  mine(sym, held = {}) {
+    return this.cfg.symbols.includes(sym) || held[sym] > 0 || this.state.variants.some(v => (this.state.portfolios[v.id].positions || {})[sym] > 0);
+  }
+
+  // Today's stocks: your own list, plus what's held, plus the bots' picks.
+  universe(held = {}) {
+    const { state, cfg } = this;
+    const keep = [...Object.keys(held), ...state.variants.flatMap(v => Object.keys(state.portfolios[v.id].positions || {}))];
+    const picks = cfg.pickStocks && state.universe ? state.universe.picked : [];
+    return [...new Set([...cfg.symbols, ...keep, ...picks])];
+  }
+
+  // Picks fresh stocks at the start of each day and once an hour after that.
+  async maybePick(now, held = {}) {
+    const { state, cfg } = this;
+    if (!cfg.pickStocks || !this.broker.mostActive) return;
+    const u = state.universe;
+    if (u && u.day === dayKey(now) && now - u.at < 60 * 60000) return;
+    const r = await pickStocks(this.broker, { base: cfg.symbols, keep: Object.keys(held), max: cfg.maxPicks || 15 });
+    if (!r.picked.length) { if (u) u.at = now; return; }
+    const before = new Set(u ? u.picked : []);
+    const fresh = r.picked.filter(x => !before.has(x));
+    state.universe = { day: dayKey(now), at: now, picked: r.picked, why: r.why };
+    if (fresh.length) this.update('watch', `The practice bots are watching ${r.picked.length} stocks now, picked from today's most traded and biggest movers. New: ${fresh.slice(0, 6).map(x => `${x} (${r.why[x]})`).join(', ')}${fresh.length > 6 ? ` and ${fresh.length - 6} more` : ''}.`);
+  }
+
+  // One update for you, shown in Jarvis.
+  update(kind, text) {
+    const { state } = this;
+    const t = this.now();
+    (state.updates ||= []).push({ id: `u${t.toString(36)}${state.updates.length}`, t, kind, text });
+    if (state.updates.length > 60) state.updates.shift();
+    this.note(text);
+  }
+
+  // Places a practice order on the paper account and says why. Only ever called when autoPaper() is true.
+  async autoTrade(symbol, side, champ, now, held) {
+    const { state, cfg } = this;
+    if (!this.autoPaper()) return; // never on a real-money account
+    const day = state.day;
+    day.auto ||= [];
+    if (day.auto.length >= (cfg.maxAutoTradesPerDay || 20)) return;
+    const last = (state.autoLast ||= {})[symbol];
+    if (last && now - last < 15 * 60000) return; // no flip-flopping on one stock
+    const price = state.prices[symbol];
+    let qty;
+    if (side === 'buy') {
+      if (Object.keys(held).filter(k => held[k] > 0).length >= (cfg.maxPositions || 8)) return;
+      qty = Math.floor(cfg.maxOrderUsd / price);
+    } else qty = held[symbol];
+    if (!(qty >= 1)) return;
+    state.autoLast[symbol] = now;
+    const why = this.whyLine(symbol, side, champ);
+    try {
+      await this.broker.submit({ symbol, qty, side });
+      held[symbol] = side === 'buy' ? qty : 0;
+      day.auto.push({ symbol, side, qty, price, t: now });
+      this.update('trade', `${side === 'buy' ? 'Bought' : 'Sold'} ${qty} ${symbol} at about $${price.toFixed(2)} on the practice account. ${why}`);
+    } catch (e) {
+      this.note(`A practice order for ${symbol} didn't go through: ${e.message}`);
+    }
+  }
+
+  whyLine(symbol, side, champ) {
+    const { state } = this;
+    const pick = state.universe && state.universe.why && state.universe.why[symbol];
+    const ret = returnPct(state.portfolios[champ.id], state.prices);
+    return `Why: my top bot (${describe(champ)}, ${ret >= 0 ? 'up' : 'down'} ${Math.abs(ret).toFixed(1)}% so far) says ${side} now${pick && side === 'buy' ? `, and ${symbol} is ${pick}` : ''}.${this.viewLine(symbol)}`;
+  }
+
+  // At the close: a short wrap-up of the day for you.
+  async wrapUp(now) {
+    const { state } = this;
+    const day = state.day && state.day.key === dayKey(now) ? state.day : null;
+    if (!day || day.wrapped) return;
+    day.wrapped = true;
+    const trades = day.auto || [];
+    const bought = [...new Set(trades.filter(x => x.side === 'buy').map(x => x.symbol))];
+    const sold = [...new Set(trades.filter(x => x.side === 'sell').map(x => x.symbol))];
+    let acct = '';
+    try {
+      const a = this.broker.account ? await this.broker.account() : null;
+      if (a && a.lastEquity > 0) { const d = a.equity - a.lastEquity; acct = ` The practice account ${d >= 0 ? 'is up' : 'is down'} $${Math.abs(d).toFixed(2)} (${(d / a.lastEquity * 100).toFixed(2)}%) today, now worth $${a.equity.toLocaleString('en-US', { maximumFractionDigits: 0 })}.`; }
+    } catch {}
+    const did = trades.length ? `The bots made ${trades.length} practice trade${trades.length === 1 ? '' : 's'}${bought.length ? `, buying ${bought.join(', ')}` : ''}${sold.length ? `${bought.length ? ' and' : ','} selling ${sold.join(', ')}` : ''}.` : 'The bots made no practice trades today.';
+    this.update('wrap', `Today's wrap-up: ${did}${acct} Practice money only, not financial advice.`);
   }
 
   propose(symbol, side, champ, now, heldQty = 0) {
@@ -184,6 +285,9 @@ export class Engine {
       live: !!this.broker.live,
       marketOpen: state.marketOpen ?? null,
       symbols: cfg.symbols,
+      watching: state.universe && state.universe.day === dayKey(now) ? state.universe.picked : [],
+      autoPaper: this.autoPaper(),
+      updates: (state.updates || []).slice(-15),
       prices: state.prices,
       dayOpen: state.day && state.day.key === dayKey(now) ? state.day.open || {} : {},
       signals: state.lastSignals,

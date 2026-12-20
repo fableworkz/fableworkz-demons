@@ -30,7 +30,7 @@ export function alpaca({ keyId, secret, live }) {
       do {
         if (token) q.set('page_token', token);
         const res = await call(data, `/v2/stocks/bars?${q}`);
-        for (const [sym, bars] of Object.entries(res.bars || {})) out[sym].push(...bars.map(b => b.c));
+        for (const [sym, bars] of Object.entries(res.bars || {})) (out[sym] ||= []).push(...bars.map(b => b.c));
         token = res.next_page_token;
       } while (token);
       return out;
@@ -65,6 +65,21 @@ export function alpaca({ keyId, secret, live }) {
       const q = new URLSearchParams({ symbols: symbol, timeframe: '1Day', start, limit: '1000', feed: 'iex' });
       const res = await call(data, `/v2/stocks/bars?${q}`);
       return ((res.bars || {})[symbol] || []).map(b => b.c);
+    },
+    // Alpaca's free screener: the most traded stocks right now, and the day's biggest movers.
+    async mostActive(top = 40) {
+      const res = await call(data, `/v1beta1/screener/stocks/most-actives?by=trades&top=${Math.min(100, top)}`);
+      return ((res && res.most_actives) || []).map(x => ({ symbol: String(x.symbol || ''), trades: Number(x.trade_count) || 0, volume: Number(x.volume) || 0 }));
+    },
+    async movers(top = 20) {
+      const res = await call(data, `/v1beta1/screener/stocks/movers?top=${Math.min(50, top)}`);
+      const m = x => ({ symbol: String(x.symbol || ''), pct: Number(x.percent_change) || 0, price: Number(x.price) || 0 });
+      return { gainers: ((res && res.gainers) || []).map(m), losers: ((res && res.losers) || []).map(m) };
+    },
+    // Account value, for the daily wrap-up.
+    async account() {
+      const a = await call(trading, '/v2/account');
+      return { equity: Number(a.equity) || 0, lastEquity: Number(a.last_equity) || 0, cash: Number(a.cash) || 0 };
     },
     // Returns { SYMBOL: qty } for shares held in the account.
     async positions() {

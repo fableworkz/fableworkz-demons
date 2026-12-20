@@ -74,6 +74,10 @@
   .repbtn:hover { background: rgba(82,228,255,.18); border-color: var(--c); }
   #stocks h4 { font: 600 13px var(--hud); letter-spacing: .08em; color: var(--muted); margin: 6px 0 4px; }
   #stocks .lb { font-size: 12.5px; line-height: 1.6; color: var(--muted); }
+  #botFeed { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+  #botFeed .watch { margin: 0 0 2px; }
+  #botFeed .bt { font-size: 12.5px; line-height: 1.4; color: var(--text, #fff); display: grid; grid-template-columns: 58px 1fr; gap: 6px; }
+  #botFeed .bt span { color: var(--muted, rgba(255,255,255,.55)); font-variant-numeric: tabular-nums; }
   #stocks .lb .champ { color: var(--ice); }
   .prop { border: 1px solid rgba(255,181,71,.6); padding: 10px; margin: 8px 0; background: rgba(255,181,71,.07); }
   .prop .act { display: flex; gap: 8px; margin-top: 8px; }
@@ -835,10 +839,11 @@ body.lite .appScreen::before,body.lite .appScreen::after,body.lite .asGlyph{anim
     <div id="market" class="note" style="margin-top:0">Start it with: npm start</div>
     <div id="quotes"></div>
     <div id="props"></div>
+    <div id="botFeed" aria-live="polite"></div>
     <div class="btns"><button id="chartBtn" class="repbtn">Live chart</button><button id="reportBtn" class="repbtn">Today's report</button></div>
     <h4>Practice bots</h4>
     <div id="board" class="lb">--</div>
-    <div class="note">Every real buy and sell needs your click. Practice only, not financial advice.</div>
+    <div class="note" id="tradeNote">Every real buy and sell needs your click. Practice only, not financial advice.</div>
   </section>
   <section id="invest" class="panel" aria-label="Long-term investing">
     <h2>Long-term investing <span class="tag">practice</span></h2>
@@ -1340,6 +1345,7 @@ body.lite .appScreen::before,body.lite .appScreen::after,body.lite .asGlyph{anim
     if (/\b(stop|turn off|unsync|don'?t) (syncing |sync )?(my |the )?lights?( with the music| following the music)?\b.*\b(music|sync|song)|\bstop syncing (my |the )?lights\b|\bmusic lights? off\b|\blights back to normal\b/.test(q)) { setLightSync(false); return say('Okay, your lights are back to normal and will stay put.'); }
     if (/\b(find|look for|search for|get|give)( me)?( some| new| more)? (ways|ideas|ways? to|side hustles?)\b.*\b(money|cash|income|side hustle)\b|\bhow (can|could) i (make|earn) (some |more |extra )?money\b|\bmake me (some )?money\b/.test(q)) { openMoney(true); return say("I'll look for a few ideas. They'll be in Money ideas. I only suggest; you decide everything."); }
     if (/^\W*(open|show|pull up)( me)?( my| the)? money ideas\W*$|^\W*money ideas\W*$/.test(q)) { openMoney(); return; }
+    if (/\b(what|which) stocks?\b.*\b(watching|trading|picked|pick|looking at|buying)\b|\bwhat (are|is) (the |my )?(practice |trading )?bots? (doing|up to|trading|buying)\b|\bhow (are|is) (the |my )?(practice |trading )?bots? doing\b/.test(q)) return say(botsReply());
     if (/\b(song|music) (quiz|game|guessing)\b|\bguess the song\b|\bplay (a |the )?(song|music) (quiz|game)\b/.test(q)) { startQuiz(); return; }
     if (/\bchess puzzles?\b|\bpuzzle of the day\b/.test(q)) { if (window.jarvisChess) window.jarvisChess.puzzles(); return; }
     { const sm = q.match(/\b(?:write|make|draft|give me)(?: me)?(?: a| an)? (?:tiktok|video|short|reel|youtube short)? ?script(?: for a video)?(?: about| on| for)? (.+)$/); if (sm && sm[1].trim().length > 2) { openScript(raw.slice(raw.length - sm[1].length).trim()); return say("Writing it now. It'll be in Script helper."); } }
@@ -2990,6 +2996,7 @@ body.lite .appScreen::before,body.lite .appScreen::after,body.lite .asGlyph{anim
       </div>`).join('');
 
     renderInvest(s.invest);
+    renderBots(s);
 
     $('board').innerHTML = s.leaderboard.slice(0, 6).map(r =>
       `<div class="${r.id === s.championId ? 'champ' : ''}">${r.id === s.championId ? '&#9733; ' : ''}${r.returnPct >= 0 ? '+' : ''}${r.returnPct.toFixed(2)}% · ${esc(r.desc)} · gen ${r.generation}${r.avoids ? ` · avoids ${r.avoids}` : ''}${r.eligible ? '' : ' (warming up)'}</div>`
@@ -3005,6 +3012,34 @@ body.lite .appScreen::before,body.lite .appScreen::after,body.lite .asGlyph{anim
       announced.add(p.id);
       say(`Sir, I would like to ${p.side} ${p.qty} shares of ${p.symbol} at about ${Math.round(p.price)} dollars. Approve it on screen if you agree.`);
     }
+  }
+
+  // What the practice bots are doing: the stocks they picked today and their latest practice trades.
+  // New trades and the day's wrap-up also show up in the conversation, once each.
+  const shortTrade = t => String(t).split(' Why:')[0];
+  function renderBots(s) {
+    const w = s.watching || [], ups = (s.updates || []).filter(u => u.kind === 'trade').slice(-3).reverse();
+    $('botFeed').innerHTML = (w.length ? `<div class="note watch">Watching today: ${w.map(esc).join(', ')}</div>` : '')
+      + ups.map(u => `<div class="bt" title="${esc(u.text)}"><span>${esc(new Date(u.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}</span>${esc(shortTrade(u.text))}</div>`).join('');
+    if (s.autoPaper) $('tradeNote').textContent = 'On the practice account the top bot picks stocks and trades by itself, and tells you why. Real-money trades always need your click. Not financial advice.';
+    botUpdates(s.updates);
+  }
+  function botUpdates(list) {
+    if (!Array.isArray(list)) return;
+    let seen = null; try { seen = localStorage.getItem('jarvis_bot_seen'); } catch {}
+    const latest = list.length ? list[list.length - 1].t : 1;
+    if (seen == null) { try { localStorage.setItem('jarvis_bot_seen', String(latest)); } catch {} return; } // first visit: start fresh
+    const fresh = list.filter(u => u.t > Number(seen));
+    if (!fresh.length) return;
+    try { localStorage.setItem('jarvis_bot_seen', String(latest)); } catch {}
+    for (const u of fresh.slice(-5)) addLog(u.text, 'ai');
+  }
+  function botsReply() {
+    const s = tstate; if (!s) return "The trading part isn't running right now.";
+    const w = s.watching || [], ups = (s.updates || []).filter(u => u.kind === 'trade').slice(-2);
+    const a = w.length ? `Today the practice bots are watching ${w.slice(0, 8).join(', ')}${w.length > 8 ? ` and ${w.length - 8} more` : ''}.` : `The practice bots are watching ${(s.symbols || []).join(' and ')} for now; they pick more once the market opens.`;
+    const b = ups.length ? ' Latest: ' + ups.map(u => shortTrade(u.text)).join(' ') : ' No practice trades yet today.';
+    return a + b + ' Practice money only.';
   }
 
   // Long-term practice investing panel

@@ -37,6 +37,14 @@ export function makeCfg(env) {
     investAmount: Number(env.INVEST_AMOUNT || 500), // put in this much each time
     investEveryDays: Number(env.INVEST_EVERY_DAYS || 7),
     tickMs: 60000,
+    // The practice bots pick their own stocks each day (most traded and biggest movers), on top of TICKERS.
+    pickStocks: env.PICK_STOCKS !== 'off',
+    maxPicks: Number(env.MAX_PICKS || 15),
+    // On the paper (practice) account only, the top bot places its own practice orders and tells you why.
+    // With ALPACA_LIVE=true this never happens: every real-money trade still waits for your yes in the app.
+    autoPaper: env.AUTO_PAPER !== 'off',
+    maxAutoTradesPerDay: Number(env.MAX_AUTO_TRADES_PER_DAY || 20),
+    maxPositions: Number(env.MAX_POSITIONS || 8),
   };
 }
 
