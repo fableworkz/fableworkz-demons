@@ -6,13 +6,13 @@
 import { signal, describe } from './strategy.js';
 import { newPortfolio, returnPct } from './paper.js';
 import { trade, learned } from './learn.js';
-import { mutate, rank } from './evolve.js';
+import { mutate, rank, explorer } from './evolve.js';
 
 const LOOKBACK = 200;
 const clone = v => JSON.parse(JSON.stringify(v));
 
 // history: { SYMBOL: [{ t, c }, ...] } oldest first.
-export function nightTrain(state, cfg, history, now, { rand = Math.random, extra = 6, maxSwaps = 2, margin = 0.25 } = {}) {
+export function nightTrain(state, cfg, history, now, { rand = Math.random, extra = 6, explore = 2, maxSwaps = 2, margin = 0.25 } = {}) {
   const syms = Object.keys(history).filter(s => (history[s] || []).length);
   const byTime = new Map();
   for (const s of syms) for (const b of history[s]) { if (!byTime.has(b.t)) byTime.set(b.t, {}); byTime.get(b.t)[s] = b.c; }
@@ -23,6 +23,8 @@ export function nightTrain(state, cfg, history, now, { rand = Math.random, extra
   const live = rank(state.variants, state.portfolios, state.prices || {}, now, 0, 0).map(r => r.v);
   const runs = state.variants.map(v => ({ v: clone(v), orig: v, isNew: false }));
   for (let i = 0; i < extra; i++) { const parent = live[i % Math.min(3, live.length)]; runs.push({ v: clone(mutate(parent, rand)), orig: null, isNew: true }); }
+  // Plus a couple of brand-new random strategies of any kind, so fresh ideas keep getting a fair test.
+  for (let i = 0; i < explore; i++) runs.push({ v: clone(explorer(rand)), orig: null, isNew: true });
   const before = new Map(runs.map(r => [r.v.id, learned(r.v).length]));
   for (const r of runs) r.pf = newPortfolio(cfg.paperCash, times[0]);
 

@@ -18,9 +18,9 @@ test('the market closing writes a daily report covering every strategy', async (
   const r = eng.report();
   assert.equal(r.final, true);
   assert.equal(r.date, '2026-12-18');
-  assert.equal(r.rows.length, 8);
+  assert.equal(r.rows.length, 12);
   assert.match(r.text, /^Here's your report for Friday, December 18\./);
-  assert.match(r.text, /of my 8 practice bots made money today/);
+  assert.match(r.text, /of my 12 practice bots made money today/);
   assert.match(r.text, /practice money, not real money/);
   assert.equal(state.reports.length, 1);
   await eng.tick(); // still closed: no second report

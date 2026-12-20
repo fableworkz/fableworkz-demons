@@ -5,14 +5,19 @@
 //   4. every so often, evolve the population
 // No order reaches the broker until approve() is called with a proposal id.
 import { signal, describe } from './strategy.js';
-import { newPortfolio, returnPct, value } from './paper.js';
-import { seedVariants, evolve, champion, rank } from './evolve.js';
+import { newPortfolio, returnPct, value, track } from './paper.js';
+import { seedVariants, evolve, champion, rank, addMissingKinds } from './evolve.js';
+import { committeeVote, COMMITTEE } from './committee.js';
+import { KIND_NAMES } from './strategy.js';
 import { trade, avoids, context, learned, lessonText } from './learn.js';
 import { startDay, buildReport, dayKey } from './report.js';
 import { newInvest, investTick, investSummary } from './invest.js';
 import { pickStocks } from './picker.js';
 import { advise } from './analysts.js';
 import { nightTrain, nightLine } from './night.js';
+
+// Share of closed practice trades that made money, or null before any.
+export function winRate(pf) { const n = (pf.wins || 0) + (pf.losses || 0); return n ? Math.round(100 * (pf.wins || 0) / n) : null; }
 
 export function initialState(cfg, now) {
   const variants = seedVariants();
@@ -23,6 +28,12 @@ export function initialState(cfg, now) {
 export class Engine {
   constructor({ broker, cfg, state, save = () => {}, now = () => Date.now(), analysts = null }) {
     Object.assign(this, { broker, cfg, state, save, now, analysts });
+    // Bots from before the newer kinds (RSI, breakout, MACD) existed get one of each, and the committee joins.
+    if (state && state.variants) {
+      const added = addMissingKinds(state, newPortfolio, cfg.paperCash, now());
+      if (added.length) this.note(`New kinds of practice bots joined: ${added.map(v => describe(v)).join('; ')}.`);
+      state.committee ||= { pf: newPortfolio(cfg.paperCash, now()), lessons: {}, votes: {} };
+    }
   }
 
   // Before a buy or a sell, the bots check what analysts and the news say (see analysts.js).
@@ -81,7 +92,23 @@ export class Engine {
         if (!c || !c.length || !(state.prices[sym] >= (this.mine(sym, held) ? 0 : 5))) continue;
         trade(state.portfolios[v.id], v, sym, signal(v, c), state.prices[sym], c, now, { symbols: slices, costBps: cfg.costBps, gate: (s, side, p, e) => this.gate(s, side, p, e) });
       }
+      track(state.portfolios[v.id], state.prices);
     }
+
+    // The committee: acts only when most of the best bots agree.
+    state.committee ||= { pf: newPortfolio(cfg.paperCash, now), lessons: {}, votes: {} };
+    const ranked = rank(state.variants, state.portfolios, state.prices, now, cfg.minAgeMs, cfg.minTrades ?? 0);
+    const panel = (ranked.filter(r => r.eligible).length >= 3 ? ranked.filter(r => r.eligible) : ranked).map(r => r.v);
+    const cv = { ...COMMITTEE, lessons: state.committee.lessons };
+    for (const sym of syms) {
+      const c = closes[sym];
+      if (!c || !c.length || !(state.prices[sym] >= (this.mine(sym, held) ? 0 : 5))) continue;
+      const vote = committeeVote(panel, c);
+      state.committee.votes[sym] = vote;
+      trade(state.committee.pf, cv, sym, vote.sig, state.prices[sym], c, now, { symbols: slices, costBps: cfg.costBps, gate: (s, side, p, e) => this.gate(s, side, p, e) });
+    }
+    state.committee.lessons = cv.lessons || {};
+    track(state.committee.pf, state.prices);
 
     // The current champion proposes trades for the real account.
     const champ = champion(state.variants, state.portfolios, state.prices, now, cfg.minAgeMs, cfg.minTrades ?? 0);
@@ -329,10 +356,14 @@ export class Engine {
       championId: state.championId,
       leaderboard: rank(state.variants, state.portfolios, state.prices, now, cfg.minAgeMs, cfg.minTrades ?? 0).map(r => ({
         id: r.v.id, desc: describe(r.v), generation: r.v.generation,
-        returnPct: +r.ret.toFixed(3), trades: state.portfolios[r.v.id].trades, eligible: r.eligible, avoids: learned(r.v).length, lessons: learned(r.v).slice(0, 4).map(lessonText),
+        returnPct: +r.ret.toFixed(3), score: +r.score.toFixed(3), kindName: KIND_NAMES[r.v.kind] || r.v.kind,
+        winRate: winRate(state.portfolios[r.v.id]), maxDD: +((state.portfolios[r.v.id].maxDD || 0) * 100).toFixed(2), stops: state.portfolios[r.v.id].stops || 0, takes: state.portfolios[r.v.id].takes || 0,
+        trades: state.portfolios[r.v.id].trades, eligible: r.eligible, avoids: learned(r.v).length, lessons: learned(r.v).slice(0, 4).map(lessonText),
         kind: r.v.kind, value: +value(state.portfolios[r.v.id], state.prices).toFixed(2), startCash: state.portfolios[r.v.id].startCash,
         holding: { ...state.portfolios[r.v.id].positions },
       })),
+      committee: state.committee ? { returnPct: +returnPct(state.committee.pf, state.prices).toFixed(3), trades: state.committee.pf.trades, winRate: winRate(state.committee.pf), maxDD: +((state.committee.pf.maxDD || 0) * 100).toFixed(2),
+        holding: { ...state.committee.pf.positions }, votes: state.committee.votes || {}, value: +value(state.committee.pf, state.prices).toFixed(2) } : null,
       proposals: state.proposals.slice(-20).reverse(),
       log: state.log.slice(-20).reverse(),
       lastReport: (state.reports || []).slice(-1)[0] || null,

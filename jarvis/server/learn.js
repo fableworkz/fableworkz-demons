@@ -39,6 +39,10 @@ export function avoids(variant, key) {
 // Same as paper.step, plus remembering and learning. Returns what happened: 'bought', 'sold', 'skipped' or 'none'.
 export function trade(pf, variant, symbol, sig, price, closes, t, opts) {
   const held = pf.positions[symbol] || 0;
+  // Each bot's own stop-loss and take-profit come first: they sell whatever the signal or the news say.
+  let forced = false;
+  const e0 = held > 0 && pf.entries && pf.entries[symbol];
+  if (e0 && ((variant.stop && price <= e0.price * (1 - variant.stop)) || (variant.take && price >= e0.price * (1 + variant.take)))) { sig = 'sell'; forced = true; }
   if (sig === 'buy' && held === 0) {
     const key = context(closes, t);
     if (avoids(variant, key)) { pf.skipped = (pf.skipped || 0) + 1; return 'skipped'; }
@@ -48,7 +52,7 @@ export function trade(pf, variant, symbol, sig, price, closes, t, opts) {
     return 'none';
   }
   if (sig === 'sell' && held > 0) {
-    if (opts.gate && !opts.gate(symbol, 'sell', price, pf.entries && pf.entries[symbol] ? pf.entries[symbol].price : null)) return 'held'; // analysts and news say keep it
+    if (!forced && opts.gate && !opts.gate(symbol, 'sell', price, pf.entries && pf.entries[symbol] ? pf.entries[symbol].price : null)) return 'held'; // analysts and news say keep it
     step(pf, symbol, sig, price, opts);
     const entry = pf.entries && pf.entries[symbol];
     if (entry) {
@@ -56,6 +60,8 @@ export function trade(pf, variant, symbol, sig, price, closes, t, opts) {
       const result = (price * (1 - c)) / (entry.price * (1 + c)) - 1;
       const l = ((variant.lessons ||= {})[entry.key] ||= { n: 0, sum: 0 });
       l.n++; l.sum += result;
+      if (result > 0) pf.wins = (pf.wins || 0) + 1; else pf.losses = (pf.losses || 0) + 1;
+      if (forced) { if (result > 0) pf.takes = (pf.takes || 0) + 1; else pf.stops = (pf.stops || 0) + 1; }
       delete pf.entries[symbol];
     }
     return 'sold';

@@ -23,7 +23,7 @@ test('practice on past prices leaves the live practice money alone and reports w
   for (const id of ids) state.portfolios[id].positions = { NVDA: 3 }; // live holdings
   let seed = 1; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const r = nightTrain(state, cfg, hist(['NVDA', 'AMD']), 1e12, { rand, margin: -100 });
-  assert.equal(r.tested, ids.length + 6);
+  assert.equal(r.tested, ids.length + 6 + 2, "plus two fresh random strategies");
   assert.equal(r.days, 10); assert.equal(r.symbols, 2);
   assert.ok(r.swapped.length <= 2);
   assert.equal(state.variants.length, ids.length, 'same number of strategies');

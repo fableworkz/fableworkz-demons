@@ -16,13 +16,19 @@ export function startDay(state, now) {
 
 // Short names that sound right out loud.
 export function spokenName(v) {
-  return v.kind === 'momentum' ? `momentum ${v.fast} over ${v.slow}` : `mean reversion ${v.slow}`;
+  return v.kind === 'momentum' ? `momentum ${v.fast} over ${v.slow}` : v.kind === 'meanrev' ? `mean reversion ${v.slow}` : v.kind === 'rsi' ? `RSI ${v.slow}` : v.kind === 'breakout' ? `breakout ${v.slow}` : v.kind === 'macd' ? `MACD ${v.fast} over ${v.slow}` : String(v.kind);
 }
 
 const pct = x => Math.abs(x) < 0.005 ? 'flat' : `${x > 0 ? 'up' : 'down'} ${Math.abs(x).toFixed(2)} percent`;
 const cap = s => s[0].toUpperCase() + s.slice(1);
 // What each kind of bot does, in everyday words.
-const plainKind = r => r.kind === 'momentum' ? 'trend follower, which buys when a price keeps rising' : 'bargain hunter, which buys after a price drops';
+const plainKind = r => ({
+  momentum: 'trend follower, which buys when a price keeps rising',
+  meanrev: 'bargain hunter, which buys after a price drops',
+  rsi: 'RSI bot, which buys when a stock has been sold too hard and sells when it has been bought too hard',
+  breakout: 'breakout bot, which buys when a price breaks above its recent high',
+  macd: 'MACD bot, which buys when a price starts turning up',
+}[r.kind] || 'practice bot');
 
 export function buildReport(state, cfg, now, { final = false } = {}) {
   const day = state.day && state.day.key === dayKey(now) ? state.day : null;
@@ -64,8 +70,12 @@ export function buildReport(state, cfg, now, { final = false } = {}) {
     lines.push(champ ? `I follow my top bot, a ${plainKind(champ)}, when I suggest trades. It's ${pp(champ.totalPct)} since it started.`
       : `None of my bots has a long enough track record yet, so I'm not suggesting any trades.`);
   }
+  if (state.committee && state.committee.pf && state.committee.pf.trades) {
+    const c = state.committee.pf, cp = (value(c, state.prices) / c.startCash - 1) * 100;
+    lines.push(`The committee, which only trades when most of my best bots agree, is ${pp(cp)} since it started.`);
+  }
   const learnedTotal = rows.reduce((n, r) => n + r.avoids, 0);
-  if (learnedTotal) lines.push(`They've learned to skip ${learnedTotal} kinds of trades that lost money before.`);
+  if (learnedTotal) lines.push(`They've learned to skip ${learnedTotal} ${learnedTotal === 1 ? 'kind' : 'kinds'} of trades that lost money before.`);
   if (day && day.replaced) lines.push(`I swapped out ${day.replaced} bots that were doing badly for copies of the best ones.`);
   if (day) lines.push(todays.length ? `I suggested ${todays.length} real trades today, and you said yes to ${approved}.` : `I didn't suggest any real trades today.`);
   lines.push('This is not financial advice.');

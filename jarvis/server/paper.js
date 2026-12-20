@@ -31,6 +31,14 @@ export function value(pf, prices) {
   return v;
 }
 
+// The worst drop from a high so far (0.05 = it once fell 5% from its best), updated as prices move.
+export function track(pf, prices) {
+  const v = value(pf, prices);
+  if (!(v > 0)) return;
+  pf.peak = Math.max(pf.peak || pf.startCash, v);
+  pf.maxDD = Math.max(pf.maxDD || 0, (pf.peak - v) / pf.peak);
+}
+
 export function returnPct(pf, prices) {
   return (value(pf, prices) / pf.startCash - 1) * 100;
 }

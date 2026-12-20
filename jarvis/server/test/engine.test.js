@@ -56,8 +56,8 @@ test('evolve keeps the best and replaces the worst', () => {
   const best = state.variants[state.variants.length - 1].id;
   const worst = state.variants[0].id;
   const born = evolve(state, {}, 1, cfg);
-  assert.equal(born.length, 4);
-  assert.equal(state.variants.length, 8);
+  assert.equal(born.length, 6);
+  assert.equal(state.variants.length, 12);
   assert.ok(state.variants.some(v => v.id === best));
   assert.ok(!state.variants.some(v => v.id === worst));
 });
@@ -176,7 +176,7 @@ test('warm-up replays history, evolves, and never proposes trades', async () => 
   assert.ok(r.champion, 'expected a champion after practice');
   assert.equal(state.proposals.length, 0);
   assert.ok(state.warmedUp && state.prices.ANT && state.prices.NVDA);
-  assert.equal(state.variants.length, 8);
+  assert.equal(state.variants.length, 12);
 });
 
 test('warm-up with no history changes nothing', async () => {
@@ -184,4 +184,67 @@ test('warm-up with no history changes nothing', async () => {
   const state = initialState(cfg, 0);
   assert.deepEqual(warmup(state, cfg, {}), { days: 0, minutes: 0, champion: null });
   assert.equal(state.warmedUp, undefined);
+});
+
+test('new kinds of bots give real signals, and each has its own stop-loss and take-profit', async () => {
+  const { signal, rsi, ema, describe } = await import('../strategy.js');
+  const up = Array.from({ length: 80 }, (_, i) => 100 + i), down = up.slice().reverse();
+  assert.ok(rsi(up, 14) > 90 && rsi(down, 14) < 10);
+  assert.ok(Math.abs(ema(Array(30).fill(5), 10) - 5) < 1e-9);
+  assert.equal(signal({ kind: 'rsi', slow: 14, threshold: 20 }, down), 'buy', 'sold too hard');
+  assert.equal(signal({ kind: 'rsi', slow: 14, threshold: 20 }, up), 'sell', 'bought too hard');
+  const flatThenPop = [...Array(40).fill(100), 103];
+  assert.equal(signal({ kind: 'breakout', fast: 10, slow: 30, threshold: 0.001 }, flatThenPop), 'buy');
+  assert.equal(signal({ kind: 'breakout', fast: 10, slow: 30, threshold: 0.001 }, [...Array(40).fill(100), 97]), 'sell');
+  const bend = [...Array.from({ length: 60 }, (_, i) => 100 - i * 0.2), ...Array.from({ length: 15 }, (_, i) => 88 + i * 0.8)];
+  assert.equal(signal({ kind: 'macd', fast: 12, slow: 26, threshold: 0.0002 }, bend), 'buy', 'turning up');
+  assert.match(describe({ kind: 'rsi', slow: 14, threshold: 20, stop: 0.02, take: 0.03 }), /RSI 14 bars, buys under 30, sells over 70, stop-loss 2\.0%, take profit at 3\.0%/);
+  for (const k of ['rsi', 'breakout', 'macd']) { const s = seedVariants().find(v => v.kind === k); for (let i = 0; i < 30; i++) { const c = mutate(s); assert.ok(c.stop >= 0.005 && c.stop <= 0.06 && c.take >= 0.01 && c.take <= 0.12, k); } }
+});
+
+test('a stop-loss or take-profit sells even when the signal says hold, and wins and losses are counted', async () => {
+  const { trade } = await import('../learn.js');
+  const { newPortfolio } = await import('../paper.js');
+  const v = { id: 'x', kind: 'rsi', stop: 0.02, take: 0.04, lessons: {} };
+  const pf = newPortfolio(1000, 0), closes = Array(40).fill(100), opts = { symbols: 1, costBps: 0, gate: () => false };
+  pf.positions.ANT = 5; pf.cash = 500; pf.entries = { ANT: { price: 100, key: 'flat/calm/midday' } };
+  assert.equal(trade(pf, v, 'ANT', 'hold', 98.5, closes, 0, opts), 'none', 'down 1.5%: still in');
+  assert.equal(trade(pf, v, 'ANT', 'hold', 97.9, closes, 0, opts), 'sold', 'down 2.1%: the stop-loss sells, even though the news says hold');
+  assert.equal(pf.stops, 1); assert.equal(pf.losses, 1);
+  pf.positions.ANT = 5; pf.entries = { ANT: { price: 100, key: 'k' } };
+  assert.equal(trade(pf, v, 'ANT', 'hold', 104.5, closes, 0, opts), 'sold'); assert.equal(pf.takes, 1); assert.equal(pf.wins, 1);
+});
+
+test('ranked by steady results: a bot that fell hard ranks below a steadier one with a bit less return', async () => {
+  const { score } = await import('../evolve.js');
+  assert.ok(score(3, 0.01) > score(4, 0.06));
+  const { track, newPortfolio } = await import('../paper.js');
+  const pf = newPortfolio(1000, 0); pf.positions.A = 10; pf.cash = 0;
+  track(pf, { A: 100 }); track(pf, { A: 80 }); track(pf, { A: 110 });
+  assert.equal(Math.round(pf.maxDD * 100), 20); assert.equal(pf.peak, 1100);
+});
+
+test('the committee acts only when most of the best bots agree', async () => {
+  const { committeeVote } = await import('../committee.js');
+  const up = Array.from({ length: 80 }, (_, i) => 100 + i);
+  const buyers = [{ kind: 'momentum', fast: 5, slow: 20, threshold: 0.001 }, { kind: 'momentum', fast: 3, slow: 15, threshold: 0.0005 }, { kind: 'momentum', fast: 10, slow: 30, threshold: 0.002 }];
+  const sellers = [{ kind: 'rsi', slow: 14, threshold: 20 }, { kind: 'meanrev', slow: 20, threshold: 1 }];
+  assert.equal(committeeVote([...buyers, ...sellers], up).sig, 'buy', 'the 3 best say buy');
+  assert.equal(committeeVote([...sellers, ...buyers], up).sig, 'hold', 'split down the middle: no trade');
+});
+
+test('an old population gets the new kinds and the committee, and the committee trades on practice money only', async () => {
+  const cfg = { symbols: ['ANT'], paperCash: 1000, minAgeMs: 0, minTrades: 0, costBps: 0, evolveEveryTicks: 999, proposalTtlMs: 1e9 };
+  const old = initialState(cfg, 0);
+  old.variants = old.variants.filter(v => ['momentum', 'meanrev'].includes(v.kind));
+  const up = Array.from({ length: 80 }, (_, i) => 100 + i);
+  const orders = [];
+  const broker = { live: false, isOpen: async () => true, closes: async () => ({ ANT: up }), positions: async () => ({}), submit: async o => { orders.push(o); return {}; } };
+  const eng = new Engine({ broker, cfg, state: old, now: () => 1000 });
+  assert.ok(['rsi', 'breakout', 'macd'].every(k => old.variants.some(v => v.kind === k)));
+  await eng.tick();
+  const sum = eng.summary();
+  assert.ok(sum.committee && sum.committee.votes.ANT);
+  assert.ok(sum.leaderboard.every(r => 'winRate' in r && 'maxDD' in r && r.kindName));
+  assert.equal(orders.length, 0, 'nothing reached a broker');
 });
