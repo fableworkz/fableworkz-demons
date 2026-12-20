@@ -86,3 +86,24 @@ test('organizes downloads into folders without deleting, and can undo it', async
   assert.match((await d.handle('undo that')).say, /Put 3 files back/);
   assert.ok(fs.existsSync(path.join(dl, 'b.pdf')) && fs.existsSync(path.join(dl, 'setup.exe')));
 });
+
+test('a "prove you are human" check pauses Jarvis and asks you; it never tries to solve it', async () => {
+  const { isCheck } = await import('../agent.js');
+  assert.ok(isCheck('https://www.google.com/sorry/index', ''));
+  assert.ok(isCheck('https://x.com', 'Please verify you are human to continue'));
+  assert.ok(!isCheck('https://x.com', 'Game jam rules'));
+  const log = [];
+  let checking = true;
+  const inb = { ...fakeInb(log), pageText: async () => checking ? 'Our systems have detected unusual traffic. I\'m not a robot' : 'Jam rules', state: () => ({ url: 'https://jam.example', title: 'Jam' }) };
+  const seen = [];
+  const plan = ['{"action":"done","summary":"Found the rules."}'];
+  const runner = agentRunner({ inb, claude: { think: async () => { assert.equal(checking, false, 'no step is taken while the check is up'); return plan.shift(); } }, env: {} });
+  const p = runner.run({ goal: 'g', start: 'https://jam.example', onCheck: u => seen.push(u) });
+  await new Promise(r => setTimeout(r, 50));
+  assert.deepEqual(seen, ['https://jam.example']); assert.ok(runner.lastCheck());
+  assert.ok(log.some(x => x[0] === 'working' && x[1] === true));
+  checking = false; runner.resume();
+  const r = await p;
+  assert.match(r.say, /Found the rules/);
+  assert.ok(!log.some(x => x[0] === 'click'), 'never clicked the check');
+});

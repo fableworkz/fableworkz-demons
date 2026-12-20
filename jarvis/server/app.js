@@ -323,11 +323,12 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
         if (!agent) return send(res, 200, { say: "I can't work in my browser right now." });
         const g = String(goal || '').slice(0, 400);
         if (!g) return send(res, 200, { say: 'Tell me what to do.' });
-        agent.run({ goal: g, start: `https://www.google.com/search?q=${encodeURIComponent(g.slice(0, 120))}` }).then(r => { lastAgent = { at: Date.now(), say: r.say }; }).catch(() => {});
+        agent.run({ goal: g, start: `https://html.duckduckgo.com/html/?q=${encodeURIComponent(g.slice(0, 120))}` }).then(r => { lastAgent = { at: Date.now(), say: r.say }; }).catch(() => {});
         return send(res, 200, { say: "On it. Watch my browser if you like; I'll tell you what I find.", working: true });
       }
       if (req.method === 'POST' && url.pathname === '/api/agent/stop') { if (agent) agent.stop(); return send(res, 200, { say: 'Stopping.' }); }
-      if (req.method === 'GET' && url.pathname === '/api/agent/result') { const r = lastAgent && lastAgent.at > (Number(url.searchParams.get('since')) || 0) ? lastAgent : null; return send(res, 200, { result: r, busy: !!(agent && agent.busy()) }); }
+      if (req.method === 'GET' && url.pathname === '/api/agent/result') { const since = Number(url.searchParams.get('since')) || 0, r = lastAgent && lastAgent.at > since ? lastAgent : null, c = agent && agent.lastCheck(); return send(res, 200, { result: r, busy: !!(agent && agent.busy()), check: c && c.at > since ? c : null }); }
+      if (req.method === 'POST' && url.pathname === '/api/agent/continue') { if (agent) agent.resume(); return send(res, 200, { ok: true }); }
       if (url.pathname.startsWith('/api/money')) {
         if (!money) return send(res, 200, { say: 'Money projects are off.' });
         if (req.method === 'GET' && url.pathname === '/api/money') return send(res, 200, { projects: money.list(), total: money.total(), events: money.events(Number(url.searchParams.get('since')) || 0) });

@@ -97,7 +97,8 @@ export function inBrowser({ root, home = os.homedir(), env = process.env, platfo
       if (platform !== 'win32' && !env.JARVIS_BROWSER) return { say: 'My browser only works on Windows.' };
       if (!(await start())) return { say: "I couldn't start my browser. Make sure Chrome or Edge is installed, and close any window of my browser that's still open." };
       await send('Page.navigate', { url: u });
-      state.url = u; push({ state, open: true });
+      state.url = u; state.loading = true; push({ state, open: true });
+      await this.settle();
       const host = new URL(u).hostname;
       return { say: `Here's ${host.replace(/^www\./, '')}.`, inapp: true, host };
     },
@@ -174,17 +175,20 @@ export function inBrowser({ root, home = os.homedir(), env = process.env, platfo
       return (r.result && r.result.value) || '';
     },
     // Moves Jarvis's cursor (drawn in the panel), then clicks or types where it is.
-    async cursor(x, y, action = 'move') { push({ cursor: { x, y, action } }); await wait(action === 'move' ? 450 : 250); },
+    async cursor(x, y, action = 'move') { push({ cursor: { x, y, action } }); await wait(action === 'move' ? 320 : 150); },
     async clickAt(x, y) {
       await this.cursor(x, y, 'move');
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', clickCount: 0 });
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
       await this.cursor(x, y, 'click');
+      await this.settle(4000);
     },
     async typeText(text) { push({ cursor: { action: 'type' } }); await send('Input.insertText', { text: String(text).slice(0, 4000) }); await wait(200); },
-    async scrollBy(dy, x = size.w / 2, y = size.h / 2) { await this.cursor(x, y, 'move'); await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: dy }); await wait(500); },
-    async go(u) { const v = okUrl(u); if (!v) return false; await send('Page.navigate', { url: v }); await wait(1800); return true; },
+    async scrollBy(dy, x = size.w / 2, y = size.h / 2) { await this.cursor(x, y, 'move'); await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: dy }); await wait(300); },
+    async go(u) { const v = okUrl(u); if (!v) return false; await send('Page.navigate', { url: v }); await this.settle(); return true; },
+    // Waits for the page to finish loading (up to 6 seconds), instead of a fixed pause.
+    async settle(max = 6000) { const t = Date.now(); await wait(300); while (state.loading && Date.now() - t < max) await wait(200); },
     async back() { return this.nav('back'); },
     working(on, label = '') { push({ working: on ? (label || true) : false }); },
     running: () => !!(ws && ws.readyState === 1),

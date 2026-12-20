@@ -7,6 +7,10 @@
 // Buttons and links Jarvis won't press, whatever the page or the goal says.
 export const HANDS_OFF = /\b(buy|purchase|checkout|check out|pay|place order|order now|add to cart|subscribe|sign ?up|create (an )?account|register|join now|submit|send|post|publish|tweet|reply|comment|apply now|delete|remove|confirm|log ?in|sign ?in|log ?out|install|accept|agree|i agree|allow|authori[sz]e|connect|link account|transfer|withdraw|deposit|donate|bid|book now|reserve|unsubscribe)\b/i;
 
+// A "prove you're human" check. Jarvis never tries to solve or get around one: it pauses and asks you to do it.
+export const CHECK = /captcha|unusual traffic|verify (that )?you('| a)re (a )?human|are you a robot|i'?m not a robot|security check|checking your browser|press (and|&) hold|cf-challenge|challenges\.cloudflare|google\.com\/sorry/i;
+export function isCheck(url, text) { return CHECK.test(String(url || '')) || CHECK.test(String(text || '').slice(0, 3000)); }
+
 export function stepPrompt({ goal, url, title, text, els, notes, step, max, fill }) {
   const list = els.map(e => `${e.i}: ${e.field ? `[${e.type || e.tag} field]` : `[${e.tag}]`} ${e.text || '(no label)'}${e.href ? ` -> ${e.href.slice(0, 90)}` : ''}${e.secret ? ' (secret field: never type here)' : ''}`).join('\n');
   return [
@@ -42,12 +46,15 @@ export function vetoed(act, els) {
 }
 
 export function agentRunner({ inb, claude, env = process.env }) {
-  let running = null;
+  let running = null, lastCheck = null;
   return {
     busy: () => !!running,
+    lastCheck: () => lastCheck,
     stop() { if (running) running.stop = true; },
+    // You solved the check in the panel: carry on now instead of waiting to notice.
+    resume() { if (running) running.go = true; },
     // goal: what to do. start: the page to begin on. fill: true when it's filling in a form with approved text.
-    async run({ goal, start, fill = false, max = Number(env.AGENT_MAX_STEPS || 14), model = 'sonnet', onNote = null }) {
+    async run({ goal, start, fill = false, max = Number(env.AGENT_MAX_STEPS || 12), model = env.AGENT_MODEL || 'haiku', onNote = null, onCheck = null, checkWaitMs = 180000 }) {
       if (running) return { ok: false, say: "I'm already working on something. Say stop working to stop it." };
       if (!inb || !claude || !claude.think) return { ok: false, say: "I can't work in my browser right now." };
       const job = running = { stop: false };
@@ -58,8 +65,19 @@ export function agentRunner({ inb, claude, env = process.env }) {
         if (!opened.inapp) return { ok: false, say: opened.say };
         inb.working(true, fill ? 'Filling in' : 'Researching');
         for (let step = 1; step <= max && !job.stop; step++) {
-          const [els, text] = [await inb.elements(), await inb.pageText()];
-          const st = inb.state();
+          let [els, text] = await Promise.all([inb.elements(), inb.pageText()]);
+          let st = inb.state();
+          if (isCheck(st.url, text)) { // a human check: wait for you to solve it in the panel, then carry on
+            inb.working(true, 'Waiting for you');
+            lastCheck = { at: Date.now(), url: st.url };
+            if (onCheck) onCheck(st.url);
+            const until = Date.now() + checkWaitMs;
+            while (!job.stop && Date.now() < until) { await new Promise(r => setTimeout(r, 3000)); if (job.go || !isCheck(inb.state().url, await inb.pageText())) break; }
+            job.go = false;
+            if (job.stop || isCheck(inb.state().url, await inb.pageText())) { stoppedFor = 'a check to prove you\'re human is still on the page'; break; }
+            inb.working(true, fill ? 'Filling in' : 'Researching');
+            [els, text] = await Promise.all([inb.elements(), inb.pageText()]); st = inb.state();
+          }
           const act = parseStep(await claude.think(stepPrompt({ goal, url: st.url, title: st.title, text, els, notes, step, max, fill }), { model }));
           if (!act) break;
           const no = vetoed(act, els);
@@ -72,11 +90,11 @@ export function agentRunner({ inb, claude, env = process.env }) {
           else if (act.action === 'scroll') await inb.scrollBy(600);
           else if (act.action === 'back') await inb.back();
           else if (act.action === 'go') await inb.go(act.url);
-          await new Promise(r => setTimeout(r, 900));
+          await new Promise(r => setTimeout(r, 400));
         }
       } catch { /* the browser closed or a step failed: report what we have */ } finally { inb.working(false); running = null; }
       if (job.stop) return { ok: true, say: 'Stopped.', notes };
-      const tail = stoppedFor && /yours to press/.test(stoppedFor) ? ` I stopped there: ${stoppedFor}.` : '';
+      const tail = stoppedFor && /yours to press|human/.test(stoppedFor) ? ` I stopped there: ${stoppedFor}.` : '';
       return { ok: true, say: (summary || (notes.length ? `Here's what I found: ${notes.slice(0, 4).join(' ')}` : 'I looked through it but didn\'t find much.')) + tail, notes, summary };
     },
   };
