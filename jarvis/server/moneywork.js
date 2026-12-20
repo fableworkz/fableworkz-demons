@@ -71,6 +71,7 @@ export function moneyWork({ root, claude = null, agent = null, opps = null, env 
     progress.set(pid, { label, done: 1, total: 3, what: 'Writing the plan and drafts' });
     const plan = claude && claude.think ? parsePlan(await claude.think(planPrompt({ title: p.title, what: p.what, about: about(), notes }), { model: env.MONEY_MODEL || 'sonnet' })) : null;
     p.notes = notes.slice(0, 12);
+    if (!plan && claude && claude.limited && claude.limited()) { progress.end(pid, 'Waiting for your Claude limit'); p.status = 'stuck'; save(); tell('stuck', p, "Your Claude plan's usage limit is reached, so I'll need to try this again after it resets."); return p; }
     if (!plan) { progress.end(pid, 'Got stuck'); p.status = 'stuck'; save(); tell('stuck', p, "I couldn't make a plan for it. Try again in a bit."); return p; }
     Object.assign(p, plan, { steps: plan.steps.map(t => ({ text: t, done: false })), status: 'ready' });
     save(); progress.end(pid, 'Plan and drafts ready'); tell('ready', p, plan.summary || 'The plan and drafts are ready.');

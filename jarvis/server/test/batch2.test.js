@@ -162,3 +162,26 @@ test('a browser job keeps one Claude session open and reads each answer from its
   s.close();
   assert.equal(await s.ask('three'), undefined, 'closed: the caller goes back to the slow way');
 });
+
+test("when your Claude plan's limit is reached, Jarvis waits instead of retrying", async () => {
+  const { EventEmitter } = await import('node:events');
+  const { claudeFallback: cf } = await import('../claude.js');
+  let spawned = 0;
+  const spawnFn = () => {
+    spawned++;
+    const p = new EventEmitter(); p.stdout = new EventEmitter(); p.kill = () => {};
+    p.stdin = { on() {}, end() { setTimeout(() => { p.stdout.emit('data', 'Claude AI usage limit reached|' + Math.floor(Date.now() / 1000 + 3600)); p.emit('close', 1); }, 2); } };
+    return p;
+  };
+  const c = cf({ env: { CLAUDE_WARM: 'off' }, spawnFn, platform: 'linux' });
+  assert.equal(await c.think('hi', { model: 'haiku' }), null);
+  assert.ok(c.limited() > 30 * 60000, 'waits until the reset time');
+  assert.equal(await c.think('again', { model: 'haiku' }), null);
+  assert.equal(await c.webThink('again'), null);
+  assert.equal(spawned, 1, 'did not start Claude again while the limit is reached');
+  assert.deepEqual(await c.chat('hello'), { error: 'limit' });
+  // a normal answer that happens to mention limits doesn't count
+  const ok = () => { const p = new EventEmitter(); p.stdout = new EventEmitter(); p.kill = () => {}; p.stdin = { on() {}, end() { setTimeout(() => { p.stdout.emit('data', 'Your plan has a weekly usage limit that resets on Monday, and here is a long and helpful answer about how the limits work for you in practice.'.repeat(2)); p.emit('close', 0); }, 2); } }; return p; };
+  const c2 = cf({ env: { CLAUDE_WARM: 'off' }, spawnFn: ok, platform: 'linux' });
+  assert.ok(await c2.think('limits?', { model: 'haiku' })); assert.equal(c2.limited(), 0);
+});

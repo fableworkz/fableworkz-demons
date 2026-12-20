@@ -82,6 +82,7 @@ export function agentRunner({ inb, claude, env = process.env }) {
     async run({ goal, start, fill = false, mode = '', max = Number(env.AGENT_MAX_STEPS || 12), model = env.AGENT_MODEL || 'haiku', onNote = null, onCheck = null, checkWaitMs = 180000 }) {
       if (running) return { ok: false, say: "I'm already working on something. Say stop working to stop it." };
       if (!inb || !claude || !claude.think) return { ok: false, say: "I can't work in my browser right now." };
+      if (claude.limited && claude.limited()) return { ok: false, say: `Your Claude plan's usage limit is reached, so I can't work in my browser until it resets, in about ${Math.ceil(claude.limited() / 60000)} minutes.` };
       const job = running = { stop: false };
       const notes = [], left = new Set();
       let lastKey = '', stuck = 0, moved = false, hint = ''; // the same page after a click, again and again: Jarvis is going round in circles
@@ -125,7 +126,7 @@ export function agentRunner({ inb, claude, env = process.env }) {
           const tt = Date.now();
           const acts = parseSteps(await ask(stepPrompt({ goal, url: st.url, title: st.title, text, els, notes: hint ? [...notes, hint] : notes, step, max, fill, mode })));
           thinkMs += Date.now() - tt; steps++;
-          if (!acts.length) break;
+          if (!acts.length) { if (claude.limited && claude.limited()) stoppedFor = "your Claude plan's usage limit is reached, so I stopped until it resets"; break; }
           let end = false;
           for (const act of acts) {
             if (job.stop) break;
@@ -151,7 +152,7 @@ export function agentRunner({ inb, claude, env = process.env }) {
         }
       } catch { /* the browser closed or a step failed: report what we have */ } finally { progress.end('browser', job.stop ? 'Stopped' : 'Done'); if (sess) sess.close(); inb.working(false); running = null; lastRun = { at: Date.now(), ms: Date.now() - t0, thinkMs, steps }; }
       if (job.stop) return { ok: true, say: 'Stopped.', notes };
-      const tail = stoppedFor && /yours to (press|do|fill)|human|circles/.test(stoppedFor) ? ` I stopped there: ${stoppedFor}.` : '';
+      const tail = stoppedFor && /yours to (press|do|fill)|human|circles|usage limit/.test(stoppedFor) ? ` I stopped there: ${stoppedFor}.` : '';
       const yours = left.size ? ` Left for you: ${[...left].slice(0, 4).join('; ')}.` : '';
       return { ok: true, say: (summary || (notes.length ? `Here's what I found: ${notes.filter(n => !/^Left for the user/.test(n)).slice(0, 4).join(' ')}` : 'I looked through it but didn\'t find much.')) + tail + yours, notes, summary, left: [...left] };
     },

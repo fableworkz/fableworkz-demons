@@ -48,6 +48,8 @@ export function pickModel(q, { env = {} } = {}) {
   return rank[m] > rank[max] ? max : m;
 }
 
+const LIMIT = /usage limit|limit reached|limit will reset|rate limit|out of (extra )?usage|hit your limit/i;
+
 export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, platform = process.platform, chatFile = null, warmFirstWordMs = 15000 } = {}) {
   // On Windows, Claude Code is often claude.cmd, which needs the shell. There the command goes as one fixed line
   // (every part of it is written here, nothing you say), which also keeps Node from warning about it.
@@ -55,6 +57,17 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
     ? spawnFn(['claude', ...args].join(' '), { ...opts, shell: true, windowsHide: true })
     : spawnFn('claude', args, { ...opts, windowsHide: true });
   let missing = false;
+  // Your Claude plan's usage limit: when Claude Code says it's reached, Jarvis stops asking for a while instead of
+  // retrying over and over, and says so. It tries again after 30 minutes (or when Claude Code says it resets).
+  let limitedUntil = 0;
+  function seeLimit(out, code) {
+    const t = String(out || '');
+    if (!(code !== 0 || t.length < 200) || !LIMIT.test(t)) return;
+    let until = Date.now() + 30 * 60000;
+    const ts = t.match(/\|(\d{10})\b/); if (ts) until = Math.min(Number(ts[1]) * 1000 + 60000, Date.now() + 6 * 3600000);
+    limitedUntil = Math.max(until, Date.now() + 60000);
+  }
+  const limited = () => Math.max(0, limitedUntil - Date.now());
   const off = /^off$/i.test(env.CLAUDE_FALLBACK || '');
 
   // ---- The kept-open session ----
@@ -133,7 +146,7 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
     return askOnce(text, { facts, notes, history });
   }
   function askOnce(text, { facts = '', notes = '', history = [], model = 'haiku' } = {}) {
-    if (off || missing) return Promise.resolve(null);
+    if (off || missing || limited()) return Promise.resolve(null);
     const dir = path.join(os.tmpdir(), 'jarvis-claude');
     try { fs.mkdirSync(dir, { recursive: true }); } catch { /* use it anyway */ }
     const past = history.slice(-12).map(m => `${m.role === 'user' ? 'User' : 'Jarvis'}: ${m.content}`).join('\n');
@@ -156,7 +169,7 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
       const timer = setTimeout(() => { try { child.kill(); } catch {} finish(null); }, timeoutMs);
       child.on('error', e => { if (e.code === 'ENOENT') missing = true; finish(null); });
       child.stdout.on('data', d => { out += d; });
-      child.on('close', code => {
+      child.on('close', code => { seeLimit(out, code);
         if (code === 9009 || code === 127) missing = true; // "not recognized" / "not found" from the shell
         const said = out.replace(/[*_#`]/g, '').trim();
         finish(code === 0 && said ? said : null);
@@ -174,6 +187,7 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
   function chat(text, { model = 'sonnet', notes = '', context = '' } = {}) {
     if (off) return Promise.resolve({ error: 'off' });
     if (missing) return Promise.resolve({ error: 'missing' });
+    if (limited()) return Promise.resolve({ error: 'limit' });
     const m = MODELS[model] || 'sonnet';
     const dir = path.join(os.tmpdir(), 'jarvis-claude');
     try { fs.mkdirSync(dir, { recursive: true }); } catch {}
@@ -197,7 +211,7 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
       const timer = setTimeout(() => { try { child.kill(); } catch {} finish({ error: 'slow' }); }, Math.max(timeoutMs, 180000));
       child.on('error', e => { if (e.code === 'ENOENT') missing = true; finish({ error: missing ? 'missing' : 'failed' }); });
       child.stdout.on('data', d => { out += d; });
-      child.on('close', code => {
+      child.on('close', code => { seeLimit(out, code);
         if (code === 9009 || code === 127) { missing = true; return finish({ error: 'missing' }); }
         const said = out.replace(/\*\*|__|`/g, '').replace(/^#+\s*/gm, '').trim();
         if (code !== 0 || !said) return finish({ error: 'failed' });
@@ -211,7 +225,7 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
   }
   // A one-off request with a prompt Jarvis writes itself (for money ideas). Words only, no tools, no files, no memory.
   function think(prompt, { model = 'sonnet' } = {}) {
-    if (off || missing) return Promise.resolve(null);
+    if (off || missing || limited()) return Promise.resolve(null);
     const dir = path.join(os.tmpdir(), 'jarvis-claude');
     try { fs.mkdirSync(dir, { recursive: true }); } catch {}
     const args = ARGS.map(a => a === 'haiku' ? (MODELS[model] || 'sonnet') : a);
@@ -222,7 +236,7 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
       const timer = setTimeout(() => { try { child.kill(); } catch {} finish(null); }, Math.max(timeoutMs, 180000));
       child.on('error', e => { if (e.code === 'ENOENT') missing = true; finish(null); });
       child.stdout.on('data', d => { out += d; });
-      child.on('close', code => { if (code === 9009 || code === 127) missing = true; finish(code === 0 && out.trim() ? out.trim() : null); });
+      child.on('close', code => { seeLimit(out, code); if (code === 9009 || code === 127) missing = true; finish(code === 0 && out.trim() ? out.trim() : null); });
       child.stdin.on('error', () => {});
       child.stdin.end(prompt);
     });
@@ -269,7 +283,7 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
   // A question that needs the internet (news, scores, prices, hours, anything current).
   let lastSource = null;
   function webAsk(text, { model = env.WEB_MODEL || 'haiku' } = {}) {
-    if (off || missing || /^off$/i.test(env.WEB || '')) return Promise.resolve(null);
+    if (off || missing || limited() || /^off$/i.test(env.WEB || '')) return Promise.resolve(null);
     const dir = path.join(os.tmpdir(), 'jarvis-claude');
     try { fs.mkdirSync(dir, { recursive: true }); } catch {}
     const args = WEB_ARGS.map(a => a === 'haiku' ? (MODELS[model] || 'haiku') : a);
@@ -280,14 +294,14 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
       const timer = setTimeout(() => { try { child.kill(); } catch {} finish(null); }, 120000);
       child.on('error', e => { if (e.code === 'ENOENT') missing = true; finish(null); });
       child.stdout.on('data', d => { out += d; });
-      child.on('close', code => { if (code === 9009 || code === 127) missing = true; if (code === 0 && out.trim()) { const u = out.match(/https:\/\/[^\s)\]"'<>]+/); lastSource = u ? u[0].replace(/[.,;]+$/, '') : null; } finish(code === 0 && out.trim() ? out.trim().replace(/[*_#`]/g, '').replace(/\(?https?:\/\/\S+\)?/g, '').replace(/\s+([.,])/g, '$1').trim() : null); });
+      child.on('close', code => { seeLimit(out, code); if (code === 9009 || code === 127) missing = true; if (code === 0 && out.trim()) { const u = out.match(/https:\/\/[^\s)\]"'<>]+/); lastSource = u ? u[0].replace(/[.,;]+$/, '') : null; } finish(code === 0 && out.trim() ? out.trim().replace(/[*_#`]/g, '').replace(/\(?https?:\/\/\S+\)?/g, '').replace(/\s+([.,])/g, '$1').trim() : null); });
       child.stdin.on('error', () => {});
       child.stdin.end(`${WEB_RULES}\n\nToday is ${new Date().toDateString()}.\nThe user asked: ${String(text).slice(0, 500)}`);
     });
   }
   // Research with the web: Claude searches and reads pages, then answers in the format the prompt asks for.
   function webThink(prompt, { model = 'sonnet' } = {}) {
-    if (off || missing || /^off$/i.test(env.WEB || '')) return Promise.resolve(null);
+    if (off || missing || limited() || /^off$/i.test(env.WEB || '')) return Promise.resolve(null);
     const dir = path.join(os.tmpdir(), 'jarvis-claude');
     try { fs.mkdirSync(dir, { recursive: true }); } catch {}
     const args = WEB_ARGS.map(a => a === 'haiku' ? (MODELS[model] || 'sonnet') : a === '8' ? '14' : a);
@@ -298,7 +312,7 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
       const timer = setTimeout(() => { try { child.kill(); } catch {} finish(null); }, 300000);
       child.on('error', e => { if (e.code === 'ENOENT') missing = true; finish(null); });
       child.stdout.on('data', d => { out += d; });
-      child.on('close', code => { if (code === 9009 || code === 127) missing = true; finish(code === 0 && out.trim() ? out.trim() : null); });
+      child.on('close', code => { seeLimit(out, code); if (code === 9009 || code === 127) missing = true; finish(code === 0 && out.trim() ? out.trim() : null); });
       child.stdin.on('error', () => {});
       child.stdin.end(String(prompt));
     });
@@ -318,5 +332,5 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
       child.on('close', code => finish(code === 0));
     });
   }
-  return { ask, chat, think, stepSession, webAsk, webThink, lastSource: () => lastSource, warm: () => startWarm(), stop: stopWarm, newChat() { chatLog = []; saveChat(); }, check, off: () => off, missing: () => missing };
+  return { ask, chat, think, stepSession, limited, webAsk, webThink, lastSource: () => lastSource, warm: () => startWarm(), stop: stopWarm, newChat() { chatLog = []; saveChat(); }, check, off: () => off, missing: () => missing };
 }

@@ -141,6 +141,7 @@ export function opportunities({ root, claude = null, jbrowser = null, env = proc
     // at most 3 waiting for an answer and 12 a day, until you pick one.
     async tick() {
       if (off || data.paused) return null;
+      if (claude && claude.limited && claude.limited()) return null; // your Claude plan's limit is reached: wait instead of retrying
       const h = hourOf(now());
       if (h < fromH || h >= toH || now() - seenAt > 15 * 60000 || open().length >= waitMax || now() - data.lastAt < everyMin * 60000) return null;
       if (data.day === new Date(now()).toDateString() && data.dayCount >= dayMax) return null;

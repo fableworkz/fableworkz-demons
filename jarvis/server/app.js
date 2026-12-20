@@ -21,6 +21,7 @@ const CLAUDE_SAY = {
   missing: "I can't find Claude Code on this computer, so I can't reach Claude. Install Claude Code, open a terminal, type claude and sign in once with your Claude account, then restart Jarvis.",
   off: 'Talking to Claude is turned off. Take the line CLAUDE_FALLBACK=off out of the .env file, then restart Jarvis.',
   slow: 'Claude took too long to answer. Try again, or pick a faster model like Haiku.',
+  limit: "Your Claude plan's usage limit is reached for now, so I can't ask Claude until it resets. I'll keep using my own replies and the free AI model on this PC until then.",
   failed: "Claude didn't answer. If you're out of Claude usage for now, try again later. If it keeps happening, type claude in a terminal to check you're still signed in.",
 };
 const HEALTH = /\b(status check|system'?s? check|are you working|is everything working|what('?s| is) working|run a (check|diagnostic)|diagnostics?)\b/i;
@@ -82,6 +83,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
         latest: projects.slice(-3).reverse().map(p => ({ title: p.title, status: p.status, next: (p.steps || []).find(x => !x.done)?.text || '' })) },
       hunt: { on: !!(opps && opps.hunting && opps.hunting()), waiting: waiting.length, say: opps ? opps.summary() : 'Money ideas are off.' },
       jobs: progress.list(),
+      claudeLimitMin: claude && claude.limited ? Math.ceil(claude.limited() / 60000) : 0,
       pc,
     };
   }
