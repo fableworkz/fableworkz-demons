@@ -86,6 +86,7 @@ export function coachSummary(r, myColor) {
 // ---------- Sounds: short wooden taps made on the fly ----------
 let actx = null;
 function tap(kind) {
+  if (settings().sound === false) return;
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     const t = actx.currentTime, g = actx.createGain(); g.connect(actx.destination);
@@ -122,7 +123,9 @@ function engineAsk(msg, onProgress) {
 }
 function stopEngine() { if (worker) { worker.terminate(); worker = null; } pending.forEach(p => p.reject(new Error('stopped'))); pending.clear(); }
 
-const settings = () => ({ level: 5, color: 'white', coach: true, voice: true, ...(store.get().settings || {}) });
+const settings = () => ({ level: 5, color: 'white', coach: true, voice: true, theme: 'hud', tc: 'none', sound: true, ...(store.get().settings || {}) });
+const THEMES = [['hud', 'Jarvis'], ['classic', 'Green'], ['wood', 'Wood'], ['ice', 'Ice'], ['neon', 'Neon']];
+const TCS = [['none', 'No clock'], ['600+0', '10 min'], ['300+0', '5 min'], ['180+2', '3 | 2']];
 function saveGame() { const st = store.get(); st.settings = S ? S.settings : settings(); st.game = S && !S.over ? { moves: S.moves, my: S.my, level: S.level, hints: S.hints } : null; st.last = S && S.over ? { moves: S.moves, my: S.my, level: S.level, result: S.result } : st.last; store.set(st); }
 
 function speak(text) {
@@ -225,7 +228,7 @@ function players() {
     el.querySelector('.av').className = 'av ' + (pl === bot ? 'bot' : 'me');
     el.dataset.color = pl.color;
   }
-  captured();
+  captured(); showClocks();
 }
 function captured() {
   const count = { 1: [0, 8, 2, 2, 2, 1], '-1': [0, 8, 2, 2, 2, 1] };
@@ -258,6 +261,48 @@ function moveList(container, sans, labels = null, current = -1, onPick = null) {
   const on = container.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' }); else container.scrollTop = container.scrollHeight;
 }
 
+// ---------- Clocks ----------
+const fmtClock = ms => { ms = Math.max(0, ms); const s = Math.ceil(ms / 1000); return ms < 10000 ? (ms / 1000).toFixed(1) : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+function clockTick() {
+  if (!S || !S.clock || S.over) return;
+  const now = Date.now(), side = S.pos.side;
+  if (S.clock.started && isOpen()) S.clock.t[side] -= now - S.clock.at;
+  S.clock.at = now;
+  if (S.clock.t[side] <= 0) { S.clock.t[side] = 0; showClocks(); gameOver({ over: 'timeout', winner: -side }); return; }
+  showClocks();
+}
+function showClocks() {
+  for (const el of [$('cxTop'), $('cxBottom')]) {
+    const k = el && el.querySelector('.clk'); if (!k) continue;
+    if (!S || !S.clock) { k.hidden = true; continue; }
+    const c = +el.dataset.color, ms = S.clock.t[c];
+    k.hidden = false; k.textContent = fmtClock(ms);
+    k.classList.toggle('run', !S.over && S.pos.side === c && !!S.clock.started); k.classList.toggle('low', ms < 20000);
+  }
+}
+
+// ---------- Home: stats, play, puzzles, review, board look ----------
+function stats() { return { games: 0, w: 0, l: 0, d: 0, streak: 0, bestStreak: 0, bestAcc: 0, ...(store.get().stats || {}) }; }
+function saveStats(x) { const st = store.get(); st.stats = x; store.set(st); }
+function setTheme(t) { root.dataset.theme = t; root.querySelectorAll('[data-theme-pick]').forEach(b => b.classList.toggle('on', b.dataset.themePick === t)); }
+function home() {
+  stopEngine(); R = null; root.classList.remove('reviewing');
+  const st = settings(), x = stats(), pz = pzLoad(), last = store.get().last;
+  S = { pos: new Position(), my: 1, level: st.level, flip: false, settings: st, moves: [], ucis: [], over: false, preview: true };
+  panel('home'); buildBoard(); drawPieces(S.pos, false); clearMarks(); players();
+  setTheme(st.theme);
+  $('cxStGames').textContent = x.games; $('cxStWins').textContent = x.w;
+  $('cxStRate').textContent = x.games ? `${Math.round(x.w / x.games * 100)}%` : '–';
+  $('cxStAcc').textContent = x.bestAcc ? x.bestAcc.toFixed(1) : '–';
+  $('cxStLine').textContent = `${x.w} wins · ${x.l} losses · ${x.d} draws · best streak ${x.bestStreak} · ${pz.filter(p => p.solved).length} puzzles solved`;
+  const u = pz.filter(p => !p.solved).length;
+  $('cxGoPzSub').textContent = pz.length ? `${u} new from your own mistakes` : 'Made from your mistakes after a Game Review';
+  $('cxGoRev').disabled = !(last && last.moves && last.moves.length);
+  $('cxGoRevSub').textContent = last && last.result ? `Your last game vs ${LEVEL_NAMES[last.level]}: ${last.result.winner === last.my ? 'you won' : last.result.winner === -last.my ? 'you lost' : 'a draw'}` : 'Finish a game first';
+  $('cxSoundOn').checked = st.sound !== false;
+  coachSay(pick(["Welcome back. What are we doing today?", 'Play, puzzles or review? Your call.', 'Ready to train? Pick one.']), { voice: false });
+}
+
 // ---------- Playing ----------
 function setupPanel() {
   const st = settings(); S = null;
@@ -268,6 +313,8 @@ function setupPanel() {
   $('cxLevel').value = st.level; levelText();
   root.querySelectorAll('[data-color]').forEach(b => b.classList.toggle('on', b.dataset.color === st.color));
   $('cxCoachOn').checked = st.coach; $('cxVoiceOn').checked = st.voice;
+  root.querySelectorAll('[data-tc]').forEach(b => b.classList.toggle('on', b.dataset.tc === (st.tc || 'none')));
+  setTheme(st.theme);
   { const n = pzLoad().length, u = pzLoad().filter(x => !x.solved).length; $('cxPzCount').textContent = n ? `Puzzles from your games (${u} new)` : 'Puzzles from your games'; }
   coachSay(pick(["Pick a level and let's GO.", 'Ready when you are. Choose your opponent.', "Who are we beating today?"]), { voice: false });
 }
@@ -277,10 +324,12 @@ function startGame(saved = null) {
   if (!saved) {
     st.level = +$('cxLevel').value; st.coach = $('cxCoachOn').checked; st.voice = $('cxVoiceOn').checked;
     const c = root.querySelector('[data-color].on'); st.color = c ? c.dataset.color : 'white';
+    const tc = root.querySelector('[data-tc].on'); st.tc = tc ? tc.dataset.tc : 'none';
   }
   const my = saved ? saved.my : st.color === 'random' ? (Math.random() < 0.5 ? 1 : -1) : st.color === 'black' ? -1 : 1;
   S = { pos: new Position(), my, level: saved ? saved.level : st.level, flip: false, settings: st, moves: [], ucis: [], over: false, gen: (S && S.gen || 0) + 1, hints: saved ? saved.hints || 0 : 0, sel: -1 };
   if (saved) for (const t of saved.moves) { const m = S.pos.parse(t); if (!m) break; S.ucis.push(uciOf(m)); S.moves.push(S.pos.san(m)); S.pos.make(m); }
+  if (!saved && st.tc && st.tc !== 'none') { const [base, inc] = st.tc.split('+').map(Number); S.clock = { t: { 1: base * 1000, '-1': base * 1000 }, inc: inc * 1000, at: Date.now(), started: false }; }
   resignArmed = 0; $('cxResign').lastChild.textContent = 'Resign';
   panel('play'); buildBoard(); drawPieces(S.pos, false); players();
   marks(S.pos, S.ucis[S.ucis.length - 1]); moveList($('cxMoves'), S.moves);
@@ -307,10 +356,12 @@ async function botTurn() {
   play(m);
 }
 function play(m) {
-  const san = S.pos.san(m), u = uciOf(m), capture = /x/.test(san);
+  const san = S.pos.san(m), u = uciOf(m), capture = /x/.test(san), mover = S.pos.side;
+  if (S.clock) { clockTick(); S.clock.t[mover] += S.clock.inc; S.clock.started = true; }
   S.pos.make(m); S.moves.push(san); S.ucis.push(u); S.sel = -1;
   drawPieces(S.pos); marks(S.pos, u); captured(); moveList($('cxMoves'), S.moves);
-  tap(/#$/.test(san) ? 'end' : /\+$/.test(san) ? 'check' : capture ? 'capture' : 'move');
+  if (/^O-O/.test(san)) { tap('move'); setTimeout(() => tap('move'), 110); }
+  else tap(/#$/.test(san) ? 'end' : /\+$/.test(san) ? 'check' : capture ? 'capture' : 'move');
   saveGame(); turn();
   return san;
 }
@@ -363,7 +414,8 @@ function gameOver(res) {
   $('cxResultTitle').textContent = won ? 'You won!' : lost ? `${LEVEL_NAMES[S.level]} won` : 'Draw';
   $('cxResultSub').textContent = `by ${res.over}`;
   $('cxResultCard').className = 'cxResult ' + (won ? 'win' : lost ? 'loss' : 'draw');
-  panel('over'); status('');
+  panel('over'); status(''); showClocks();
+  { const x = stats(); x.games++; if (won) { x.w++; x.streak++; x.bestStreak = Math.max(x.bestStreak, x.streak); } else if (lost) { x.l++; x.streak = 0; } else { x.d++; } saveStats(x); }
   tap('end'); saveGame();
   coachSay(pick(won ? LINES.win : lost ? LINES.lose : LINES.draw), { voice: S.settings.coach });
 }
@@ -393,7 +445,7 @@ export function nextPuzzle(list) { // unsolved first, then the ones you've solve
 let PZ = null;
 function puzzles() {
   const list = pzLoad();
-  if (!list.length) { setupPanel(); coachSay("No puzzles yet! Play a game, hit Game Review, and every mistake you make turns into a puzzle here.", { voice: true }); return; }
+  if (!list.length) { home(); coachSay("No puzzles yet! Play a game, hit Game Review, and every mistake you make turns into a puzzle here.", { voice: true }); return; }
   const i = nextPuzzle(list), p = list[i];
   stopEngine();
   const pos = new Position(p.fen);
@@ -453,6 +505,7 @@ async function startReview() {
 function showSummary() {
   panel('summary'); root.classList.add('reviewing');
   const me = R[R.mine], bot = R[R.mine === 'white' ? 'black' : 'white'];
+  { const x = stats(); if (me.accuracy > (x.bestAcc || 0)) { x.bestAcc = me.accuracy; saveStats(x); } }
   $('cxAccMe').textContent = me.accuracy.toFixed(1); $('cxAccBot').textContent = bot.accuracy.toFixed(1);
   $('cxRateMe').textContent = me.rating ?? '–'; $('cxRateBot').textContent = bot.rating ?? '–';
   $('cxBotName').textContent = LEVEL_NAMES[S.level];
@@ -554,24 +607,39 @@ function bindInput() {
 // ---------- Open and close ----------
 const CSS = ".cxApp{inset:0 0 92px 0;background:rgba(12,16,24,.9)}\n.cxApp .asTop{padding:14px 24px 4px}\n.cxWrap{flex:1;min-height:0;display:flex;gap:22px;align-items:center;justify-content:center;padding:6px 24px 18px;--bs:min(calc(100vh - 92px - 190px),calc(100vw - 520px),760px)}\n.cxLeft{display:flex;flex-direction:column;gap:8px}\n.cxPlayer{display:flex;align-items:center;gap:10px;height:42px;padding-left:22px}\n.cxPlayer .nm{font-weight:600;font-size:15px}.cxPlayer .sb{font-size:12.5px;color:rgba(255,255,255,.55)}\n.cxPlayer .cap{margin-left:auto;display:flex;align-items:center;min-height:20px}\n.cxPlayer .cap{gap:0;padding:2px 8px;border-radius:10px;background:rgba(255,255,255,.07)}.cxPlayer .cap:empty{display:none}\n.cxPlayer .cap i{width:20px;height:20px;margin-right:-8px;background-size:contain;background-repeat:no-repeat;filter:drop-shadow(0 0 1px rgba(255,255,255,.55))}.cxPlayer .cap i.gap{margin-left:10px}\n.cxPlayer .cap b{margin-left:12px;font-size:13px;color:rgba(255,255,255,.7)}\n.av{width:34px;height:34px;border-radius:10px;flex:none;background:linear-gradient(135deg,#5e5ce6,#0a84ff);display:inline-block;position:relative;box-shadow:inset 0 0 0 1px rgba(255,255,255,.15)}\n.av.me{background:linear-gradient(135deg,#30d158,#0a84ff)}\n.av.me::after{content:\"\";position:absolute;inset:7px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#fff 0 28%,transparent 29%),radial-gradient(ellipse at 50% 105%,#fff 0 45%,transparent 46%);opacity:.9}\n.av.bot{background:linear-gradient(135deg,#64d2ff,#5e5ce6)}\n.av.bot::after{content:\"\";position:absolute;inset:8px 7px;border-radius:6px;background:radial-gradient(circle at 32% 45%,#1c1c1e 0 12%,transparent 13%),radial-gradient(circle at 68% 45%,#1c1c1e 0 12%,transparent 13%),#fff}\n.cxBoardRow{display:flex;gap:10px}\n.cxEval{width:18px;border-radius:6px;overflow:hidden;background:#3a3f48;position:relative;display:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}\n.cxApp.reviewing .cxEval{display:block}\n.cxEval .fill{position:absolute;left:0;right:0;bottom:0;background:#f2f4f7;transition:height .45s cubic-bezier(.2,.8,.2,1)}\n.cxEval.flipped .fill{bottom:auto;top:0}\n.cxEval .num{position:absolute;left:0;right:0;text-align:center;font-size:9.5px;font-weight:700}\n.cxEval .num.w{bottom:4px;color:#2a2f38}.cxEval .num.b{top:4px;color:#f2f4f7}\n.cxEval.flipped .num.w{bottom:auto;top:4px}.cxEval.flipped .num.b{top:auto;bottom:4px}\n.cxBoard{width:var(--bs);height:var(--bs);position:relative;border-radius:12px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.08);touch-action:none;user-select:none}\n.cxSquares{position:absolute;inset:0;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr)}\n.cxSq{position:relative}\n.cxSq.lt{background:#e9edf2}.cxSq.dk{background:#8ca2bb}\n.cxSq.last.lt{background:#f4e6a1}.cxSq.last.dk{background:#c3bb78}\n.cxSq.sel.lt{background:#b9d4f2}.cxSq.sel.dk{background:#7aa3d1}\n.cxSq.check{background:radial-gradient(circle,rgba(255,59,48,.95) 0 22%,rgba(255,59,48,.55) 45%,rgba(255,59,48,0) 72%),#8ca2bb}\n.cxSq .cxRank,.cxSq .cxFile{position:absolute;font:700 11px Inter,system-ui,sans-serif;pointer-events:none}\n.cxSq .cxRank{left:4px;top:3px}.cxSq .cxFile{right:4px;bottom:2px}\n.cxSq.lt .cxRank,.cxSq.lt .cxFile{color:#8ca2bb}.cxSq.dk .cxRank,.cxSq.dk .cxFile{color:#e9edf2}\n.cxSq .dot{position:absolute;left:50%;top:50%;width:28%;height:28%;margin:-14% 0 0 -14%;border-radius:50%;background:rgba(20,30,50,.22);pointer-events:none}\n.cxSq .dot.cap{width:88%;height:88%;margin:-44% 0 0 -44%;background:none;box-shadow:inset 0 0 0 6px rgba(20,30,50,.22)}\n.cxPieces{position:absolute;inset:0;pointer-events:none}\n.cxPc{position:absolute;left:0;top:0;width:12.5%;height:12.5%;background-size:88%;background-position:center;background-repeat:no-repeat;transition:transform .2s cubic-bezier(.25,.8,.25,1),opacity .2s;will-change:transform;filter:drop-shadow(0 2px 2px rgba(0,0,0,.25))}\n.cxPc.drag{z-index:5;filter:drop-shadow(0 8px 10px rgba(0,0,0,.4))}\n.cxPc.gone{opacity:0}\n.cxPc.appear{animation:cxIn .22s ease-out}\n@keyframes cxIn{from{opacity:0;scale:.6}to{opacity:1;scale:1}}\n.cxArrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.9}\n.cxBadges{position:absolute;inset:0;pointer-events:none}\n.cxBadge,.cxIcon{display:inline-grid;place-items:center;border-radius:50%;color:#fff;font:800 13px Inter,system-ui,sans-serif;letter-spacing:-.04em;box-shadow:0 2px 6px rgba(0,0,0,.35),inset 0 0 0 1.5px rgba(255,255,255,.45)}\n.cxBadge{position:absolute;width:30px;height:30px;animation:cxPop .32s cubic-bezier(.3,1.6,.5,1);z-index:6}\n@keyframes cxPop{from{transform:scale(0)}to{transform:scale(1)}}\n.cxIcon{width:20px;height:20px;font-size:10.5px;flex:none}.cxIcon.sm{width:16px;height:16px;font-size:9px;margin-right:4px}\n.cxPromo{position:absolute;width:12.5%;height:50%;z-index:9;display:flex;flex-direction:column;background:rgba(255,255,255,.95);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.4);overflow:hidden}\n.cxPromoBtn{flex:1;border:none;background-color:transparent;background-size:80%;background-position:center;background-repeat:no-repeat;cursor:pointer}\n.cxPromoBtn:hover{background-color:#dce8f5}\n.cxSide{width:340px;height:calc(var(--bs) + 100px);display:flex;flex-direction:column;gap:12px;min-height:0}\n.cxCoach{display:flex;gap:12px;align-items:flex-start;padding:14px;border-radius:20px;background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}\n.cxCoach.pop{animation:cxBub .35s ease-out}\n@keyframes cxBub{from{transform:translateY(4px);opacity:.6}to{transform:none;opacity:1}}\n.cxRex{position:relative;flex:none;width:58px;height:58px}\n.cxRex svg{width:58px;height:58px;display:block;filter:drop-shadow(0 4px 10px rgba(255,80,60,.35))}\n.cxRex .live{position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);background:#ff3b30;color:#fff;font:800 9px Inter,system-ui,sans-serif;letter-spacing:.08em;padding:2px 6px;border-radius:5px}\n.cxSay{flex:1;min-width:0}\n.cxSay .who{font-weight:700;font-size:14px;display:flex;align-items:center;gap:8px}\n.cxSay .tag{display:flex;align-items:center;gap:5px;font-size:12.5px}\n#cxCoachText{font-size:14.5px;line-height:1.45;margin-top:4px;color:rgba(255,255,255,.92)}\n.cxSay .acts{display:flex;gap:6px;margin-top:8px}.cxSay .acts:empty{display:none}\n.cxMini{border:none;border-radius:12px;padding:5px 12px;background:rgba(255,255,255,.16);color:#fff;font:600 12.5px Inter,system-ui,sans-serif;cursor:pointer}\n.cxMini:hover{background:rgba(255,255,255,.26)}\n.cxPanel{display:flex;flex-direction:column;gap:12px;min-height:0;flex:1;overflow-y:auto;scrollbar-width:thin}\n.cxPanel>.cxBig{flex:none;position:sticky;bottom:0}.cxPanel>.cxLink{flex:none}.cxPanel[hidden]{display:none}\n.cxCard{border-radius:18px;padding:12px 14px;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}\n.cxHead{font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.55);margin-bottom:10px}\n.cxLevelRow{display:flex;align-items:center;gap:12px;margin-bottom:12px}.cxLevelRow .av{width:44px;height:44px;border-radius:13px}\n.cxLevelRow .big{font-size:22px;font-weight:700;letter-spacing:-.02em}.cxLevelRow .sb{font-size:13px;color:rgba(255,255,255,.6)}\n#cxLevel{width:100%;accent-color:#0a84ff;height:22px}\n.cxTicks{display:flex;justify-content:space-between;font-size:11.5px;color:rgba(255,255,255,.5)}\n.cxSeg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:rgba(0,0,0,.2);border-radius:14px;padding:4px}\n.cxSeg button{border:none;border-radius:11px;padding:8px 4px;background:none;color:rgba(255,255,255,.75);font:600 13px Inter,system-ui,sans-serif;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px}\n.cxSeg button.on{background:rgba(255,255,255,.18);color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.25)}\n.cxSeg i{width:30px;height:30px;background-size:contain;background-repeat:no-repeat}\n.cxSeg i.rnd{background:linear-gradient(90deg,#fff 50%,#1c1c1e 50%);border-radius:50%;width:22px;height:22px;margin:4px;box-shadow:0 0 0 1.5px rgba(255,255,255,.5)}\n.cxTog{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;padding:6px 0;cursor:pointer}\n.cxTog input{display:none}\n.cxTog i{width:42px;height:25px;border-radius:13px;background:rgba(255,255,255,.2);position:relative;transition:background .2s;flex:none}\n.cxTog i::after{content:\"\";position:absolute;left:2px;top:2px;width:21px;height:21px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.3)}\n.cxTog input:checked+i{background:#30d158}.cxTog input:checked+i::after{transform:translateX(17px)}\n.cxTog.small{font-size:12.5px;padding:0}.cxTog.small i{width:34px;height:20px}.cxTog.small i::after{width:16px;height:16px}.cxTog.small input:checked+i::after{transform:translateX(14px)}\n.cxBig{border:none;border-radius:16px;padding:15px;background:linear-gradient(180deg,#34c759,#248a3d);color:#fff;font:700 17px Inter,system-ui,sans-serif;cursor:pointer;box-shadow:0 8px 24px rgba(48,209,88,.3),inset 0 1px 0 rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;gap:8px;transition:transform .12s}\n.cxBig:hover{transform:translateY(-1px)}.cxBig:active{transform:scale(.98)}\n.cxBig svg{width:20px;height:20px;fill:#fff}\n.cxPzBtn{flex-direction:row!important;justify-content:center;gap:8px!important;padding:12px!important;font-size:14px!important}\n.cxLink{background:none;border:none;color:rgba(255,255,255,.6);font:13px Inter,system-ui,sans-serif;cursor:pointer;align-self:center}\n.cxStatus{font-size:13px;color:rgba(255,255,255,.65);padding:0 4px;min-height:18px}\n.cxMovesCard{flex:1;min-height:0;display:flex;padding:8px}\n.cxMoves{flex:1;overflow-y:auto;font-size:14px}\n.cxRow{display:grid;grid-template-columns:34px 1fr 1fr;align-items:center;border-radius:8px}\n.cxRow:nth-child(odd){background:rgba(255,255,255,.04)}\n.cxRow .n{color:rgba(255,255,255,.45);font-size:12.5px;padding-left:6px}\n.cxMv{border:none;background:none;color:#fff;font:500 14px Inter,system-ui,sans-serif;text-align:left;padding:5px 6px;border-radius:7px;display:flex;align-items:center;cursor:pointer}\n.cxMv:disabled{cursor:default}.cxMv:not(:disabled):hover{background:rgba(255,255,255,.1)}.cxMv.on{background:rgba(10,132,255,.45)}\n.cxBtns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.cxBtns.two{grid-template-columns:1fr 1fr}\n.cxTool{border:none;border-radius:14px;padding:10px 4px;background:rgba(255,255,255,.12);color:#fff;font:600 12.5px Inter,system-ui,sans-serif;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:5px}\n.cxTool svg{width:20px;height:20px;fill:#fff}.cxTool:hover{background:rgba(255,255,255,.2)}\n.cxTool.danger:hover{background:rgba(255,69,58,.35)}\n.cxResult{border-radius:20px;padding:22px 16px;text-align:center;background:rgba(255,255,255,.1)}\n.cxResult.win{background:linear-gradient(160deg,rgba(48,209,88,.45),rgba(48,209,88,.12))}\n.cxResult.loss{background:linear-gradient(160deg,rgba(255,69,58,.4),rgba(255,69,58,.1))}\n.cxResult .t{font-size:28px;font-weight:800;letter-spacing:-.02em}.cxResult .s{color:rgba(255,255,255,.7);margin-top:2px}\n.cxProgBar{height:10px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden}\n#cxProg{height:100%;width:0;border-radius:5px;background:linear-gradient(90deg,#64d2ff,#30d158);transition:width .3s}\n.cxAcc{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;text-align:center}\n.cxAcc .col{display:flex;flex-direction:column;align-items:center;gap:3px}.cxAcc .lbl{font-size:12.5px;color:rgba(255,255,255,.65)}\n.cxAcc .num{font-size:24px;font-weight:800;letter-spacing:-.02em;padding:3px 12px;border-radius:10px;background:#f2f4f7;color:#1c1c1e;min-width:70px}\n.cxAcc .col:last-child .num{background:#2a2f38;color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.15)}\n.cxAcc .mid{font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.55)}\n.cxGraphCard{padding:8px}.cxGraph{height:64px;border-radius:8px;overflow:hidden;cursor:pointer}.cxGraph svg{width:100%;height:100%;display:block}\n.cxCounts{display:flex;flex-direction:column}\n.cxCount{display:grid;grid-template-columns:40px 1fr 40px;align-items:center;padding:2px 0;font-size:13.5px}\n.cxCount .nm{display:flex;align-items:center;justify-content:center;gap:2px;font-weight:600}\n.cxCount b{text-align:center;font-weight:700}.cxCount b.me{color:#fff}.cxCount b.bot{color:rgba(255,255,255,.75)}\n.cxCount.rating{margin-top:6px;padding-top:8px;border-top:1px solid rgba(255,255,255,.1)}.cxCount.rating .nm{color:rgba(255,255,255,.7)}\n.cxStepTop{display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:15px;padding:0 4px}\n.cxNav{display:grid;grid-template-columns:42px 42px 1fr 42px 42px;gap:6px}\n.cxNav button{border:none;border-radius:12px;height:40px;background:rgba(255,255,255,.12);color:#fff;font:600 13px Inter,system-ui,sans-serif;cursor:pointer}\n.cxNav button:hover{background:rgba(255,255,255,.22)}.cxNav .wide{background:rgba(10,132,255,.55)}\n.cxApp.myturn #cxBottom .nm::after{content:\"\";display:inline-block;width:7px;height:7px;border-radius:50%;background:#30d158;margin-left:8px;vertical-align:middle;box-shadow:0 0 8px #30d158}\n@media (max-width:900px){.cxWrap{flex-direction:column;--bs:min(calc(100vw - 48px),560px);overflow-y:auto;justify-content:flex-start}.cxSide{width:var(--bs);height:auto}}\nbody.lite .cxPc{transition:none}\n";
 
+const HOME_IC = {
+  play: '<svg viewBox="0 0 48 48"><path d="M16 40.5h17c0-5-1.6-8.2-4.4-10.6 3.5-1.7 5.4-5.4 5.4-10.9 0-7.4-5.4-12-12-12-2.8 0-4.6.7-4.6.7l2.2 3.3-5.6 9.2 3.8 3.7 4.8-.6c-3.6 3-6.6 7.6-6.6 17.2z" fill="currentColor"/><rect x="12" y="40" width="24" height="4" rx="1.5" fill="currentColor"/></svg>',
+  pz: '<svg viewBox="0 0 48 48"><path d="M19.5 9a4.5 4.5 0 0 1 9 0v3H37v8.5h-2.6a4.5 4.5 0 0 0 0 9H37V38h-8.5v-2.6a4.5 4.5 0 0 0-9 0V38H11v-8.5h2.6a4.5 4.5 0 0 0 0-9H11V12h8.5z" fill="currentColor"/></svg>',
+  rev: '<svg viewBox="0 0 48 48"><circle cx="21" cy="21" r="12" fill="none" stroke="currentColor" stroke-width="4"/><path d="M30 30l10 10" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M15 24l4-5 3 3 5-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
 function html() {
   return `
 <div class="asTop"><div class="asTitle">Chess</div><button class="asDone" type="button" id="cxDone">Done</button></div>
 <div class="cxWrap">
   <div class="cxLeft">
-    <div class="cxPlayer" id="cxTop"><span class="av"></span><div><div class="nm"></div><div class="sb"></div></div><div class="cap"></div></div>
+    <div class="cxPlayer" id="cxTop"><span class="av"></span><div><div class="nm"></div><div class="sb"></div></div><div class="cap"></div><span class="clk" hidden></span></div>
     <div class="cxBoardRow">
       <div id="cxEval" class="cxEval"><div class="fill"></div><span class="num w">0.0</span></div>
       <div class="cxBoard" id="cxBoard"><div class="cxSquares"></div><div class="cxPieces"></div><svg class="cxArrows" viewBox="0 0 800 800"></svg><div class="cxBadges"></div></div>
     </div>
-    <div class="cxPlayer" id="cxBottom"><span class="av"></span><div><div class="nm"></div><div class="sb"></div></div><div class="cap"></div></div>
+    <div class="cxPlayer" id="cxBottom"><span class="av"></span><div><div class="nm"></div><div class="sb"></div></div><div class="cap"></div><span class="clk" hidden></span></div>
   </div>
   <div class="cxSide">
     <div class="cxCoach" id="cxCoach">
       <div class="cxRex"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="rexg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff9f0a"/><stop offset="1" stop-color="#ff375f"/></linearGradient></defs><circle cx="32" cy="32" r="31" fill="url(#rexg)"/><image href="${PIECES.wN}" x="12" y="12" width="40" height="40"/><path d="M14 34a18 18 0 0 1 36 0" fill="none" stroke="#1c1c1e" stroke-width="4" stroke-linecap="round"/><rect x="9" y="31" width="9" height="13" rx="4" fill="#1c1c1e"/><rect x="46" y="31" width="9" height="13" rx="4" fill="#1c1c1e"/><path d="M50 44q0 8-10 9" fill="none" stroke="#1c1c1e" stroke-width="2.5"/><circle cx="39" cy="53" r="2.6" fill="#1c1c1e"/></svg><span class="live">LIVE</span></div>
       <div class="cxSay"><div class="who">Coach Rex <span id="cxCoachTag" class="tag"></span></div><div id="cxCoachText"></div><div id="cxCoachActs" class="acts"></div></div>
     </div>
-    <div class="cxPanel" data-panel="setup">
+    <div class="cxPanel" data-panel="home" hidden>
+      <div class="cxCard cxStats"><div class="cxHead">Your stats</div>
+        <div class="cxStatGrid"><div><b id="cxStGames">0</b><span>Games</span></div><div><b id="cxStWins">0</b><span>Wins</span></div><div><b id="cxStRate">–</b><span>Win rate</span></div><div><b id="cxStAcc">–</b><span>Best accuracy</span></div></div>
+        <div class="cxStLine" id="cxStLine"></div></div>
+      <button type="button" class="cxHome play" id="cxGoPlay"><span class="ic">${HOME_IC.play}</span><span><b>Play vs bot</b><small>Ten levels, from Pebble to Jarvis Max</small></span></button>
+      <button type="button" class="cxHome pz" id="cxGoPz"><span class="ic">${HOME_IC.pz}</span><span><b>Puzzles</b><small id="cxGoPzSub"></small></span></button>
+      <button type="button" class="cxHome rev" id="cxGoRev"><span class="ic">${HOME_IC.rev}</span><span><b>Review last game</b><small id="cxGoRevSub"></small></span></button>
+      <div class="cxCard"><div class="cxHead">Board</div><div class="cxThemes">${THEMES.map(([k, n]) => `<button type="button" data-theme-pick="${k}" class="th-${k}"><i></i>${n}</button>`).join('')}</div>
+        <label class="cxTog"><span>Move sounds</span><input type="checkbox" id="cxSoundOn"><i></i></label></div>
+    </div>
+    <div class="cxPanel" data-panel="setup" hidden>
       <div class="cxCard">
         <div class="cxHead">Opponent</div>
         <div class="cxLevelRow"><span class="av bot"></span><div><div id="cxLevelNum" class="big"></div><div id="cxLevelName" class="sb"></div></div></div>
@@ -583,11 +651,16 @@ function html() {
         <div class="cxSeg"><button type="button" data-color="white"><i style="background-image:url('${PIECES.wK}')"></i>White</button><button type="button" data-color="random"><i class="rnd"></i>Random</button><button type="button" data-color="black"><i style="background-image:url('${PIECES.bK}')"></i>Black</button></div>
       </div>
       <div class="cxCard">
+        <div class="cxHead">Time</div>
+        <div class="cxSeg four">${TCS.map(([k, n]) => `<button type="button" data-tc="${k}">${n}</button>`).join('')}</div>
+      </div>
+      <div class="cxCard">
         <label class="cxTog"><span>Coach Rex comments while you play</span><input type="checkbox" id="cxCoachOn"><i></i></label>
         <label class="cxTog"><span>Rex talks out loud</span><input type="checkbox" id="cxVoiceOn"><i></i></label>
       </div>
       <button type="button" class="cxBig" id="cxPlay">Play</button>
       <button type="button" class="cxTool cxPzBtn" id="cxPuzzles"><svg viewBox="0 0 24 24"><path d="M10 3a2 2 0 0 1 4 0v1h3a1 1 0 0 1 1 1v3h1a2 2 0 0 1 0 4h-1v3a1 1 0 0 1-1 1h-3v-1a2 2 0 0 0-4 0v1H7a1 1 0 0 1-1-1v-3h1a2 2 0 0 0 0-4H6V5a1 1 0 0 1 1-1h3z"/></svg><span id="cxPzCount">Puzzles from your games</span></button>
+      <button type="button" class="cxLink" id="cxHomeBack">Back to chess home</button>
     </div>
     <div class="cxPanel" data-panel="puzzle" hidden>
       <div class="cxCard"><div class="cxHead">Puzzle from your game <span id="cxPzInfo" style="float:right;text-transform:none;letter-spacing:0"></span></div><div id="cxPzTask" style="font-size:14.5px;line-height:1.45"></div></div>
@@ -642,12 +715,17 @@ function bind() {
   $('cxLevel').oninput = levelText;
   root.querySelectorAll('[data-color]').forEach(b => b.onclick = () => { root.querySelectorAll('[data-color]').forEach(x => x.classList.toggle('on', x === b)); });
   $('cxPlay').onclick = () => startGame();
-  $('cxPuzzles').onclick = puzzles; $('cxPzNext').onclick = puzzles; $('cxPzShow').onclick = showAnswer; $('cxPzBack').onclick = () => { PZ = null; setupPanel(); };
+  $('cxGoPlay').onclick = setupPanel; $('cxGoPz').onclick = puzzles; $('cxGoRev').onclick = reviewLast; $('cxHomeBack').onclick = home;
+  root.querySelectorAll('[data-tc]').forEach(b => b.onclick = () => { root.querySelectorAll('[data-tc]').forEach(x => x.classList.toggle('on', x === b)); });
+  root.querySelectorAll('[data-theme-pick]').forEach(b => b.onclick = () => { const st = store.get(); st.settings = { ...settings(), theme: b.dataset.themePick }; store.set(st); if (S) S.settings.theme = b.dataset.themePick; setTheme(b.dataset.themePick); });
+  $('cxSoundOn').onchange = () => { const st = store.get(); st.settings = { ...settings(), sound: $('cxSoundOn').checked }; store.set(st); if (S) S.settings.sound = $('cxSoundOn').checked; };
+  setInterval(clockTick, 200);
+  $('cxPuzzles').onclick = puzzles; $('cxPzNext').onclick = puzzles; $('cxPzShow').onclick = showAnswer; $('cxPzBack').onclick = () => { PZ = null; home(); };
   $('cxHint').onclick = hint; $('cxUndo').onclick = () => takeback(); $('cxResign').onclick = resign;
   $('cxFlip').onclick = () => { S.flip = !S.flip; buildBoard(); pieceEls.forEach(o => o.el.remove()); pieceEls = []; drawPieces(S.pos, false); marks(S.pos, S.ucis[S.ucis.length - 1]); players(); };
   $('cxReview').onclick = startReview;
   $('cxRematch').onclick = () => { const st = store.get(); startGame({ moves: [], my: S.my, level: S.level }); };
-  $('cxNew').onclick = $('cxNew2').onclick = $('cxNew3').onclick = () => { R = null; root.classList.remove('reviewing'); setupPanel(); };
+  $('cxNew').onclick = $('cxNew2').onclick = $('cxNew3').onclick = () => { R = null; root.classList.remove('reviewing'); home(); };
   $('cxStart').onclick = () => { panel('step'); goTo(-1, true); };
   $('cxSummary').onclick = () => { panel('summary'); coachSay(coachSummary(R, R.mine), { voice: false }); };
   $('cxFirst').onclick = () => step(-999); $('cxPrev').onclick = () => step(-1); $('cxNext').onclick = () => step(1); $('cxLast').onclick = () => step(999); $('cxKey').onclick = nextKey;
@@ -668,10 +746,11 @@ export function open() {
     bind();
   }
   if (window.jarvisScreens) window.jarvisScreens('chess'); root.hidden = false;
-  if (S && (S.over || !S.preview) && root.dataset.mode && root.dataset.mode !== 'setup') {
+  setTheme(settings().theme); if (S && S.clock) S.clock.at = Date.now();
+  if (S && (S.over || !S.preview) && root.dataset.mode && root.dataset.mode !== 'setup' && root.dataset.mode !== 'home') {
     if (root.dataset.mode === 'puzzle') { buildBoard(); pieceEls.forEach(o => o.el.remove()); pieceEls = []; drawPieces(S.pos, false); return; } buildBoard(); pieceEls.forEach(o => o.el.remove()); pieceEls = []; drawPieces(S.pos, false); if (root.dataset.mode === 'play') turn(); return; }
   const saved = store.get().game;
-  if (saved && saved.moves && saved.moves.length) startGame(saved); else setupPanel();
+  if (saved && saved.moves && saved.moves.length) startGame(saved); else home();
 }
 export function close() {
   if (root) root.hidden = true;

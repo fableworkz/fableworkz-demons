@@ -1019,6 +1019,70 @@ body.lite .appScreen::after{animation:none!important}
 .appIcon{position:relative}
 .asGlyph svg.rich,.appScreen .asGlyph svg.rich{fill:revert!important;stroke:none!important;width:56px!important;height:56px!important;filter:drop-shadow(0 3px 6px rgba(0,0,0,.45))!important}
 #chess.cxApp .asGlyph svg.rich{width:34px!important;height:34px!important}
+/* Chess: board themes, home screen, clocks */
+#chess[data-theme="hud"] .cxSq.lt{background-color:#a9c4ea}#chess[data-theme="hud"] .cxSq.dk{background-color:#4a73b8}
+#chess[data-theme="hud"] .cxSq.lt .cxRank,#chess[data-theme="hud"] .cxSq.lt .cxFile{color:#4a73b8}#chess[data-theme="hud"] .cxSq.dk .cxRank,#chess[data-theme="hud"] .cxSq.dk .cxFile{color:#d6e6ff}
+#chess[data-theme="classic"] .cxSq.lt{background-color:#eeeed2}#chess[data-theme="classic"] .cxSq.dk{background-color:#769656}
+#chess[data-theme="classic"] .cxSq.lt .cxRank,#chess[data-theme="classic"] .cxSq.lt .cxFile{color:#769656}#chess[data-theme="classic"] .cxSq.dk .cxRank,#chess[data-theme="classic"] .cxSq.dk .cxFile{color:#eeeed2}
+#chess[data-theme="wood"] .cxSq.lt{background-color:#f0d9b5}#chess[data-theme="wood"] .cxSq.dk{background-color:#b58863}
+#chess[data-theme="wood"] .cxSq.lt .cxRank,#chess[data-theme="wood"] .cxSq.lt .cxFile{color:#b58863}#chess[data-theme="wood"] .cxSq.dk .cxRank,#chess[data-theme="wood"] .cxSq.dk .cxFile{color:#f0d9b5}
+#chess[data-theme="ice"] .cxSq.lt{background-color:#e9edf2}#chess[data-theme="ice"] .cxSq.dk{background-color:#8ca2bb}
+#chess[data-theme="neon"] .cxSq.lt{background-color:#cbb8f5}#chess[data-theme="neon"] .cxSq.dk{background-color:#7354c9}
+#chess[data-theme="neon"] .cxSq.lt .cxRank,#chess[data-theme="neon"] .cxSq.lt .cxFile{color:#7354c9}#chess[data-theme="neon"] .cxSq.dk .cxRank,#chess[data-theme="neon"] .cxSq.dk .cxFile{color:#efe6ff}
+#chess[data-theme] .cxSq.last{box-shadow:inset 0 0 0 999px rgba(255,214,10,.42)}
+#chess[data-theme] .cxSq.sel{box-shadow:inset 0 0 0 999px rgba(57,208,255,.5)}
+#chess[data-theme] .cxSq.last.lt,#chess[data-theme] .cxSq.last.dk,#chess[data-theme] .cxSq.sel.lt,#chess[data-theme] .cxSq.sel.dk{background-image:none}
+#chess .cxThemes{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:6px}
+#chess .cxThemes button{border:1px solid rgba(var(--crgb),.25);border-radius:2px;background:rgba(2,10,40,.5);color:rgba(var(--crgbl),.85);font:400 11px var(--mono);padding:6px 2px;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer}
+#chess .cxThemes button.on{border-color:var(--c);color:#fff;box-shadow:0 0 12px rgba(var(--crgb),.4)}
+#chess .cxThemes i{width:30px;height:30px;display:block;border-radius:2px}
+#chess .th-hud i{background:conic-gradient(#a9c4ea 0 25%,#4a73b8 0 50%,#a9c4ea 0 75%,#4a73b8 0)}
+#chess .th-classic i{background:conic-gradient(#eeeed2 0 25%,#769656 0 50%,#eeeed2 0 75%,#769656 0)}
+#chess .th-wood i{background:conic-gradient(#f0d9b5 0 25%,#b58863 0 50%,#f0d9b5 0 75%,#b58863 0)}
+#chess .th-ice i{background:conic-gradient(#e9edf2 0 25%,#8ca2bb 0 50%,#e9edf2 0 75%,#8ca2bb 0)}
+#chess .th-neon i{background:conic-gradient(#cbb8f5 0 25%,#7354c9 0 50%,#cbb8f5 0 75%,#7354c9 0)}
+#chess .cxStatGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}
+#chess .cxStatGrid div{border:1px solid rgba(var(--crgb),.2);background:rgba(2,10,40,.45);padding:10px 2px;display:flex;flex-direction:column;gap:2px}
+#chess .cxStatGrid b{font:400 24px var(--mono);color:#fff;text-shadow:0 0 12px rgba(var(--crgb),.5)}
+#chess .cxStatGrid span{font:700 8.5px var(--hudf);letter-spacing:.14em;text-transform:uppercase;color:rgba(var(--crgbl),.75)}
+#chess .cxStLine{font:400 11.5px/1.5 var(--mono);color:rgba(var(--crgbl),.7);margin-top:8px}
+#chess .cxHome{display:flex;align-items:center;gap:14px;text-align:left;cursor:pointer;padding:14px 16px;border-radius:2px;border:1px solid rgba(var(--crgb),.28);background:linear-gradient(90deg,rgba(var(--crgb),.14),rgba(var(--crgb),.03));color:var(--ice);transition:background .15s,border-color .15s,transform .12s}
+#chess .cxHome:hover:not(:disabled){border-color:var(--c);background:linear-gradient(90deg,rgba(var(--crgb),.26),rgba(var(--crgb),.06))}
+#chess .cxHome:active:not(:disabled){transform:scale(.99)}
+#chess .cxHome:disabled{opacity:.45;cursor:default}
+#chess .cxHome .ic{width:52px;height:52px;flex:none;display:grid;place-items:center;border:1px solid rgba(var(--crgb),.35);background:radial-gradient(circle,rgba(var(--crgb),.3),rgba(2,10,40,.6) 70%)}
+#chess .cxHome .ic svg{width:32px;height:32px;filter:drop-shadow(0 0 6px var(--c))}
+#chess .cxHome.play .ic{color:#4dffb5}#chess .cxHome.pz .ic{color:#ffb547}#chess .cxHome.rev .ic{color:var(--c)}
+#chess .cxHome b{display:block;font:700 13px var(--hudf);letter-spacing:.14em;text-transform:uppercase}
+#chess .cxHome small{display:block;font:400 12px var(--mono);color:rgba(var(--crgbl),.75);margin-top:3px}
+#chess .cxSeg.four{grid-template-columns:repeat(4,1fr)}
+#chess .cxSeg.four button{font:400 12.5px var(--mono);padding:9px 2px}
+#chess .cxPlayer .cap:not(:empty)+.clk{margin-left:10px}
+#chess .cxPlayer .clk{margin-left:auto;min-width:78px;text-align:right;font:400 22px var(--mono);padding:4px 10px;border:1px solid rgba(var(--crgb),.25);background:rgba(2,10,40,.6);color:rgba(var(--crgbl),.7)}
+#chess .cxPlayer .clk.run{color:#021031;background:var(--c);border-color:var(--c);box-shadow:0 0 16px rgba(var(--crgb),.5)}
+#chess .cxPlayer .clk.low.run{background:#ff3b5c;border-color:#ff3b5c;color:#fff;box-shadow:0 0 16px rgba(255,59,92,.6)}
+#chess .cxPlayer .nm{font:700 13px var(--hudf);letter-spacing:.1em}
+#chess .cxPlayer .sb{font:400 11.5px var(--mono);color:rgba(var(--crgbl),.7)}
+#chess .cxPlayer .cap{border-radius:2px;background:rgba(2,10,40,.5);border:1px solid rgba(var(--crgb),.18)}
+#chess .cxPlayer .cap b{font-family:var(--mono);color:#4dffb5}
+#chess .cxCoach{position:relative}
+#chess #cxCoachText{font-size:14.5px;line-height:1.5;color:var(--ice)}
+#chess .cxSay .who{font:700 12px var(--hudf);letter-spacing:.14em;text-transform:uppercase;color:var(--c)}
+#chess .cxMv.on{background:rgba(var(--crgb),.35)!important}
+#chess .cxRow:nth-child(odd){background:rgba(var(--crgb),.05)}
+#chess .cxNav button{border-radius:2px;background:rgba(var(--crgb),.08);border:1px solid rgba(var(--crgb),.28);color:var(--c)}
+#chess .cxNav .wide{background:var(--c);color:#021031;font:700 11px var(--hudf);letter-spacing:.12em;text-transform:uppercase}
+#chess .cxAcc .num{border-radius:2px;font-family:var(--mono);font-weight:400}
+#chess .cxResult .t{font:700 24px var(--hudf);letter-spacing:.1em;text-transform:uppercase}
+#chess .cxResult.win{background:linear-gradient(160deg,rgba(77,255,181,.3),rgba(2,10,40,.6))!important}
+#chess .cxResult.loss{background:linear-gradient(160deg,rgba(255,59,92,.3),rgba(2,10,40,.6))!important}
+#chess .cxEval{border-radius:2px;box-shadow:0 0 0 1px rgba(var(--crgb),.4)}
+#chess .cxLink{font:400 12px var(--mono);color:rgba(var(--crgbl),.7)}
+#chess .cxTog i{border-radius:2px}#chess .cxTog i::after{border-radius:1px}
+#chess .cxTog input:checked+i{background:var(--c)}
+#chess .cxTog span{font-size:13.5px}
+#chess .cxTool{font:600 10.5px var(--hudf)!important;letter-spacing:.12em;text-transform:uppercase}
+#chess .cxTool svg{fill:currentColor}
 </style>
 </head>
 <body data-state="idle">
