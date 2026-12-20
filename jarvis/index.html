@@ -3886,7 +3886,9 @@ body.music-min #player{display:none!important}
     setInterval(() => {
       if (idle) { clock(); return; }
       if (busy()) { lastActive = Date.now(); return; }
-      if (detectorState) { if (detectorState === 'idle') goIdle(); return; } // Chrome tells us about the whole computer
+      // Chrome tells us about the whole computer. A clap wakes Jarvis without touching the computer, so Chrome still
+      // says "idle": give it the full 10 minutes again from the clap, instead of dimming again 5 seconds later.
+      if (detectorState) { if (detectorState === 'idle' && Date.now() - lastActive > IDLE_MS) goIdle(); return; }
       if (document.hidden || !document.hasFocus()) { lastActive = Date.now(); return; } // you're using another window
       if (Date.now() - lastActive > IDLE_MS) goIdle();
     }, 5000);
