@@ -1188,6 +1188,44 @@ body:not(.music-on) #player{display:none!important}
 /* Money projects */
 #money{position:fixed;left:24px;top:76px;right:408px;bottom:108px;z-index:44;overflow:auto;padding:16px 18px;background:linear-gradient(180deg,rgba(6,28,90,.92),rgba(2,10,40,.96));border:1px solid var(--line);border-radius:3px;box-shadow:0 24px 60px rgba(0,0,0,.55)}
 #money[hidden]{display:none}
+/* The dashboard: how practice trading, money projects and the money hunt are going, at a glance */
+#dash{position:fixed;left:50%;top:76px;transform:translateX(-50%);width:min(880px,calc(100vw - 32px));max-height:calc(100vh - 200px);overflow:auto;z-index:45;padding:16px 18px;background:linear-gradient(180deg,rgba(6,28,90,.92),rgba(2,10,40,.96));border:1px solid var(--line);border-radius:3px;box-shadow:0 24px 60px rgba(0,0,0,.55);backdrop-filter:blur(8px)}
+#dash[hidden]{display:none}
+#dash h3{display:flex;align-items:center;justify-content:space-between;margin:0 0 12px;font:700 13px var(--hudf);letter-spacing:.2em;text-transform:uppercase;color:var(--c)}
+#dash h3 button{background:none;border:1px solid var(--c);color:var(--c);font:600 10px var(--hudf);letter-spacing:.12em;padding:4px 10px;cursor:pointer}
+#dashGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.dTile{border:1px solid rgba(var(--crgb),.2);border-left:2px solid var(--c);background:linear-gradient(90deg,rgba(var(--crgb),.08),rgba(var(--crgb),.02));padding:12px 14px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.dTile h4{margin:0;font:600 11px var(--hudf);letter-spacing:.18em;text-transform:uppercase;color:rgba(255,255,255,.6)}
+.dTile .big{font:700 28px/1.1 var(--read);color:#fff}
+.dTile .big.up{color:#4dffb5}.dTile .big.down{color:#ff7b8a}
+.dTile p{margin:0;font-size:14px;line-height:1.45;color:rgba(255,255,255,.8);overflow-wrap:anywhere}
+.dTile .row{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:rgba(255,255,255,.85)}
+.dTile .row span:last-child{font-variant-numeric:tabular-nums}
+.dTile .up{color:#4dffb5}.dTile .down{color:#ff7b8a}
+.dTile .note{font-size:12px;color:rgba(255,255,255,.5)}
+/* The progress bar: how close Jarvis is to finishing what it's doing */
+#jprog{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);z-index:46;width:min(520px,calc(100vw - 32px));display:flex;flex-direction:column;gap:6px;pointer-events:none}
+#jprog[hidden]{display:none}
+.jp{background:rgba(2,12,44,.88);border:1px solid rgba(var(--crgb),.35);padding:7px 10px 8px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.jp .t{display:flex;justify-content:space-between;gap:10px;font:600 11px var(--hudf);letter-spacing:.08em;color:var(--c);white-space:nowrap}
+.jp .t b{overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.jp .w{font:400 12px var(--read);color:rgba(255,255,255,.75);margin:3px 0 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jp .bar{height:4px;background:rgba(var(--crgb),.18);overflow:hidden}
+.jp .bar i{display:block;height:100%;width:0;background:var(--c);box-shadow:0 0 10px var(--c);transition:width .6s ease}
+.jp.done .bar i{background:#4dffb5;box-shadow:0 0 10px #4dffb5}
+/* Music keeps playing with the player closed: a small now-playing pill */
+#npPill{position:fixed;left:16px;bottom:96px;z-index:47;display:none;align-items:center;gap:8px;padding:6px 8px 6px 6px;max-width:min(300px,calc(100vw - 48px));background:rgba(2,12,44,.9);border:1px solid rgba(var(--crgb),.35);box-shadow:0 8px 24px rgba(0,0,0,.4)}
+body.music-min.has-song #npPill{display:flex}
+body.music-min #player{display:none!important}
+#npPill img{width:34px;height:34px;object-fit:cover;flex:none}
+#npPill .np{min-width:0;display:flex;flex-direction:column}
+#npPill .np b{font:600 13px var(--read);color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#npPill .np span{font-size:12px;color:rgba(255,255,255,.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#npPill button{flex:none;width:30px;height:30px;display:grid;place-items:center;background:none;border:1px solid rgba(var(--crgb),.3);color:var(--c);cursor:pointer;padding:0}
+#npPill button svg{width:16px;height:16px;fill:currentColor}
+#npPill button:hover,#npPill button:focus-visible{background:rgba(var(--crgb),.15)}
+#stClose{position:absolute;right:10px;top:8px;z-index:3;background:rgba(2,12,44,.6);border:1px solid rgba(var(--crgb),.35);color:var(--c);font:600 10px var(--hudf);letter-spacing:.12em;padding:5px 10px;cursor:pointer;text-transform:uppercase}
+@media (prefers-reduced-motion:reduce){.jp .bar i{transition:none}}
 #money h3{margin:0 0 4px;font:700 13px var(--hudf);letter-spacing:.16em;text-transform:uppercase;color:var(--c);display:flex;justify-content:space-between;align-items:center}
 #money h3 button,.mpBtns button{background:rgba(var(--crgb),.1);border:1px solid var(--line);color:var(--c);font:600 10.5px var(--hudf);letter-spacing:.1em;text-transform:uppercase;padding:6px 10px;cursor:pointer}
 #moneyTotal{font:400 12px var(--mono);color:rgba(var(--crgbl),.7);margin-bottom:12px}
@@ -1250,7 +1288,7 @@ body:not(.music-on) #player{display:none!important}
   </div>
   <div id="status">STANDBY</div>
   <div id="statusNice" aria-live="polite">Ready</div>
-  <div id="stage"><img id="stArt" alt="" aria-hidden="true"><div id="stSong"><b id="stTitle"></b><span id="stArtist"></span></div><div id="stView"><div id="stLines"></div></div><div id="stVideo" hidden><div id="stVideoBox"><div id="ytPlayerEl"></div></div><div id="stVideoBar"><span id="ytMsg" hidden></span><a id="ytOpen" target="_blank" rel="noopener noreferrer">Open on YouTube</a><button id="stVideoLights" type="button" title="Your lights follow the colors on screen. Chrome asks once to share this tab.">Lights: match video</button><button id="stVideoClose" type="button">Close video</button></div></div></div>
+  <div id="stage"><button type="button" id="stClose" title="Hide the player. The music keeps playing.">Hide player</button><img id="stArt" alt="" aria-hidden="true"><div id="stSong"><b id="stTitle"></b><span id="stArtist"></span></div><div id="stView"><div id="stLines"></div></div><div id="stVideo" hidden><div id="stVideoBox"><div id="ytPlayerEl"></div></div><div id="stVideoBar"><span id="ytMsg" hidden></span><a id="ytOpen" target="_blank" rel="noopener noreferrer">Open on YouTube</a><button id="stVideoLights" type="button" title="Your lights follow the colors on screen. Chrome asks once to share this tab.">Lights: match video</button><button id="stVideoClose" type="button">Close video</button></div></div></div>
   <section id="player" class="panel" aria-label="Music player">
     <div id="pArtWrap"><img id="pArt" alt="" hidden><span id="pArtBlank" aria-hidden="true"></span></div>
     <div id="pInfo">
@@ -1377,6 +1415,9 @@ body:not(.music-on) #player{display:none!important}
 </div>
 <section id="desk" hidden aria-label="Found on your PC"><h3><span id="deskTitle"></span><button type="button" id="deskX" aria-label="Close">Close</button></h3><div id="deskList"></div><img id="deskShot" alt="Your screenshot" hidden></section>
 <div id="toasts" aria-live="polite"></div>
+<section id="dash" hidden aria-label="Dashboard"><h3><span>How it's going</span><button type="button" id="dashX">Close</button></h3><div id="dashGrid"></div></section>
+<div id="jprog" hidden aria-live="polite"></div>
+<div id="npPill" aria-label="Now playing"><img id="npArt" alt=""><div class="np"><b id="npTitle"></b><span id="npArtist"></span></div><button type="button" id="npPrev" aria-label="Previous song" title="Previous"></button><button type="button" id="npPlay" aria-label="Play or pause" title="Play or pause"></button><button type="button" id="npNext" aria-label="Next song" title="Next"></button><button type="button" id="npOpen" aria-label="Open the music player" title="Open the music player"></button></div>
 <section id="money" hidden aria-label="Money projects"><h3><span>Money projects</span><button type="button" id="moneyX">Close</button></h3><div id="moneyTotal"></div><div id="moneyList"></div></section>
 <section id="inb" hidden aria-label="Jarvis browser">
   <div class="inbBar">
@@ -1767,7 +1808,7 @@ body:not(.music-on) #player{display:none!important}
     clearTimeout(voiceTimer);
     try { if (ytOpen()) setYT(false); } catch {}
     try { if (lyricsOpen()) setLyrics(false); } catch {}
-    $('wx').hidden = true; $('chartPanel').classList.remove('open'); document.body.classList.remove('show-left'); $('desk').hidden = true; $('money').hidden = true; if (!$('inb').hidden) inbHide(false);
+    $('wx').hidden = true; $('chartPanel').classList.remove('open'); document.body.classList.remove('show-left'); $('desk').hidden = true; $('money').hidden = true; $('dash').hidden = true; if (!$('inb').hidden) inbHide(false);
     try { if (window.jarvisChess && window.jarvisChess.isOpen()) window.jarvisChess.close(); } catch {}
     ['cal', 'mail'].forEach(x => { if ($(x)) $(x).hidden = true; });
   }
@@ -1927,6 +1968,10 @@ body:not(.music-on) #player{display:none!important}
     { const m = q.match(/^i (made|earned|got paid|got) \$?(\d+(?:\.\d{1,2})?)( dollars| bucks)?( from| on| for)? ?(.*)$/); if (m) { const j = await mpost('earned', { amount: Number(m[2]), name: m[5] || '' }); moneyPoll(false); return say(j.say); } }
     if (/^how much (money )?(have i|did i) (made|make|earned|earn)( so far)?$/.test(q)) { await moneyPoll(false); return say(`You've logged $${moneyData.total || 0} from your money projects.`); }
     { const m = q.match(/^(go |please )?(research|find out about|look into|figure out|go find|work out|do|go to) (.+?) (in|with|using) (your|the|jarvis'?s?) browser$|^(use|with) (your|the) browser (to|and) (.+)$/); if (m) { m[3] = m[3] || m[9]; } if (m && m[3] && m[3].split(' ').length >= 2) { const j = await (await fetch('/api/agent/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ goal: m[3] }) })).json().catch(() => ({})); if (j.working) inbShow(''); return say(j.say || "I couldn't start."); } }
+    if (/\b(close|hide|minimi[sz]e|shrink) (the |my )?(music( player)?|player|lyrics( page)?|song page)\b/.test(q) && !/\b(stop|pause)\b/.test(q)) { setMusicMin(true); return say(music && music.item ? 'Done. The music keeps playing, and the controls are in the top corner.' : 'Done.'); }
+    if (/\b(show|open|bring back|expand) (the |my )?(music player|player|lyrics page|song page)\b/.test(q)) { setMusicMin(false); return say('Here it is.'); }
+    if (/\b(show|open|pull up) (me )?(my |the )?(dashboard|stats|analytics|overview|progress)\b|\bhow('?s| is) everything (going|doing|looking)\b/.test(q)) { await dashOpen(); return say(dashLine || 'Here\'s how everything is going.'); }
+    { const m = q.match(/\b(?:i )?(?:can )?(?:only )?(?:get paid|take money|receive money|get money|be paid|cash out)(?: only)? (?:through|via|with|to|on|by|using) (.+)$/); if (m) { try { const j = await (await fetch('/api/opps/payout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: m[1] }) })).json(); return say(j.say); } catch { return say("I couldn't reach the black window."); } } }
     if (/\b(keep|start|resume|continue) (looking|hunting|searching)( for)?( (new|more))? (money ideas|ways to make money|opportunities|side hustles?)\b|\b(start|resume) the money hunt\b/.test(q)) { try { const j = await (await fetch('/api/opps/hunt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: true }) })).json(); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
     if (/\b(stop|pause|quit) (looking|hunting|searching)( for)? (money ideas|ways to make money|opportunities|side hustles?)\b|\b(stop|pause) the money hunt\b/.test(q)) { try { const j = await (await fetch('/api/opps/hunt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: false }) })).json(); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
     if (/\b(any|what are|show me|tell me) (your |the |my )?(money|income|side hustle|earning) (ideas|opportunities)\b|\bmoney ideas\b/.test(q) && !/\b(find|look for|search)\b/.test(q)) { try { const j = await (await fetch('/api/opps')).json(); (j.items || []).forEach(i => { if (!oppShown.has(i.id)) oppToast(i); }); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
@@ -2088,11 +2133,43 @@ body:not(.music-on) #player{display:none!important}
 
   // ---------- Money ideas: researched online, shown in the corner ----------
   const oppShown = new Set();
+  // ---- The dashboard ----
+  let dashTimer = null, dashLine = '';
+  const money$ = n => (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString(undefined, { maximumFractionDigits: 2 });
+  const pct = n => n == null ? '--' : `${n > 0 ? '+' : ''}${n.toFixed(2)}%`;
+  const updown = n => n > 0 ? 'up' : n < 0 ? 'down' : '';
+  async function dashLoad() {
+    let d; try { d = await (await fetch('/api/dash')).json(); } catch { return; }
+    const t = d.trading || {}, m = d.money || {}, h = d.hunt || {}, pc = d.pc || {};
+    const tiles = [];
+    tiles.push(`<div class="dTile"><h4>Practice trading</h4><div class="big ${updown(t.avgPct)}">${pct(t.avgPct)}</div><p>${t.bots || 0} practice bots, average return. Market ${t.marketOpen ? 'open' : 'closed'}.</p>${t.best ? `<div class="row"><span>Best bot</span><span class="${updown(t.best.returnPct)}">${pct(t.best.returnPct)}</span></div><p class="note">${esc(t.best.desc || '')}</p>` : ''}${Object.entries(t.prices || {}).map(([s, v]) => `<div class="row"><span>${esc(s)}</span><span>${v.price != null ? '$' + Number(v.price).toFixed(2) : '--'} <span class="${updown(v.dayPct)}">${v.dayPct != null ? pct(v.dayPct) : ''}</span></span></div>`).join('')}<p class="note">Practice money only, not financial advice.</p></div>`);
+    tiles.push(`<div class="dTile"><h4>Money projects</h4><div class="big ${m.earned > 0 ? 'up' : ''}">${money$(m.earned || 0)}</div><p>Earned so far, from ${m.projects || 0} project${m.projects === 1 ? '' : 's'}${m.working ? `, ${m.working} being researched` : ''}${m.ready ? `, ${m.ready} with a plan ready` : ''}.</p>${(m.latest || []).map(p => `<div class="row"><span>${esc(p.title)}</span><span>${esc(p.status)}</span></div>${p.next ? `<p class="note">Next: ${esc(p.next)}</p>` : ''}`).join('')}</div>`);
+    tiles.push(`<div class="dTile"><h4>Money hunt</h4><div class="big">${h.on ? 'Looking' : 'Paused'}</div><p>${esc(h.say || '')}</p></div>`);
+    const jobs = d.jobs || [];
+    tiles.push(`<div class="dTile"><h4>Jarvis is working on</h4>${jobs.length ? jobs.map(j => `<div class="row"><span>${esc(j.label)}</span><span>${j.pct}%</span></div><p class="note">${esc(j.what || '')}</p>`).join('') : '<p>Nothing right now.</p>'}${pc.cpu != null ? `<div class="row"><span>PC</span><span>CPU ${pc.cpu}% · memory ${pc.mem}%</span></div>` : ''}</div>`);
+    $('dashGrid').innerHTML = tiles.join('');
+    dashLine = `Practice bots are ${t.avgPct > 0 ? 'up' : t.avgPct < 0 ? 'down' : 'flat'} ${Math.abs(t.avgPct || 0).toFixed(1)} percent on average. You've earned ${money$(m.earned || 0)} from money projects, and the money hunt is ${h.on ? 'still looking' : 'paused'}.`;
+  }
+  async function dashOpen() { $('dash').hidden = false; await dashLoad(); clearInterval(dashTimer); dashTimer = setInterval(() => { if ($('dash').hidden) { clearInterval(dashTimer); return; } dashLoad(); }, 10000); }
+  $('dashX').onclick = () => { $('dash').hidden = true; };
+  window.jarvisDash = dashOpen;
+
+  // ---- The progress bar: how close Jarvis is to finishing what it's doing ----
+  async function progTick() {
+    if (document.hidden || (window.jarvisIsIdle && window.jarvisIsIdle())) return;
+    let jobs = []; try { jobs = (await (await fetch('/api/progress')).json()).jobs || []; } catch { return; }
+    const box = $('jprog');
+    if (!jobs.length) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    box.innerHTML = jobs.slice(0, 3).map(j => `<div class="jp${j.finished ? ' done' : ''}"><div class="t"><b>${esc(j.label)}</b><span>${j.finished ? 'Done' : j.upTo ? `Step ${Math.min(j.done + 1, j.total)} of up to ${j.total}` : `${j.pct}%`}</span></div><div class="w">${esc(j.what || '')}</div><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${j.pct}"><i style="width:${Math.max(4, j.pct)}%"></i></div></div>`).join('');
+  }
+  setInterval(progTick, 1500);
+
   function oppToast(it) {
     oppShown.add(it.id);
     const answer = async a => { try { const j = await (await fetch('/api/opps/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: it.id, answer: a }) })).json(); if (j.inapp) inbShow(j.host); else if (j.browser) portal(j.host); if (a === 'yes') toast({ kicker: 'Next step', title: it.title, text: j.say }); } catch {} };
     toast({ kicker: 'Money idea', title: it.title, text: [it.payoff && `Payoff: ${it.payoff}`, it.effort && `Effort: ${it.effort}`].filter(Boolean).join('. '),
-      more: [it.what, it.why, it.first && `First step: ${it.first}`, it.deadline && it.deadline !== 'none' && `Deadline: ${it.deadline}`, 'Payoffs are rough guesses from what Jarvis read.'].filter(Boolean).join(' '),
+      more: [it.what, it.why, it.payout && `How you get paid: ${it.payout}`, it.first && `First step: ${it.first}`, it.deadline && it.deadline !== 'none' && `Deadline: ${it.deadline}`, 'Payoffs are rough guesses from what Jarvis read.'].filter(Boolean).join(' '),
       yes: 'Work on it', no: 'Not for me', onYes: () => { answer('started'); startMoney({ oppId: it.id }); }, onNo: () => answer('no'), onDismiss: () => answer('later') });
   }
   async function oppCheck() {
@@ -2519,12 +2596,33 @@ body:not(.music-on) #player{display:none!important}
     if (videoOn) { if (!stageOn) { stageOn = true; flip($('hud'), () => pageBody.classList.add('stage-on')); } return; } // a YouTube video has the stage
     const has = !!(m && m.connected && m.item);
     if (has && m.playing) lastPlaying = Date.now();
-    const want = has && (m.playing || Date.now() - lastPlaying < 20000) && !reduceStage();
+    pageBody.classList.toggle('has-song', has); npUpdate(m);
+    const want = has && (m.playing || Date.now() - lastPlaying < 20000) && !reduceStage() && !musicMin;
     if (want !== stageOn) { stageOn = want; flip($('hud'), () => pageBody.classList.toggle('stage-on', want)); stageSong = null; }
     if (!stageOn) return;
     if (stageSong !== m.item.id) { stageSong = m.item.id; $('stTitle').textContent = m.item.name; $('stArtist').textContent = m.item.artists; renderStage(); }
     loadLyrics(false);
   }
+  // Close the music player and keep listening: a small now-playing pill stays in the corner.
+  let musicMin = false;
+  const NPI = { prev: '<svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zm3 7 9-7v14z"/></svg>', next: '<svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM6 5l9 7-9 7z"/></svg>', play: '<svg viewBox="0 0 24 24"><path d="M7 5v14l12-7z"/></svg>', pause: '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>', open: '<svg viewBox="0 0 24 24"><path d="M4 14h2v4h4v2H4zm0-4V4h6v2H6v4zm10-6h6v6h-2V6h-4zm4 10h2v6h-6v-2h4z"/></svg>' };
+  $('npPrev').innerHTML = NPI.prev; $('npNext').innerHTML = NPI.next; $('npOpen').innerHTML = NPI.open; $('npPlay').innerHTML = NPI.play;
+  function npUpdate(m) {
+    if (!m || !m.item) return;
+    $('npTitle').textContent = m.item.name || ''; $('npArtist').textContent = m.item.artists || '';
+    if (m.item.art && $('npArt').getAttribute('src') !== m.item.art) $('npArt').src = m.item.art;
+    const want = m.playing ? 'pause' : 'play'; if ($('npPlay').dataset.ic !== want) { $('npPlay').dataset.ic = want; $('npPlay').innerHTML = NPI[want]; }
+  }
+  function setMusicMin(on) {
+    musicMin = !!on; pageBody.classList.toggle('music-min', musicMin);
+    if (musicMin) { try { if (lyricsOpen()) setLyrics(false); } catch {} }
+    try { updateStage(music); } catch {}
+  }
+  window.jarvisMusicMin = setMusicMin;
+  $('stClose').onclick = () => setMusicMin(true);
+  $('npOpen').onclick = () => setMusicMin(false);
+  $('npPrev').onclick = () => musicAct('previous'); $('npNext').onclick = () => musicAct('next');
+  $('npPlay').onclick = () => musicAct(music && music.playing ? 'pause' : 'resume');
   const reduceStage = () => { try { return localStorage.getItem('jarvis_stage') === 'off'; } catch { return false; } };
   function renderStage() {
     if (!stageOn) return;

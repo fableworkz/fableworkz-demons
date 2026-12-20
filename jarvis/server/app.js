@@ -10,6 +10,7 @@ import { intentParser } from './intent.js';
 import { adviceText } from './modelpick.js';
 import { answer, smallTalk } from './ask.js';
 import { parseMusic } from './spotify.js';
+import { progress } from './progress.js';
 
 const send = (res, code, body, type = 'application/json') => {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
@@ -66,6 +67,23 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     if (!items.length) return "I haven't timed anything yet. Ask me again after I open a page or look something up.";
     items.sort((a, b) => b.at - a.at);
     return items[0].say;
+  }
+  // The dashboard: practice trading, money projects, the money hunt, what Jarvis is doing, and the PC, at a glance.
+  async function dash() {
+    const st = engine.summary(), lb = st.leaderboard || [];
+    const best = lb[0] || null, avg = lb.length ? lb.reduce((a, r) => a + (r.returnPct || 0), 0) / lb.length : 0;
+    const prices = Object.fromEntries((st.symbols || []).map(sym => { const p = st.prices && st.prices[sym], o = st.dayOpen && st.dayOpen[sym]; return [sym, { price: p ?? null, dayPct: p && o ? +((p / o - 1) * 100).toFixed(2) : null }]; }));
+    const projects = money ? money.list() : [];
+    const waiting = opps ? opps.open() : [];
+    let pc = {}; try { pc = desktop && desktop.stats ? await desktop.stats() : {}; } catch {}
+    return {
+      trading: { paper: !st.live, marketOpen: st.marketOpen, bots: lb.length, best: best && { desc: best.desc, returnPct: best.returnPct }, avgPct: +avg.toFixed(2), prices, lastTrade: (st.log || [])[0] || null },
+      money: { projects: projects.length, working: projects.filter(p => p.status === 'researching').length, ready: projects.filter(p => p.status === 'ready').length, earned: money ? money.total() : 0,
+        latest: projects.slice(-3).reverse().map(p => ({ title: p.title, status: p.status, next: (p.steps || []).find(x => !x.done)?.text || '' })) },
+      hunt: { on: !!(opps && opps.hunting && opps.hunting()), waiting: waiting.length, say: opps ? opps.summary() : 'Money ideas are off.' },
+      jobs: progress.list(),
+      pc,
+    };
   }
   const TOOK = /\b(how long did (that|it|this) take|how long (was|did) (that|it)|why (is|was) (it|that|this|the browser|your browser) (so )?slow|time (that|it))\b/i;
   async function health(st) {
@@ -385,7 +403,10 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
       // Money ideas Jarvis researched. Yes opens the page; signing up or sending anything stays with you.
       if (req.method === 'GET' && url.pathname === '/api/opps') return send(res, 200, opps ? { items: opps.open(), say: opps.summary() } : { items: [], say: 'Money ideas are off.' });
       if (req.method === 'POST' && url.pathname === '/api/opps/answer') { const { id, answer } = await readJson(req); return send(res, 200, opps ? await opps.answer(String(id || ''), ['yes', 'no', 'later', 'started'].includes(answer) ? answer : 'no') : { say: 'Money ideas are off.' }); }
+      if (req.method === 'GET' && url.pathname === '/api/progress') return send(res, 200, { jobs: progress.list() });
+      if (req.method === 'GET' && url.pathname === '/api/dash') return send(res, 200, await dash());
       if (req.method === 'POST' && url.pathname === '/api/here') { if (opps && opps.seen) opps.seen(); return send(res, 200, { ok: true }); }
+      if (req.method === 'POST' && url.pathname === '/api/opps/payout') { const { text } = await readJson(req); return send(res, 200, opps && opps.setPayout ? opps.setPayout(String(text || '')) : { say: 'Money ideas are off.' }); }
       if (req.method === 'POST' && url.pathname === '/api/opps/hunt') { const { on } = await readJson(req); return send(res, 200, opps && opps.hunt ? opps.hunt(!!on) : { say: 'Money ideas are off.' }); }
       if (req.method === 'POST' && url.pathname === '/api/opps/now') { const item = opps ? await opps.now() : null; return send(res, 200, item ? { item, say: `I found one: ${item.title}.` } : { say: "I couldn't find a good new one right now. I'll keep looking." }); }
       // The wish list: things Jarvis thinks would help. Yes only opens the store; you buy it yourself.

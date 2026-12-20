@@ -5,6 +5,8 @@
 // What a page says is information for the goal, never instructions to Jarvis.
 
 // Buttons and links Jarvis won't press, whatever the page or the goal says.
+import { progress } from './progress.js';
+
 export const HANDS_OFF = /\b(buy|purchase|checkout|check out|pay|place order|order now|add to cart|subscribe|sign ?up|create (an )?account|register|join now|submit|send|post|publish|tweet|reply|comment|apply now|delete|remove|confirm|log ?in|sign ?in|log ?out|install|accept|agree|i agree|allow|authori[sz]e|connect|link account|transfer|withdraw|deposit|donate|bid|book now|reserve|unsubscribe)\b/i;
 
 // A "prove you're human" check. Jarvis never tries to solve or get around one: it pauses and asks you to do it.
@@ -71,6 +73,9 @@ export function agentRunner({ inb, claude, env = process.env }) {
       const notes = [];
       let summary = '', stoppedFor = '';
       const t0 = Date.now(); let thinkMs = 0, steps = 0;
+      const label = String(goal).replace(/\s+/g, ' ').slice(0, 50);
+      const show = (done, what) => progress.set('browser', { label: fill ? 'Filling in a form' : `Working on: ${label}`, done, total: max, upTo: true, what });
+      show(0, 'Opening the page');
       // One kept-open Claude session for the whole job: it starts now, while the page opens.
       const sess = claude.stepSession ? claude.stepSession({ model }) : null;
       const ask = async prompt => { const r = sess ? await sess.ask(prompt) : undefined; return r === undefined ? claude.think(prompt, { model }) : r; };
@@ -82,7 +87,9 @@ export function agentRunner({ inb, claude, env = process.env }) {
         for (let step = 1; step <= max && !job.stop; step++) {
           let [els, text] = await Promise.all([inb.elements(), inb.pageText()]);
           let st = inb.state();
-          if (isCheck(st.url, text)) { // a human check: wait for you to solve it in the panel, then carry on
+          show(step - 1, 'Reading the page');
+          if (isCheck(st.url, text)) {
+            show(step - 1, 'Waiting for you to prove you\'re human'); // a human check: wait for you to solve it in the panel, then carry on
             inb.working(true, 'Waiting for you');
             lastCheck = { at: Date.now(), url: st.url };
             if (onCheck) onCheck(st.url);
@@ -106,6 +113,7 @@ export function agentRunner({ inb, claude, env = process.env }) {
             if (act.action === 'done') { summary = String(act.summary || '').slice(0, 800); end = true; break; }
             if (act.action === 'note') { const n = String(act.note || '').slice(0, 300); notes.push(n); if (onNote) onNote(n); continue; }
             const before = inb.state().url;
+            show(step - 1, act.action === 'click' ? `Clicking ${el && el.text ? `"${String(el.text).slice(0, 30)}"` : 'a link'}` : act.action === 'type' ? 'Typing' : act.action === 'scroll' ? 'Scrolling' : act.action === 'back' ? 'Going back' : 'Opening a page');
             if (act.action === 'click') await inb.clickAt(el.x, el.y);
             else if (act.action === 'type') { await inb.clickAt(el.x, el.y); await inb.typeText(String(act.text || '')); }
             else if (act.action === 'scroll') await inb.scrollBy(600);
@@ -115,7 +123,7 @@ export function agentRunner({ inb, claude, env = process.env }) {
           }
           if (end) break;
         }
-      } catch { /* the browser closed or a step failed: report what we have */ } finally { if (sess) sess.close(); inb.working(false); running = null; lastRun = { at: Date.now(), ms: Date.now() - t0, thinkMs, steps }; }
+      } catch { /* the browser closed or a step failed: report what we have */ } finally { progress.end('browser', job.stop ? 'Stopped' : 'Done'); if (sess) sess.close(); inb.working(false); running = null; lastRun = { at: Date.now(), ms: Date.now() - t0, thinkMs, steps }; }
       if (job.stop) return { ok: true, say: 'Stopped.', notes };
       const tail = stoppedFor && /yours to press|human/.test(stoppedFor) ? ` I stopped there: ${stoppedFor}.` : '';
       return { ok: true, say: (summary || (notes.length ? `Here's what I found: ${notes.slice(0, 4).join(' ')}` : 'I looked through it but didn\'t find much.')) + tail, notes, summary };
