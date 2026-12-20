@@ -1,0 +1,131 @@
+// Jarvis's own browser: Chrome (or Edge) with a separate profile that only Jarvis uses, kept in data/browser.
+// It never touches your personal browser, its passwords or its cards. You sign in to sites there yourself once,
+// and the browser remembers the sign-in like any browser does. Jarvis never types or stores passwords or card details.
+// Its downloads go to Downloads\Jarvis. When a file lands there, Jarvis shows it in the corner; an installer only
+// runs if you tap Install, and then Windows asks you too.
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { SITES } from './computer.js';
+
+const tidy = t => String(t).toLowerCase().replace(/[^\w\s'.:/-]/g, ' ').replace(/^\s*(hey |ok |okay )?jarvis\b/, ' ')
+  .replace(/^\s*(can you|could you|please|would you)\s+/, ' ').replace(/\s+(please|for me)\s*$/, ' ').replace(/\s+/g, ' ').trim();
+const YOURS = "(your|jarvis'?s?|the jarvis|your own)";
+
+export function parseBrowser(text) {
+  const t = tidy(text);
+  let m;
+  if (new RegExp(`^(open|launch|start|show)( up)? ${YOURS} browser$`).test(t)) return { kind: 'open', target: null };
+  if ((m = t.match(new RegExp(`^(sign|log) ?in(to| to| on)? (.+?)( in ${YOURS} browser)?$`))) && m[5]) return { kind: 'signin', target: m[3] };
+  if ((m = t.match(new RegExp(`^(sign|log) ?in(to| to| on)? (.+?) (in|on|with) ${YOURS} browser$`)))) return { kind: 'signin', target: m[3] };
+  if ((m = t.match(new RegExp(`^(open|go to|load|show|pull up|search|look up|find) (.+?) (in|on|with) ${YOURS} browser$`)))) return { kind: /^(search|look up|find)$/.test(m[1]) ? 'search' : 'open', target: m[2] };
+  if (/^(what did (you|it) download|(show|list) (your|jarvis'?s?) downloads)$/.test(t)) return { kind: 'downloads' };
+  return null;
+}
+
+export function urlFor(target, search = false) {
+  const t = String(target || '').trim().replace(/^(the|my) /, '');
+  if (!t) return 'https://www.google.com';
+  if (!search && SITES[t]) return SITES[t];
+  if (!search && /^([a-z0-9-]+\.)+[a-z]{2,}(\/\S*)?$/.test(t)) return `https://${t}`;
+  if (!search && SITES[t.replace(/\.com$/, '')]) return SITES[t.replace(/\.com$/, '')];
+  return `https://www.google.com/search?q=${encodeURIComponent(t)}`;
+}
+
+export function findBrowser({ env = process.env, exists = p => fs.existsSync(p) } = {}) {
+  const pf = env.ProgramFiles || 'C:\\Program Files', pf86 = env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', local = env.LOCALAPPDATA || '';
+  const list = [env.JARVIS_BROWSER, path.join(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'), path.join(pf86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    local && path.join(local, 'Google', 'Chrome', 'Application', 'chrome.exe'), path.join(pf86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'), path.join(pf, 'Microsoft', 'Edge', 'Application', 'msedge.exe')].filter(Boolean);
+  return list.find(exists) || null;
+}
+
+const PARTIAL = /\.(crdownload|tmp|part|download)$|^~\$|^\.|^desktop\.ini$/i;
+const INSTALLER = /\.(exe|msi|msix|appx|bat|cmd)$/i;
+
+export function jarvisBrowser({ root, platform = os.platform(), home = os.homedir(), env = process.env, spawnFn = spawn, watch = fs.watch, now = () => Date.now() } = {}) {
+  const profile = path.join(root, 'data', 'browser'), downloads = path.join(home, 'Downloads', 'Jarvis');
+  const events = [], files = new Map();
+  let watcher = null;
+
+  function ensureProfile() {
+    try {
+      fs.mkdirSync(downloads, { recursive: true });
+      const prefs = path.join(profile, 'Default', 'Preferences');
+      if (!fs.existsSync(prefs)) {
+        fs.mkdirSync(path.dirname(prefs), { recursive: true });
+        // Downloads go straight to Downloads\Jarvis. Saving passwords and cards in this profile is switched off.
+        fs.writeFileSync(prefs, JSON.stringify({ download: { default_directory: downloads, prompt_for_download: false, directory_upgrade: true }, savefile: { default_directory: downloads },
+          credentials_enable_service: false, profile: { password_manager_enabled: false, name: 'Jarvis' }, autofill: { credit_card_enabled: false, profile_enabled: false } }));
+      }
+    } catch {}
+  }
+  function startWatch() {
+    if (watcher) return;
+    try {
+      const seen = new Set(fs.existsSync(downloads) ? fs.readdirSync(downloads) : []);
+      watcher = watch(downloads, (type, name) => {
+        if (!name || PARTIAL.test(name) || seen.has(name)) return;
+        setTimeout(() => { // wait until the browser has finished writing it
+          const full = path.join(downloads, name);
+          if (!fs.existsSync(full) || seen.has(name)) return;
+          seen.add(name);
+          const id = crypto.randomBytes(6).toString('hex');
+          files.set(id, full);
+          events.push({ id, name, installer: INSTALLER.test(name), at: now() });
+          if (events.length > 30) events.shift();
+        }, 1500);
+      });
+    } catch {}
+  }
+  function launch(url) {
+    const exe = findBrowser({ env });
+    if (!exe) return false;
+    ensureProfile(); startWatch();
+    try {
+      const p = spawnFn(exe, [`--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-sync', url], { detached: true, stdio: 'ignore', windowsHide: false });
+      if (p && p.unref) p.unref();
+      return true;
+    } catch { return false; }
+  }
+
+  return {
+    parse: parseBrowser,
+    async handle(text) {
+      const a = parseBrowser(text);
+      if (!a) return null;
+      if (platform !== 'win32') return { say: 'My own browser only works on Windows.' };
+      if (a.kind === 'downloads') {
+        let list = []; try { list = fs.readdirSync(downloads).filter(n => !PARTIAL.test(n)); } catch {}
+        if (!list.length) return { say: "I haven't downloaded anything yet. My downloads go to Downloads, in a Jarvis folder." };
+        const items = list.slice(-8).reverse().map(n => { const id = crypto.randomBytes(6).toString('hex'); files.set(id, path.join(downloads, n)); return { id, name: n, where: '~/Downloads/Jarvis' }; });
+        return { say: `I've downloaded ${list.length} file${list.length > 1 ? 's' : ''}. Here they are.`, results: { title: "Jarvis's downloads", items, source: 'browser' } };
+      }
+      const url = a.kind === 'open' && !a.target ? 'https://www.google.com' : urlFor(a.target, a.kind === 'search');
+      if (!launch(url)) return { say: "I can't find Chrome or Edge on this PC." };
+      const host = (url.match(/^https:\/\/([^/]+)/) || [])[1] || '';
+      if (a.kind === 'signin') return { say: `I opened ${a.target} in my browser. Sign in yourself there once, and it will remember you. I never type or keep your password.`, browser: true, host };
+      return { say: a.target ? `Opened ${a.target} in my browser.` : 'My browser is open. It keeps its own sign-ins, separate from yours.', browser: true, host };
+    },
+    // A page Jarvis read online. Only https addresses.
+    async openUrl(u) {
+      if (!/^https:\/\/[^\s]+$/.test(String(u))) return { say: "I can't open that page." };
+      if (platform !== 'win32') return { say: 'My own browser only works on Windows.' };
+      if (!launch(u)) return { say: "I can't find Chrome or Edge on this PC." };
+      const host = u.match(/^https:\/\/([^/]+)/)[1];
+      return { say: `Here's the page from ${host.replace(/^www\./, '')}.`, browser: true, host };
+    },
+    // New downloads since the page last asked.
+    events(since = 0) { return events.filter(e => e.at > since); },
+    // Opens a downloaded file by its id. For an installer this is your tap on Install; Windows then asks you as well.
+    async open(id, reveal = false) {
+      const f = files.get(String(id));
+      if (!f) return { say: "That download isn't on my list anymore." };
+      if (platform !== 'win32') return { say: 'Opening files only works on Windows.' };
+      try { const p = spawnFn('explorer.exe', reveal ? [`/select,${f}`] : [f], { detached: true, stdio: 'ignore' }); if (p && p.unref) p.unref(); } catch { return { say: "I couldn't open it." }; }
+      return { say: reveal ? `Showing ${path.basename(f)} in the Jarvis downloads folder.` : INSTALLER.test(f) ? `Starting ${path.basename(f)}. Windows will ask you before it changes anything.` : `Opening ${path.basename(f)}.` };
+    },
+    startWatch, profile, downloads,
+  };
+}

@@ -1132,6 +1132,21 @@ body:not(.music-on) #player{display:none!important}
 .toast .tX{position:absolute;right:6px;top:4px;flex:none;border:0;background:none;padding:2px 6px;font-size:14px}
 @keyframes toastIn{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.toast{animation:none}}
+/* Opening Jarvis's browser: rings burst out of the core, a scan sweeps the screen, and the address locks in. */
+#portal{position:fixed;inset:0;z-index:80;pointer-events:none;display:none;place-items:center}
+#portal.on{display:grid}
+#portal i{position:absolute;left:var(--px,50%);top:var(--py,50%);width:140px;height:140px;margin:-70px 0 0 -70px;border-radius:50%;border:2px solid var(--c);box-shadow:0 0 24px var(--c),inset 0 0 24px rgba(var(--crgb),.4);opacity:0}
+#portal.on i{animation:ring 1.1s cubic-bezier(.2,.7,.2,1) forwards}
+#portal.on i:nth-child(2){animation-delay:.12s}#portal.on i:nth-child(3){animation-delay:.24s}
+@keyframes ring{0%{transform:scale(.3);opacity:1}100%{transform:scale(9);opacity:0}}
+#portal b{position:absolute;left:0;right:0;height:3px;top:0;background:linear-gradient(90deg,transparent,var(--c),transparent);box-shadow:0 0 30px var(--c);opacity:0}
+#portal.on b{animation:sweep .9s .15s ease-in-out forwards}
+@keyframes sweep{0%{top:0;opacity:1}100%{top:100%;opacity:0}}
+#portal span{position:absolute;left:var(--px,50%);top:var(--py,50%);transform:translate(-50%,-50%);white-space:nowrap;padding:14px 22px;border:1px solid var(--c);background:rgba(2,12,44,.85);font:700 14px var(--hudf);letter-spacing:.22em;text-transform:uppercase;color:var(--c);box-shadow:0 0 40px rgba(var(--crgb),.5);opacity:0;clip-path:inset(0 100% 0 0)}
+#portal.on span{animation:lock 1.3s .2s ease forwards}
+#portal span small{display:block;margin-top:6px;font:400 12px var(--mono);letter-spacing:.12em;color:#fff;text-transform:none}
+@keyframes lock{0%{opacity:1;clip-path:inset(0 100% 0 0)}35%{clip-path:inset(0 0 0 0)}80%{opacity:1}100%{opacity:0;clip-path:inset(0 0 0 0)}}
+@media (prefers-reduced-motion:reduce){#portal.on i,#portal.on b{animation:none}#portal.on span{animation:none;opacity:1;clip-path:none}}
 </style>
 </head>
 <body data-state="idle">
@@ -1309,6 +1324,7 @@ body:not(.music-on) #player{display:none!important}
 </div>
 <section id="desk" hidden aria-label="Found on your PC"><h3><span id="deskTitle"></span><button type="button" id="deskX" aria-label="Close">Close</button></h3><div id="deskList"></div><img id="deskShot" alt="Your screenshot" hidden></section>
 <div id="toasts" aria-live="polite"></div>
+<div id="portal" aria-hidden="true"><i></i><i></i><i></i><b></b><span>Opening browser<small id="portalHost"></small></span></div>
 <div id="keyHint" aria-hidden="true">Say "Hey Jarvis" &middot; press / to type</div>
 
 <script>
@@ -1328,7 +1344,7 @@ body:not(.music-on) #player{display:none!important}
     const s = Math.floor((Date.now() - start) / 1000);
     const p = n => String(n).padStart(2, '0');
     $('uptime').textContent = `${p(Math.floor(s/3600))}:${p(Math.floor(s%3600/60))}:${p(s%60)}`;
-    $('cpu').textContent = `${Math.floor(20 + Math.random()*30)}% / ${Math.floor(40 + Math.random()*20)}%`;
+
   }, 1000);
 
   // The reactor's colour follows the status line: listening, thinking, speaking, or waiting.
@@ -1838,10 +1854,11 @@ body:not(.music-on) #player{display:none!important}
     if (/\b(hide|close|turn off|stop showing)( the)? lyrics\b|^\W*lyrics off\W*$/.test(q)) { setLyrics(false); return say('Lyrics closed.'); }
     if (/\b(mini (mode|jarvis)|go small|make yourself small|shrink|minimi[sz]e yourself|pop ?out)\b/.test(q)) { if (mini && !mini.closed) return say("I'm already in the corner."); openMini(); return; }
     if (deskVoice(q)) return;
+    if (/^(show me|open|pull up|bring up)( the| that)? (page|site|website|source|article)$|^(show me|pull it up|let me see it|show it to me)$/.test(q)) return say(await showSource());
     if (/\b(what'?s|what is) (on )?(your|the) wish ?list\b|\bany (suggestions|ideas) for me\b|\bshow (me )?(your|the) wish ?list\b/.test(q)) { try { const j = await (await fetch('/api/wishlist')).json(); (j.items || []).forEach(i => { if (!wishShown.has(i.id)) wishToast(i); }); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
     if (/\b(find|look for|search for) (me )?(something|anything|stuff) (useful|to buy|that would help|i (could|should) buy)\b|\bwhat should i buy\b/.test(q)) { say('Give me a moment, sir.'); try { const j = await (await fetch('/api/wishlist/now', { method: 'POST' })).json(); if (j.item) wishToast(j.item); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
     const pc = await computerCall({ text: raw });
-    if (pc && pc.say) { if (pc.confirm) pendingYes = { token: pc.confirm, at: Date.now() }; if (pc.results || pc.shot) showDesk(pc.results, pc.shot); refreshMusic(800); return say(pc.say); }
+    if (pc && pc.say) { if (pc.confirm) pendingYes = { token: pc.confirm, at: Date.now() }; if (pc.results || pc.shot) showDesk(pc.results, pc.shot); if (pc.browser) portal(pc.host); refreshMusic(800); return say(pc.say); }
     if (model() !== 'jarvis') return claudeChat(raw); // you picked a Claude model
     // Sounds like you want something done that the words above didn't catch: ask the AI which action it is.
     if (looksLikeCommand(q)) {
@@ -1860,6 +1877,7 @@ body:not(.music-on) #player{display:none!important}
       if (!spoke) { spoke = true; say(part); } else sayMore(part);
     });
     if (!speaking && statusEl.textContent === 'THINKING') statusEl.textContent = before;
+    if (/^(show me|let me see|what does .+ look like)/.test(q) && (said || spoke)) setTimeout(async () => { const m = await showSource(); if (!/haven't read/.test(m)) sayMore(m); }, 600);
     if (spoke || id !== answerId) return;
     if (said) return say(said);
     if (/(investment|stock|market|invest|nvidia|nvda|anthropic|trad|portfolio|strateg|paper|bots?)/.test(q)) reply = "The trading part of me isn't running. Open the black window in the jarvis folder and type npm start.";
@@ -1869,8 +1887,9 @@ body:not(.music-on) #player{display:none!important}
 
 
   // ---------- Things found on the PC ----------
-  let deskItems = [];
+  let deskItems = [], deskSource = 'desktop';
   function showDesk(res, shot) {
+    deskSource = (res && res.source) || 'desktop';
     const list = $('deskList'); list.textContent = '';
     deskItems = (res && res.items) || [];
     $('deskTitle').textContent = (res && res.title) || (shot ? 'Screenshot' : 'Found');
@@ -1895,7 +1914,7 @@ body:not(.music-on) #player{display:none!important}
   }
   async function deskOpen(n, reveal) {
     const it = deskItems[n]; if (!it || !it.id) return say("There's no number " + (n + 1) + ' on the list.');
-    try { const j = await (await fetch('/api/desktop/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: it.id, reveal }) })).json(); say(j.say); } catch { say("I couldn't reach the black window."); }
+    try { const j = await (await fetch(deskSource === 'browser' ? '/api/jbrowser/open' : '/api/desktop/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: it.id, reveal }) })).json(); say(j.say); } catch { say("I couldn't reach the black window."); }
   }
   $('deskX').addEventListener('click', () => { $('desk').hidden = true; });
   const ORD = { first: 1, one: 1, '1': 1, second: 2, two: 2, '2': 2, third: 3, three: 3, '3': 3, fourth: 4, four: 4, '4': 4, fifth: 5, five: 5, '5': 5, last: -1 };
@@ -1953,6 +1972,41 @@ body:not(.music-on) #player{display:none!important}
     try { const j = await (await fetch('/api/wishlist')).json(); (j.items || []).filter(i => !wishShown.has(i.id)).slice(0, 1).forEach(wishToast); } catch {}
   }
   setTimeout(wishCheck, 20000); setInterval(wishCheck, 120000);
+
+
+  // Downloads from Jarvis's own browser show up in the corner. An installer only runs when you tap Install.
+  let dlSince = Date.now() - 60000;
+  async function dlCheck() {
+    try {
+      const j = await (await fetch('/api/jbrowser/events?since=' + dlSince)).json();
+      for (const e of j.events || []) {
+        dlSince = Math.max(dlSince, e.at);
+        const go = reveal => fetch('/api/jbrowser/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: e.id, reveal }) }).then(r => r.json()).then(x => toast({ kicker: 'Jarvis', title: x.say })).catch(() => {});
+        if (e.installer) toast({ kicker: 'Downloaded an installer', title: e.name, text: 'Install it? Only say yes if you trust where it came from.', more: 'It will only run if you tap Install, and Windows will ask you too. Not now keeps it in Downloads, in the Jarvis folder.', yes: 'Install', no: 'Not now', onYes: () => go(false), onNo: () => {} });
+        else toast({ kicker: 'Jarvis downloaded', title: e.name, yes: 'Open', no: 'Show in folder', onYes: () => go(false), onNo: () => go(true) });
+      }
+    } catch {}
+  }
+  setInterval(dlCheck, 8000);
+
+
+  // The CPU/MEM readout shows this PC's real numbers.
+  async function pcStats() { try { const j = await (await fetch('/api/pcstats')).json(); if (j && j.at) $('cpu').textContent = `${j.cpu}% / ${j.mem}%${j.diskFreeGB != null ? `  DISK ${j.diskFreeGB} GB FREE` : ''}`; } catch {} }
+  pcStats(); setInterval(pcStats, 5000);
+
+
+  // The browser opening animation, played whenever Jarvis opens its own browser.
+  function portal(host) {
+    const el = $('portal'), core = $('hud') && $('hud').getBoundingClientRect();
+    if (core && core.width) { el.style.setProperty('--px', (core.left + core.width / 2) + 'px'); el.style.setProperty('--py', (core.top + core.height / 2) + 'px'); }
+    $('portalHost').textContent = host ? String(host).replace(/^www\./, '') : 'secure link';
+    el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+    clearTimeout(portal.t); portal.t = setTimeout(() => el.classList.remove('on'), 1800);
+  }
+  window.jarvisPortal = portal;
+  async function showSource() {
+    try { const j = await (await fetch('/api/jbrowser/source', { method: 'POST' })).json(); if (j.browser) portal(j.host); return j.say; } catch { return "I couldn't reach the black window."; }
+  }
 
   // Music and computer control go through the black window. Returns null when it isn't for them.
   let pendingYes = null;

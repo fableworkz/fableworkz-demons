@@ -1,6 +1,7 @@
 // HTTP routes for the Jarvis page. Kept separate from server.js so tests can run it with a fake broker.
 import http from 'node:http';
 import fs from 'node:fs';
+import { pickModel } from './claude.js';
 import path from 'node:path';
 import { readVersion } from './update.js';
 import { advise } from './analysts.js';
@@ -26,20 +27,34 @@ const HEALTH = /\b(status check|system'?s? check|are you working|is everything w
 const WAKE_MODEL_URL = 'https://github.com/dscripka/openWakeWord/releases/download/v0.5.1';
 const WAKE_MODELS = ['melspectrogram.onnx', 'embedding_model.onnx', 'hey_jarvis_v0.1.onnx'];
 
+// Questions that need the internet. Returns what to look up, or null. "look it up" right after a question looks up that question.
+let lastAsked = '';
+export function needsWeb(q, _lastSay = '') {
+  const t = String(q || '').toLowerCase().trim();
+  if (/^(look (it|that) up|search (it|that)( up| online)?|google (it|that)|check online|find out)\W*$/.test(t)) return lastAsked || null;
+  const m = t.match(/^(look up|search (the web|online|the internet) for|find out|research)\s+(.+)$/);
+  if (m) return m[3];
+  if (/^(show me|what does .+ look like)\b/.test(t) && !/\b(my|the) (bots?|stocks?|portfolio|chart|calendar|weather|lyrics|playlists?)\b/.test(t)) { lastAsked = t; return t; }
+  if (/\b(news|headlines|latest|this week|tonight|right now|currently|score|scores|who won|who is winning|standings|release date|come out|coming out|price of|how much (is|are|does|do) (a |an |the )?\w+|open (now|today|until)|hours (of|for|today)|near me|recipe for|stock price|box office|trending|just (came out|happened)|in the news)\b/.test(t)
+    && !/\b(my (bots?|portfolio|practice|investments?)|paper trading|the bots)\b/.test(t)) { lastAsked = t; return t; }
+  if (/\?$|^(what|who|when|where|why|how|is|are|does|do|did|can|will)\b/.test(t)) lastAsked = t;
+  return null;
+}
+
 // A question that needs a long answer: explain, plan, write, compare, or simply a long question.
 export function isLongChat(q) {
   const t = String(q || '').toLowerCase().trim();
   return t.split(/\s+/).length >= 16 || /^(explain|describe|write|plan|compare|summari[sz]e|help me (with|write|plan|figure|understand)|teach me|walk me through|break down|give me (a|some) (plan|list|ideas|tips|breakdown))\b|\b(step by step|in detail|pros and cons|what do you think about|tell me (all )?about|how does .+ work|why (does|do|is|are|did) )/.test(t);
 }
 
-export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null, desktop = null, wish = null }) {
+export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null, desktop = null, wish = null, jbrowser = null }) {
   const intent = intentParser({ env: process.env, fetchFn, brain, claude });
   async function readJson(req) {
     let body = '';
     for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
     return JSON.parse(body || '{}');
   }
-  let lastSay = '';
+  let lastSay = '', lastFrom = '';
   async function health(st) {
     const bots = (st.leaderboard || []).length, open = st.market && st.market.open;
     const parts = [bots ? `Practice trading is running with ${bots} bots, and the market is ${open ? 'open' : 'closed'}.` : `Practice trading is running, and the market is ${open ? 'open' : 'closed'}.`];
@@ -73,15 +88,18 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     const facts = [answer('how is paper trading going', st), answer('prices', st)].filter(Boolean).join(' ');
     let say = smallTalk(q, lastSay), from = 'jarvis';
     const known = notes ? notes.forTheAI() : '';
+    // Anything current (news, scores, prices, opening hours) or "look it up": Claude searches the web and reads pages.
+    if (!say && claude && claude.webAsk && needsWeb(q, lastSay)) { const look = needsWeb(q, lastSay); say = await claude.webAsk(look, { model: pickModel(look, { env: process.env }) === 'haiku' ? (process.env.WEB_MODEL || 'haiku') : 'sonnet' }); if (say) from = 'web'; }
+    const cm = pickModel(q, { env: process.env });
     // Short questions go to the free model on this PC. Long, open questions go to Claude first when this PC's model
     // writes slowly (a CPU-only PC writes about 5 words a second), so you aren't kept waiting. LONG_CHAT=local keeps it all on your PC.
     const slowPc = brain && brain.speed && brain.speed() > 0 && brain.speed() < Number(process.env.LOCAL_FAST_TPS || 12);
     const longOne = !!(!say && slowPc && claude && !(claude.off && claude.off()) && !/^local$/i.test(process.env.LONG_CHAT || '') && isLongChat(q));
-    if (longOne) { say = await claude.ask(q, { facts, notes: known, history: brain ? brain.history() : [], onPart }); if (say) from = 'claude'; }
+    if (longOne) { say = await claude.ask(q, { facts, notes: known, history: brain ? brain.history() : [], onPart, model: cm }); if (say) from = 'claude'; }
     if (!say && brain) { say = await brain.reply(q, facts, known, onPart); from = 'local'; }
-    if (!say && claude && !longOne) { say = await claude.ask(q, { facts, notes: known, history: brain ? brain.history() : [], onPart }); from = 'claude'; }
+    if (!say && claude && !longOne) { say = await claude.ask(q, { facts, notes: known, history: brain ? brain.history() : [], onPart, model: cm }); from = 'claude'; }
     if (say && brain && from !== 'local') brain.note(q, say);
-    lastSay = say || lastSay;
+    lastSay = say || lastSay; if (say) lastFrom = from;
     return { say, from };
   }
   // What Claude gets to know inside Jarvis: what Jarvis is and can do, what you wrote about yourself, and what's going on right now.
@@ -292,9 +310,22 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
         const q = String(text || ''), m = parseMusic(q);
         if (computer && computer.openNote && /^\W*(open|edit|show|change)( my| the)? about me( file| note)?\W*$/i.test(q)) return send(res, 200, await computer.openNote(path.join(root, 'data', 'about-me.md')));
         if (m && music) return send(res, 200, { say: await music.act(m) });
+        const jb = jbrowser ? await jbrowser.handle(q) : null; // "open roblox.com in your browser", "sign in to discord in your browser"
+        if (jb) return send(res, 200, jb);
         const r = computer ? await computer.handle(q) : null;
         return send(res, 200, r || { notComputer: true });
       }
+      // Real processor, memory and disk numbers for the HUD.
+      if (req.method === 'GET' && url.pathname === '/api/pcstats') return send(res, 200, desktop && desktop.stats ? await desktop.stats() : {});
+      // "Show me": opens the page Jarvis just read online, in its own browser.
+      if (req.method === 'POST' && url.pathname === '/api/jbrowser/source') {
+        const src = lastFrom === 'web' && claude && claude.lastSource && claude.lastSource();
+        if (!src) return send(res, 200, { say: "I haven't read a page to show you yet. Ask me to look something up first." });
+        return send(res, 200, jbrowser ? await jbrowser.openUrl(src) : { say: 'My browser is off.' });
+      }
+      // Jarvis's own browser: new downloads, and opening one by its id (an installer only on your tap of Install).
+      if (req.method === 'GET' && url.pathname === '/api/jbrowser/events') return send(res, 200, { events: jbrowser ? jbrowser.events(Number(url.searchParams.get('since')) || 0) : [] });
+      if (req.method === 'POST' && url.pathname === '/api/jbrowser/open') { const { id, reveal } = await readJson(req); return send(res, 200, jbrowser ? await jbrowser.open(String(id || ''), !!reveal) : { say: 'My browser is off.' }); }
       // The wish list: things Jarvis thinks would help. Yes only opens the store; you buy it yourself.
       if (req.method === 'GET' && url.pathname === '/api/wishlist') return send(res, 200, wish ? { items: wish.open(), say: wish.summary() } : { items: [], say: 'The wish list is off.' });
       if (req.method === 'POST' && url.pathname === '/api/wishlist/answer') { const { id, answer } = await readJson(req); return send(res, 200, wish ? await wish.answer(String(id || ''), ['yes', 'no', 'later'].includes(answer) ? answer : 'no') : { say: 'The wish list is off.' }); }

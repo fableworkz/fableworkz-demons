@@ -56,7 +56,8 @@ export function parseComputer(text) {
     const q = m[3] || m[4] || m[5];
     return { run: ['explorer.exe', [`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`]], say: `Searching YouTube for ${q}.` };
   }
-  if ((m = t.match(/^(search|look up|google|search google)( for| up)? (.+)$/)) && !/\b(on spotify|song|music)\b/.test(t)) {
+  // "google X" opens the browser; "look up X" is answered out loud from the web instead (see needsWeb in app.js).
+  if ((m = t.match(/^(google|search google)( for| up)? (.+)$/)) && !/\b(on spotify|song|music)\b/.test(t)) {
     return { run: ['explorer.exe', [`https://www.google.com/search?q=${encodeURIComponent(m[3])}`]], say: `Searching for ${m[3]}.` };
   }
   if ((m = t.match(/^(open|launch|start|go to|pull up|bring up)( up)? (the |my )?(.+?)( app| website| site)?$/))) {

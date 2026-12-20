@@ -31,6 +31,18 @@ export function parseDesktop(text) {
   let m;
   // Never deletes: point to File Explorer instead.
   if (/^(delete|remove|erase|trash|wipe|uninstall)\b/.test(t)) return { kind: 'refuse', say: "I don't delete or uninstall things. Do that yourself in File Explorer or Settings, so nothing goes by mistake." };
+  // Shortcuts and work modes you teach Jarvis
+  if ((m = t.match(/^(remember|save|call) (the |that |this )?(first|second|third|fourth|fifth|last|one|two|three|four|five|[1-5]|that|this|it)?( one)? as (my |the )?(.+)$/))) return { kind: 'alias', pick: m[3] || 'first', name: m[6] };
+  if ((m = t.match(/^forget (the |my )?(.+?) (shortcut|mode)$/))) return { kind: 'unalias', name: m[2], what: m[3] };
+  if ((m = t.match(/^(make|create|set up|add) (a |an |my )?(work )?(mode|routine|scene|setup) (called|named) (.+?),? (that|which|to|so it|and)? ?(opens?|starts?|launches?|loads?) (.+)$/))) {
+    const rawTail = String(text).toLowerCase().replace(/^[\s\S]*?\b(called|named)\b[\s\S]*?\b(opens?|starts?|launches?|loads?)\b/, '');
+    const steps = (rawTail || m[9]).split(/\s*,\s*(?:and\s+)?|\s+and\s+|\s+then\s+/).map(x => tidy(x)).filter(Boolean).slice(0, 8);
+    return { kind: 'mode', name: m[6].replace(/ mode$/, ''), steps };
+  }
+  if (/^(what|which) (modes|routines|setups|shortcuts) (do i have|have i made|are there)$|^(list|show) (my )?(modes|shortcuts)$/.test(t)) return { kind: 'modes' };
+  // Recent files and how the PC is doing
+  if (/^(what was i (just )?working on|(show|open|list) (me )?(my )?recent (files|stuff|things)|recent files|what did i (open|use) last)$/.test(t)) return { kind: 'recentFiles' };
+  if (/^(how('?s| is) (my |the )?(pc|computer|laptop|system) (doing|running|holding up)|(pc|system|computer) (status|stats|health)|how much (disk |storage )?space (do i have|is left)( left)?|is my (pc|computer) (slow|ok|okay))$/.test(t)) return { kind: 'status' };
   // Shopping: find it and open the store; you check out yourself.
   if ((m = t.match(/^(buy|order|purchase|shop for|find me|get me|i want to buy|add) (an? |some |the )?(.+?)( to (my )?cart)?( (on|from|at) (amazon|walmart|target|ebay|best ?buy|steam|google))?$/)) && (/^(buy|order|purchase|shop for|add)/.test(m[1]) || m[8])) {
     const store = (m[8] || 'amazon').replace(/^best ?buy$/, 'best buy');
@@ -71,7 +83,7 @@ export function parseDesktop(text) {
   if (/^((take|grab|get) a |make a )?screenshot( this| of (this|my screen|the screen))?$|^take a picture of (my|the) screen$|^screen ?shot$/.test(t)) return { kind: 'screenshot' };
   if (/^(show|open)( me)? (my |the )?(last|latest) screenshot$/.test(t)) return { kind: 'lastshot' };
   // Apps: switch, close, open (any app in the Start menu)
-  if ((m = t.match(/^(switch to|go to|show me|bring up|focus|jump to) (the |my )?(.+?)( app| window)?$/))) return { kind: 'switch', name: m[3] };
+  if ((m = t.match(/^(switch to|go to|bring up|focus on|focus|jump to) (the |my )?(.+?)( app| window)?$/))) return { kind: 'switch', name: m[3] };
   if ((m = t.match(/^(close|quit|exit) (the |my )?(.+?)( app| window)?$/))) return { kind: 'close', name: m[3] };
   if ((m = t.match(/^(open|launch|start|run|pull up|load) (up )?(the |my )?(.+?)( app| program)?$/))) {
     const what = m[4];
@@ -209,7 +221,13 @@ const brightnessPs = (set, step) => `try { $m = Get-CimInstance -Namespace root/
 
 // ---------- the controller ----------
 
-export function desktopControl({ platform = os.platform(), home = os.homedir(), env = process.env, exec, spawnFn = spawn, now = () => Date.now(), readdir, stat } = {}) {
+export function desktopControl({ platform = os.platform(), home = os.homedir(), env = process.env, exec, spawnFn = spawn, now = () => Date.now(), readdir, stat, root = null, cpus = os.cpus, totalmem = os.totalmem, freemem = os.freemem, statfs = fs.statfs } = {}) {
+  // Your shortcuts and work modes, kept in data/desktop.json next to Jarvis.
+  const store = root ? path.join(root, 'data', 'desktop.json') : null;
+  let saved = { shortcuts: {}, modes: {} };
+  const load = async () => { if (!store || saved.loaded) return; try { saved = { ...saved, ...JSON.parse(await fs.readFile(store, 'utf8')) }; } catch {} saved.loaded = true; };
+  const persist = async () => { if (!store) return; try { await fs.mkdir(path.dirname(store), { recursive: true }); const { loaded, ...rest } = saved; await fs.writeFile(store, JSON.stringify(rest, null, 2)); } catch {} };
+  let lastItems = [];
   // exec(cmd, args) -> { code, out }: runs one fixed program and collects what it prints.
   const runCap = exec || ((cmd, args) => new Promise(resolve => {
     let out = '';
@@ -232,7 +250,8 @@ export function desktopControl({ platform = os.platform(), home = os.homedir(), 
     return [...new Set(r)];
   };
   const keep = p => { const id = crypto.randomBytes(6).toString('hex'); results.set(id, p); if (results.size > 300) results.delete(results.keys().next().value); return id; };
-  const item = f => ({ id: keep(f.path), name: f.name, folder: !!f.folder, where: path.dirname(f.path).replace(home, '~') });
+  const item = f => { const it = { id: keep(f.path), name: f.name, folder: !!f.folder, where: path.dirname(f.path).replace(home, '~') }; return it; };
+  const remember = r => { if (r && r.results && r.results.items) lastItems = r.results.items.filter(i => i.id); return r; };
 
   async function appList() {
     if (apps && now() - appsAt < 10 * 60000) return apps;
@@ -252,6 +271,25 @@ export function desktopControl({ platform = os.platform(), home = os.homedir(), 
       return { say: `Opening ${hits[0].name}.`, results: { title: q, items: hits.slice(0, 5).map(item) } };
     }
     return { say: hits.length === 1 ? `I found ${hits[0].name}.` : `I found ${hits.length} things for ${q}. Here they are. Say open the first one, or tap one.`, results: { title: q, items: hits.map(item) } };
+  }
+
+  // Real numbers for the HUD: processor and memory use, and free space on the main drive.
+  let prevCpu = null, lastStats = { cpu: 0, mem: 0, diskFreeGB: null, at: 0 };
+  function cpuNow() {
+    const c = cpus(); let idle = 0, total = 0;
+    for (const x of c) { for (const v of Object.values(x.times)) total += v; idle += x.times.idle; }
+    const r = prevCpu ? Math.round(100 * (1 - (idle - prevCpu.idle) / Math.max(1, total - prevCpu.total))) : 0;
+    prevCpu = { idle, total };
+    return Math.max(0, Math.min(100, r));
+  }
+  async function statsNow() {
+    if (now() - lastStats.at < 2000) return lastStats;
+    if (!prevCpu) { cpuNow(); await new Promise(r => setTimeout(r, 250)); }
+    const cpu = cpuNow(), mem = Math.round(100 * (1 - freemem() / totalmem()));
+    let diskFreeGB = null;
+    try { const st = await statfs(platform === 'win32' ? (env.SystemDrive || 'C:') + '\\' : home); diskFreeGB = Math.round(st.bavail * st.bsize / 2 ** 30); } catch {}
+    lastStats = { cpu, mem, diskFreeGB, at: now() };
+    return lastStats;
   }
 
   async function act(a) {
@@ -341,6 +379,58 @@ export function desktopControl({ platform = os.platform(), home = os.homedir(), 
         if (!lastShot) return { say: "I haven't taken a screenshot yet. Say take a screenshot." };
         return { say: "Here's your last screenshot.", shot: keep(lastShot) };
       }
+      case 'alias': {
+        await load();
+        const k = { first: 1, one: 1, '1': 1, second: 2, two: 2, '2': 2, third: 3, three: 3, '3': 3, fourth: 4, four: 4, '4': 4, fifth: 5, five: 5, '5': 5, that: 1, this: 1, it: 1 }[a.pick], it = a.pick === 'last' ? lastItems[lastItems.length - 1] : lastItems[(k || 1) - 1];
+        const p = it && results.get(it.id);
+        if (!p) return { say: 'First ask me to find it, like: search my PC for roblox. Then say remember the first one as my roblox project.' };
+        saved.shortcuts[norm(a.name)] = p; await persist();
+        return { say: `Got it. Say open my ${a.name} and I'll open ${path.basename(p)}.` };
+      }
+      case 'unalias': {
+        await load();
+        const key = norm(a.name), bag = a.what === 'mode' ? saved.modes : saved.shortcuts;
+        if (!bag[key]) return { say: `I don't have a ${a.what} called ${a.name}.` };
+        delete bag[key]; await persist();
+        return { say: `Okay, I forgot the ${a.name} ${a.what}. Nothing on your PC was touched.` };
+      }
+      case 'mode': {
+        await load();
+        const ok = [], bad = [];
+        for (const raw of a.steps) {
+          if (/^(delete|remove|erase|trash|wipe|uninstall|close|quit|exit|kill|buy|order|purchase|send|post|pay|shut|restart|reboot|install|download)\b/.test(raw)) { bad.push(raw); continue; } // modes only open and arrange things
+          const step = /^(open|launch|start|play|show|switch|snap|set|turn|go)\b/.test(raw) ? raw : `open ${raw}`;
+          const d = parseDesktop(step);
+          if (/^play\b/.test(step) || (d && /^(app|appOrFile|folder|switch|window|volume|browser)$/.test(d.kind) && d.action !== 'closetab')) ok.push(step); else bad.push(raw);
+        }
+        if (!ok.length) return { say: `I couldn't use any of those steps. Try: make a mode called ${a.name} that opens roblox studio, discord and my roblox project.` };
+        saved.modes[norm(a.name)] = { name: a.name, steps: ok }; await persist();
+        return { say: `Done. Say start ${a.name} and I'll ${ok.join(', then ')}.${bad.length ? ` I left out ${bad.join(' and ')}, since I can't do that in a mode.` : ''}` };
+      }
+      case 'modes': {
+        await load();
+        const ms = Object.values(saved.modes), sc = Object.keys(saved.shortcuts);
+        if (!ms.length && !sc.length) return { say: 'You have no modes or shortcuts yet. Try: make a mode called homework that opens chrome, notepad and my documents.' };
+        return { say: [ms.length ? `Modes: ${ms.map(x => x.name).join(', ')}.` : '', sc.length ? `Shortcuts: ${sc.join(', ')}.` : ''].filter(Boolean).join(' ') };
+      }
+      case 'recentFiles': {
+        const dir = path.join(env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'Microsoft', 'Windows', 'Recent');
+        let list = []; try { list = await (readdir || fs.readdir)(dir, { withFileTypes: true }); } catch {}
+        const rows = [];
+        for (const d of list) { if (!/\.lnk$/i.test(d.name)) continue; try { rows.push({ path: path.join(dir, d.name), name: d.name.replace(/\.lnk$/i, ''), mtime: (await (stat || fs.stat)(path.join(dir, d.name))).mtimeMs }); } catch {} }
+        const top = rows.sort((x, y) => y.mtime - x.mtime).slice(0, 8);
+        if (!top.length) return { say: "Windows hasn't kept a list of recent files on this PC." };
+        return { say: `The last thing you opened was ${top[0].name}. Here are your recent files.`, results: { title: 'Recent files', items: top.map(f => ({ ...item(f), where: 'Recent' })) } };
+      }
+      case 'status': {
+        const s1 = await statsNow(), parts = [];
+        parts.push(`Your processor is at ${s1.cpu} percent and memory at ${s1.mem} percent.`);
+        if (s1.diskFreeGB != null) parts.push(`You have ${s1.diskFreeGB} gigabytes free on your main drive${s1.diskFreeGB < 20 ? ', which is getting low' : ''}.`);
+        if (s1.mem >= 85) parts.push('Memory is nearly full, so closing a few apps would speed things up.');
+        else if (s1.cpu >= 85) parts.push("It's working hard right now.");
+        else parts.push('Everything looks fine.');
+        return { say: parts.join(' ') };
+      }
       case 'shop': {
         const make = STORES[a.store] || STORES.amazon, url = make(encodeURIComponent(a.item));
         await runCap('explorer.exe', [url]);
@@ -353,11 +443,31 @@ export function desktopControl({ platform = os.platform(), home = os.homedir(), 
   return {
     parse: parseDesktop,
     async handle(text) {
+      await load();
+      const t = tidy(text);
+      // "start homework" runs a mode you made; "open my roblox project" uses a shortcut you saved.
+      let m = t.match(/^(start|run|begin|launch|go into|switch to|activate|it'?s) (my |the )?(.+?)( mode| time| setup)?$/);
+      const mode = m && (saved.modes[norm(m[3])] || saved.modes[norm(m[3] + (m[4] || ''))]);
+      if (mode) {
+        if (platform !== 'win32') return { say: 'Controlling the desktop only works on Windows.' };
+        const said = [];
+        for (const step of mode.steps) { if (/^play\b/.test(step) && this.music) { said.push(await this.music(step)); continue; } const d = parseDesktop(step); if (d) { const r = await act(d); if (r && r.say) said.push(r.say); await new Promise(r => setTimeout(r, 400)); } }
+        return { say: `Starting ${mode.name}. ${said.join(' ')}` };
+      }
+      m = t.match(/^(open|show|go to|pull up|bring up|load) (up )?(my |the )?(.+)$/);
+      const short = m && saved.shortcuts[norm(m[4])];
+      if (short) {
+        if (platform !== 'win32') return { say: 'Opening files only works on Windows.' };
+        await runCap('explorer.exe', [short]);
+        return { say: `Opening your ${m[4]}.` };
+      }
       const a = parseDesktop(text);
       if (!a) return null;
       if (platform !== 'win32') return a.kind === 'refuse' ? { say: a.say } : { say: 'Controlling the desktop only works on Windows.' };
-      return act(a);
+      return remember(await act(a));
     },
+    stats: statsNow,
+    music: null, // set by the server: plays a song step in a mode
     async confirm(token, yes) {
       const w = waiting.get(token);
       if (!w) return null;
