@@ -39,3 +39,4 @@ Commands Jarvis understands (examples): "play Blinding Lights by The Weeknd", "p
 - Practice cap per closed period: cfg.maxPracticeSessions || 72.
 - Breakdowns: server/breakdowns.js; root Documents/Breakdowns (BREAKDOWN_DIR), RECIPE written to CLAUDE.md once; tokens 'brk-' via /api/computer; claude args: acceptEdits, one rule per arg, ffmpeg/python allowed, pip/rm/del/winget/curl/web denied, --continue for changes (.jarvis-breakdown.json marker). /api/projects/voice tries breakdowns first.
 - winpath.js: freshEnv (registry PATH merge) and workEnv (also strips KEY/SECRET/TOKEN/ALPACA/SPOTIFY... vars) for project/breakdown spawns. missingTools() preflight in breakdowns.voice. /api/update {force}: refuses while breakdown/project jobs run.
+- steps.js: readStep(stream-json line) shared by breakdowns and project work for the progress bar.

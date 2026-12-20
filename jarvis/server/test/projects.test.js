@@ -55,7 +55,7 @@ test('parses what you say about projects', () => {
 function fakeSpawn(calls, reply = 'All good.') {
   return (cmd, args, opts) => {
     const c = new EventEmitter(); c.stdout = new EventEmitter(); c.stdin = new EventEmitter();
-    let input = ''; c.stdin.end = s => { input = s; calls.push({ cmd, args, opts, input }); setTimeout(() => { c.stdout.emit('data', reply); c.emit('close', 0); }, 5); };
+    let input = ''; c.stdin.end = s => { input = s; calls.push({ cmd, args, opts, input }); setTimeout(() => { c.stdout.emit('data', (Array.isArray(args) ? args.includes('stream-json') : String(cmd).includes('stream-json')) ? JSON.stringify({ type: 'result', result: reply }) + '\n' : reply); c.emit('close', 0); }, 5); };
     c.kill = () => {}; c.unref = () => {};
     if (cmd !== 'claude') calls.push({ cmd, args });
     return c;

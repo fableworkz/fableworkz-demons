@@ -10,13 +10,14 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { workEnv } from './winpath.js';
+import { readStep } from './steps.js';
 
 export const ASK_ARGS = ['-p', '--model', 'sonnet', '--output-format', 'text', '--max-turns', '12',
   '--permission-mode', 'plan', '--allowedTools', 'Read,Glob,Grep,LS',
   '--disallowedTools', 'Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch,Task,Agent,KillShell,BashOutput',
   '--no-session-persistence'];
 // Work keeps its session, so you can pick it up later with "claude --continue" in that folder.
-export const WORK_ARGS = ['-p', '--model', 'sonnet', '--output-format', 'text', '--max-turns', '40',
+export const WORK_ARGS = ['-p', '--model', 'sonnet', '--output-format', 'stream-json', '--verbose', '--max-turns', '40',
   '--permission-mode', 'acceptEdits', '--allowedTools', 'Read,Glob,Grep,LS,Edit,Write,MultiEdit,TodoWrite',
   '--disallowedTools', 'Bash,NotebookEdit,WebFetch,WebSearch,KillShell,BashOutput'];
 export const PROJECT_RULES = [
@@ -117,15 +118,25 @@ export function projectsManager({ home = os.homedir(), skip = [os.tmpdir()], pla
   const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 2 ? 'just now' : m < 60 ? `${m} minutes ago` : m < 48 * 60 ? `${Math.round(m / 60)} hours ago` : `${Math.round(m / 1440)} days ago`; };
   const safePath = p => typeof p === 'string' && p.length < 400 && !/["%^&|<>!\r\n]/.test(p) && fs.existsSync(p);
 
-  function claudeIn(p, args, prompt, ms) {
+  function claudeIn(p, args, prompt, ms, onStep = null) {
+    const stream = args.includes('stream-json'), st = { done: 0, total: 0, what: '', final: '' };
     return new Promise(resolve => {
-      let out = '', done = false, child;
+      let out = '', buf = '', done = false, child;
       const finish = v => { if (done) return; done = true; clearTimeout(timer); resolve(v); };
       try { child = run(args, { cwd: p.path, stdio: ['pipe', 'pipe', 'ignore'], env: workEnv(process.env, { platform }) }); } catch { return finish({ error: 'missing' }); }
       const timer = setTimeout(() => { try { child.kill(); } catch {} finish({ error: 'slow', out }); }, ms);
       child.on('error', e => finish({ error: e.code === 'ENOENT' ? 'missing' : 'failed' }));
-      child.stdout.on('data', d => { out += d; });
-      child.on('close', code => finish(code === 0 && out.trim() ? { say: out.replace(/\*\*|__|`/g, '').replace(/^#+\s*/gm, '').trim() } : { error: code === 9009 || code === 127 ? 'missing' : /limit/i.test(out) ? 'limit' : 'failed' }));
+      child.stdout.on('data', d => {
+        out = (out + d).slice(-20000);
+        if (!stream) return;
+        buf += d; let i;
+        while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); const b = `${st.done}/${st.total}/${st.what}`; readStep(line, st); if (onStep && `${st.done}/${st.total}/${st.what}` !== b) onStep(st); }
+      });
+      child.on('close', code => {
+        if (stream && buf.trim()) readStep(buf, st);
+        const said = (stream ? String(st.final || st.lastText || '') : out).replace(/\*\*|__|`/g, '').replace(/^#+\s*/gm, '').trim();
+        finish(code === 0 && said ? { say: said } : { error: code === 9009 || code === 127 ? 'missing' : /limit/i.test(out) ? 'limit' : 'failed' });
+      });
       child.stdin.on('error', () => {});
       child.stdin.end(prompt);
     });
@@ -174,7 +185,7 @@ export function projectsManager({ home = os.homedir(), skip = [os.tmpdir()], pla
       const { p, task } = w, job = { id: p.id, name: p.name, task, at: Date.now() };
       jobs.set(p.id, job);
       if (progress) progress.set(`proj-${p.id}`, { label: `${p.name}: working`, done: 0, total: 1, what: task.slice(0, 70) });
-      claudeIn(p, WORK_ARGS, `${PROJECT_RULES}\nYou may read and edit files in this folder only. You can't run commands, install anything or delete files; if the task needs that, say what the user should do.\nWhen you finish, say what you changed.\n\nTask: ${task}`, timeoutMs).then(r => {
+      claudeIn(p, WORK_ARGS, `${PROJECT_RULES}\nYou may read and edit files in this folder only. You can't run commands, install anything or delete files; if the task needs that, say what the user should do.\nWhen you finish, say what you changed.\n\nTask: ${task}`, timeoutMs, s => { if (progress) progress.set(`proj-${p.id}`, { label: `${p.name}: working`, done: s.done, total: Math.max(1, s.total), what: s.what || task.slice(0, 70) }); }).then(r => {
         jobs.delete(p.id);
         if (progress) progress.end(`proj-${p.id}`, r.say ? 'Done' : 'Stopped');
         const say = r.say ? `${p.name} is done. ${r.say}` : `${p.name} stopped. ${failSay(r.error)}`;
