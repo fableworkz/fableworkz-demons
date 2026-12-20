@@ -158,3 +158,17 @@ test('inactive mode dims the room and a clap puts it back as it was', async () =
   await l.handle('lights off'); sent.length = 0;
   await l.idle(true); await l.idle(false); assert.equal(sent.length, 0, 'lights that are off stay off');
 });
+
+test('when the music takes over, a slow fade (like the time-of-day lighting) stops at once', async () => {
+  const sent = [];
+  const spawnFn = fakeSpawn((cmd, c, p) => { sent.push(c); p.stdout.emit('data', JSON.stringify({ ok: true }) + '\n'); });
+  const l = lightController({ root: '/j', env: { LIGHTS_STEP_MS: '1' }, spawnFn, sleep: () => new Promise(r => setTimeout(r, 5)) });
+  const fading = l.fade({ rgb: [255, 140, 40], brightness: 70, ms: 2000, everyMs: 20 }); // 100 small steps
+  await new Promise(r => setTimeout(r, 30));
+  await l.music({ rgb: [0, 0, 255], brightness: 100, fadeMs: 1 });
+  const at = sent.length;
+  assert.equal((await fading).stopped, true, 'the fade stopped itself');
+  const after = sent.slice(at);
+  assert.ok(after.every(c => !c.rgb || c.rgb[2] === 255 || c.rgb[0] < 255), 'no more orange steps once the music took over');
+  assert.ok(l.status().musicAt > 0); assert.equal(l.status().music, true);
+});

@@ -2234,7 +2234,7 @@ body.music-min #player{display:none!important}
   }
   setTimeout(oppCheck, 35000); setInterval(oppCheck, 120000);
   // Tells Jarvis you're at your PC, so the money hunt only runs while you're around (not while the screen is idle).
-  const here = () => { if (!document.hidden && !(window.jarvisIsIdle && window.jarvisIsIdle())) fetch('/api/here', { method: 'POST' }).catch(() => {}); };
+  const here = () => { if (!document.hidden && !(window.jarvisIsIdle && window.jarvisIsIdle())) fetch('/api/here', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ music: !!(music && music.playing) }) }).catch(() => {}); };
   setTimeout(here, 5000); setInterval(here, 120000);
 
 
@@ -3383,7 +3383,7 @@ body.music-min #player{display:none!important}
       if (!idle) return;
       idle = false; body.classList.remove('inactive'); lightsIdle(false); stopClap();
       const away = Date.now() - idleSince;
-      if (away >= 20 * 60 * 1000 && localStorage.getItem('jarvis_welcome') !== 'off') welcomeBack(away); // back after a while: Jarvis says hello
+      if (away >= 20 * 60 * 1000 && localStorage.getItem('jarvis_welcome') !== 'off' && !(music && music.playing)) welcomeBack(away); // not over a song // back after a while: Jarvis says hello
     }
     async function welcomeBack(away) {
       let j = null; try { j = await (await fetch('/api/welcome', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ awayMs: away }) })).json(); } catch {}

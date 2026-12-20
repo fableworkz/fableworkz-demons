@@ -408,7 +408,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
       if (req.method === 'POST' && url.pathname === '/api/opps/answer') { const { id, answer } = await readJson(req); return send(res, 200, opps ? await opps.answer(String(id || ''), ['yes', 'no', 'later', 'started'].includes(answer) ? answer : 'no') : { say: 'Money ideas are off.' }); }
       if (req.method === 'GET' && url.pathname === '/api/progress') return send(res, 200, { jobs: progress.list() });
       if (req.method === 'GET' && url.pathname === '/api/dash') return send(res, 200, await dash());
-      if (req.method === 'POST' && url.pathname === '/api/here') { if (opps && opps.seen) opps.seen(); if (ambient) ambient.seen(); return send(res, 200, { ok: true }); }
+      if (req.method === 'POST' && url.pathname === '/api/here') { let b = {}; try { b = await readJson(req); } catch {} if (opps && opps.seen) opps.seen(); if (ambient) ambient.seen({ music: !!b.music }); return send(res, 200, { ok: true }); }
       if (req.method === 'POST' && url.pathname === '/api/welcome') { const { awayMs } = await readJson(req); if (ambient) ambient.seen(); return send(res, 200, ambient ? await ambient.welcome(Number(awayMs) || 0) : { say: 'Welcome back, sir.' }); }
       if (req.method === 'POST' && url.pathname === '/api/ambient') { const { on } = await readJson(req); return send(res, 200, ambient ? ambient.set(!!on) : { say: "I can't change that right now." }); }
       if (req.method === 'POST' && url.pathname === '/api/opps/payout') { const { text } = await readJson(req); return send(res, 200, opps && opps.setPayout ? opps.setPayout(String(text || '')) : { say: 'Money ideas are off.' }); }

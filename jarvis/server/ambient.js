@@ -22,12 +22,13 @@ export function ambient({ root, lights = null, env = process.env, now = () => Da
   try { data = { ...data, ...JSON.parse(fs.readFileSync(file, 'utf8')) }; } catch {}
   const save = () => { try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(data)); } catch {} };
   const off = () => /^off$/i.test(env.AMBIENT || '') || !data.on;
-  let seenAt = 0, awayFrom = 0;
+  let seenAt = 0, musicPlayingAt = 0;
 
   function free() {
     if (!lights || !lights.status || off()) return false;
-    const st = lights.status();
-    return st.on && !st.music && !st.idle && now() - (st.manualAt || 0) >= 2 * 3600000;
+    const st = lights.status(), t = now();
+    // Hands off while music plays or was playing in the last 10 minutes (a pause, the gap between songs), so it never fights the music.
+    return st.on && !st.music && !st.idle && t - (st.manualAt || 0) >= 2 * 3600000 && t - (st.musicAt || 0) >= 10 * 60000 && t - musicPlayingAt >= 10 * 60000;
   }
   async function apply(sc, ms = 60000) {
     data.last = sc.name; save();
@@ -44,7 +45,7 @@ export function ambient({ root, lights = null, env = process.env, now = () => Da
       return sc.name;
     },
     // The Jarvis page says you're at your PC. Returns how long you were away.
-    seen() { const t = now(), away = seenAt ? t - seenAt : 0; seenAt = t; return away; },
+    seen({ music = false } = {}) { const t = now(), away = seenAt ? t - seenAt : 0; seenAt = t; if (music) musicPlayingAt = t; return away; },
     set(on) {
       data.on = !!on; if (on) data.last = ''; save();
       return { say: on ? "Okay, your room's lighting will follow the time of day: cool in the morning, warm in the evening, and dim late at night. It leaves the lights alone while music plays, and for 2 hours after you change them yourself." : "Okay, I'll leave your lights as they are." };

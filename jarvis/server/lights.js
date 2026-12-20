@@ -98,7 +98,7 @@ export function lightController({ root, env = process.env, spawnFn = spawn, step
   let projector = null;
   try { projector = JSON.parse(fs.readFileSync(projectorFile, 'utf8')); } catch { projector = null; }
   let proc = null, buf = '', waiting = [], state = { on: true, rgb: [255, 255, 255], brightness: 100 };
-  let musicBefore = null, target = null, fading = false, idleBefore = null, manualAt = 0;
+  let musicBefore = null, target = null, fading = false, idleBefore = null, manualAt = 0, musicAt = 0;
   // Moves most of the way at once, then settles gently. (A slow start stalled when a new lyric line cut in every couple of seconds.)
   const ease = x => 1 - Math.pow(1 - x, 3);
   const script = path.join(root, 'lights', 'keepsmile.py');
@@ -200,6 +200,7 @@ export function lightController({ root, env = process.env, spawnFn = spawn, step
     // Music sync: the page sends the song's colour and a brightness that moves with the lyrics.
     // Changes fade smoothly in small steps instead of cutting. A newer request takes over from wherever the fade is.
     async music({ rgb, brightness, fadeMs = 900 }) {
+      gen++; musicAt = Date.now(); // the music takes over: any slow fade (time-of-day, routines) stops at once instead of fighting it
       if (!musicBefore) musicBefore = { ...state };
       target = { rgb, brightness, fadeMs };
       if (fading) return { ok: true, queued: true };
@@ -260,7 +261,7 @@ export function lightController({ root, env = process.env, spawnFn = spawn, step
     // Inactive mode: dim the room while you're away, and put it back the way it was when you clap.
     // What the lights are doing, for the time-of-day lighting: it leaves them alone while music drives them,
     // while the room is dimmed for being away, and for 2 hours after you set them yourself.
-    status: () => ({ on: state.on, rgb: [...state.rgb], brightness: state.brightness, music: !!musicBefore, idle: !!idleBefore, manualAt }),
+    status: () => ({ on: state.on, rgb: [...state.rgb], brightness: state.brightness, music: !!musicBefore, musicAt, idle: !!idleBefore, manualAt }),
     async idle(on) {
       if (on) {
         if (idleBefore || !state.on) return { ok: true }; // already dim, or the lights are off

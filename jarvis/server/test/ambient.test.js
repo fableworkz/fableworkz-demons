@@ -36,3 +36,19 @@ test('welcome back: the room comes up and Jarvis says what is waiting', async ()
   assert.match(w.say, /^Good morning, sir\. It's \d{1,2}:05 (AM|PM)\. One money idea is waiting for you\.$/);
   assert.equal(lights.fades.length, 1); assert.equal(lights.fades[0].ms, 4000);
 });
+
+test('never fights the music: hands off while a song plays, in a pause and between songs', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'amb-'));
+  let t = Date.UTC(2026, 11, 20, 18);
+  const lights = fakeLights();
+  const a = ambient({ root, lights, env: {}, now: () => t, hourOf: () => 19 });
+  a.seen({ music: true });
+  assert.equal(await a.tick(), null, 'a song is playing');
+  t += 5 * 60000; a.seen();
+  assert.equal(await a.tick(), null, 'paused 5 minutes ago: maybe it starts again');
+  lights.set({ musicAt: t - 60000 });
+  t += 6 * 60000; a.seen();
+  assert.equal(await a.tick(), null, 'the lights followed a song 7 minutes ago');
+  t += 10 * 60000; a.seen();
+  assert.equal(await a.tick(), 'evening', 'quiet for 10 minutes: the room can change');
+});
