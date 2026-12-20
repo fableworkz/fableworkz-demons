@@ -313,3 +313,7 @@ While it works, Claude Code may read and write files in that folder, run ffmpeg 
 
 "What can you do" gives a short tour of things to try, and "what's new" tells you the latest additions.
 
+## Screen-off mode
+
+For when your monitor is off or unplugged. Say "my screen is off" (or "voice only"), and Jarvis reads out anything that would only show in the corner, like a plan that's ready or a money idea, and you answer by voice: "yes" or "no". Cards that need the screen (installing something, a website's "are you human" check, sharing your screen) are read out but can't be answered by voice. Say "the screen's back" to go back to normal. If Windows reports no monitor at all, Jarvis switches to this by itself and back when one is connected.
+

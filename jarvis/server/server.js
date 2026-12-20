@@ -3,6 +3,7 @@
 import { createApp } from './app.js';
 import { projectsManager } from './projects.js';
 import { breakdownManager } from './breakdowns.js';
+import { displayWatch } from './displays.js';
 import { progress } from './progress.js';
 import { warmup } from './warmup.js';
 import { alpaca } from './broker.js';
@@ -135,7 +136,7 @@ const breakdowns = breakdownManager({ env, progress, onDone: r => { engine.updat
 const projects = projectsManager({ env, progress, onDone: r => { engine.update('project', r.say, { project: r.project, ok: r.ok }); save(state); } });
 setInterval(() => wish.tick().catch(e => console.error('Wish list:', e.message)), 10 * 60000);
 setTimeout(() => wish.tick().catch(() => {}), 60000);
-createApp({ engine, root, hw, rec, lights, routines, analysts, chess: null /* Chess.com app retired for the Chess app; chesscom.js stays for later */, calendar, gmail, youtube: youtube({ env }), brain, claude, notes, music, computer: computerControl({ desktop }), desktop, wish, jbrowser, opps, inb, agent, money, ambient, projects, breakdowns, lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
+createApp({ engine, root, hw, rec, lights, routines, analysts, chess: null /* Chess.com app retired for the Chess app; chesscom.js stays for later */, calendar, gmail, youtube: youtube({ env }), brain, claude, notes, music, computer: computerControl({ desktop }), desktop, wish, jbrowser, opps, inb, agent, money, ambient, projects, breakdowns, displays: displayWatch(), lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
   if (e.code === 'EADDRINUSE') { console.log(`Something else is already using port ${port}, most likely another Jarvis window. Close the other one, then run npm start again.`); process.exit(2); }
   throw e;
 }).listen(port, '127.0.0.1', async () => {

@@ -1910,6 +1910,14 @@ body.music-min #player{display:none!important}
     if (/\b(turn off|disable|stop|no more) (the )?(inactive|idle|away) mode\b/.test(q)) { localStorage.setItem('jarvis_idle', 'off'); return say("Okay, inactive mode is off. I won't dim things when you step away."); }
     if (/\b(turn on|enable|start) (the )?(inactive|idle|away) mode\b|\binactive mode on\b/.test(q)) { localStorage.setItem('jarvis_idle', 'on'); return say('Inactive mode is on. After 10 quiet minutes I dim the screen and your lights. Clap twice to bring them back.'); }
     if (/^\W*(go (inactive|idle|to standby)|inactive mode|idle mode|dim everything)\W*$/.test(q)) { if (window.jarvisGoIdle) window.jarvisGoIdle(true); return; }
+    if (/^\W*(screen ?off mode|voice only( mode)?|(my )?(screen|monitor) is off|i can'?t see (you|the screen|my screen)|turn on screen ?off mode)\W*$/.test(q)) { localStorage.setItem('jarvis_screenoff', 'on'); return say("Okay, voice only. I'll read out anything that would show on screen, and you can answer by voice. Say \"the screen's back\" when you can see me."); }
+    if (/^\W*((the |my )?(screen|monitor)'?s? (is )?back( on)?|screen on mode|i can see (you|the screen|my screen)( again| now)?|turn off screen ?off mode|stop voice only( mode)?)\W*$/.test(q)) { localStorage.removeItem('jarvis_screenoff'); screenAuto = false; return say('Okay, back to normal.'); }
+    // Screen-off mode: a yes or no to the card Jarvis just read out.
+    if (voiceAsk && Date.now() - voiceAsk.at < 90000 && /^\W*(yes|yeah|yep|yup|sure|do it|go ahead|okay|ok|no|nope|nah|not now|later|no thanks|cancel)\b/.test(q)) {
+      const { o, el } = voiceAsk; voiceAsk = null; try { el.remove(); } catch {}
+      if (/^\W*(no|nope|nah|not now|later|no thanks|cancel)\b/.test(q)) { if (o.onNo) o.onNo(); else if (o.onDismiss) o.onDismiss(); return say('Okay.'); }
+      o.onYes(); return;
+    }
     // A yes or no to something that could close unsaved work.
     if (pendingYes && Date.now() - pendingYes.at < 30000 && /^\W*(yes|yeah|yep|yup|sure|do it|go ahead|confirm|no|nope|nah|cancel|don'?t|never ?mind)\b/.test(q)) {
       const yes = !/^\W*(no|nope|nah|cancel|don'?t|never ?mind)\b/.test(q), token = pendingYes.token;
@@ -1932,7 +1940,7 @@ body.music-min #player{display:none!important}
         if (pr.confirm) {
           const token = pr.confirm; pendingYes = { token, at: Date.now() };
           const answer = async yes => { if (!pendingYes || pendingYes.token !== token) return; pendingYes = null; const r = await computerCall({ token, yes }); say(r && r.say ? r.say : 'Okay.'); };
-          toast({ kicker: pr.kicker || 'Claude Code', title: pr.title || `${pr.project}: ${pr.task}`, text: pr.text || 'It can read and edit files in that folder only. No commands, installs, deleting or going online.', yes: 'Yes, do it', no: 'No', onYes: () => answer(true), onNo: () => answer(false) });
+          toast({ quiet: true, kicker: pr.kicker || 'Claude Code', title: pr.title || `${pr.project}: ${pr.task}`, text: pr.text || 'It can read and edit files in that folder only. No commands, installs, deleting or going online.', yes: 'Yes, do it', no: 'No', onYes: () => answer(true), onNo: () => answer(false) });
         }
         return say(pr.say);
       }
@@ -1940,7 +1948,7 @@ body.music-min #player{display:none!important}
     if (/\b(stop|turn off|end) (matching|following|syncing( to)?) (my |the )?screen\b|\bscreen (lights|sync|match) off\b/.test(q)) { stopScreenLights(); return; }
     if (/\b(match|follow|sync( to| with)?) (my |the )?(screen|game|games|monitor|pc)\b|\bscreen (lights|sync|match)( on)?\b|\b(game|gaming) lights\b|\bambilight\b/.test(q)) {
       say('Tap Share my screen in the corner, then pick Entire screen.');
-      toast({ kicker: 'Screen lights', title: 'Lights follow your screen', text: 'Chrome needs one tap to share your screen. Pick Entire screen.', more: 'Only a tiny copy of the screen is looked at, a few times a second, on this PC. Nothing is recorded or sent anywhere.', yes: 'Share my screen', no: 'Not now', onYes: () => startScreenLights(), onNo: () => {} });
+      toast({ voice: false, kicker: 'Screen lights', title: 'Lights follow your screen', text: 'Chrome needs one tap to share your screen. Pick Entire screen.', more: 'Only a tiny copy of the screen is looked at, a few times a second, on this PC. Nothing is recorded or sent anywhere.', yes: 'Share my screen', no: 'Not now', onYes: () => startScreenLights(), onNo: () => {} });
       return;
     }
     if (/\b(ambient|time of day|auto(matic)?) (lights?|lighting|mode)\b|\blights? (that )?(follow|change with) the (time|day)\b/.test(q)) { const on = !/\b(off|stop|disable|no)\b/.test(q); try { const j = await (await fetch('/api/ambient', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) })).json(); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
@@ -2143,9 +2151,27 @@ body.music-min #player{display:none!important}
     el.append(x, k, t, p, more); if (btns.children.length) el.append(btns);
     $('toasts').prepend(el); chime();
     while ($('toasts').children.length > 3) $('toasts').lastElementChild.remove();
+    if (screenOff() && !o.quiet) { // nobody can see the corner: say it, and take the answer out loud
+      const ask = o.onYes && o.voice !== false;
+      if (ask) voiceAsk = { o, el, at: Date.now() };
+      const tail = ask ? ` Should I ${String(o.yes || 'do it').toLowerCase()}? Say yes or no.` : o.onYes ? " You'll need the screen for this one." : '';
+      if (ask && window.jarvisListen) window.jarvisListen();
+      say(`${o.title}. ${o.text || ''}${tail}`.replace(/\.\s*\./g, '.'));
+    }
     return el;
   }
   window.jarvisToast = toast;
+  // Screen-off mode: for when the monitor is off or unplugged. Corner cards are read out loud and answered by voice.
+  let voiceAsk = null, screenAuto = false;
+  function screenOff() { return localStorage.getItem('jarvis_screenoff') === 'on' || screenAuto; }
+  window.jarvisScreenOff = screenOff;
+  // When Windows reports no monitor at all, Jarvis switches to this by itself, and back when one is connected.
+  setInterval(async () => {
+    let j = null; try { j = await (await fetch('/api/displays')).json(); } catch {}
+    if (!j || typeof j.count !== 'number') return;
+    if (j.count === 0 && !screenOff()) { screenAuto = true; say("I can't find a monitor, so I'll read everything out loud. Say \"the screen's back\" when you can see me again."); }
+    else if (j.count > 0 && screenAuto) { screenAuto = false; }
+  }, 60000);
 
 
   // ---------- Wish list: Jarvis's own ideas, shown in the corner with Yes and No ----------
@@ -2175,8 +2201,8 @@ body.music-min #player{display:none!important}
       for (const e of j.events || []) {
         dlSince = Math.max(dlSince, e.at);
         const go = reveal => fetch('/api/jbrowser/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: e.id, reveal }) }).then(r => r.json()).then(x => toast({ kicker: 'Jarvis', title: x.say })).catch(() => {});
-        if (e.installer) toast({ kicker: 'Downloaded an installer', title: e.name, text: 'Install it? Only say yes if you trust where it came from.', more: 'It will only run if you tap Install, and Windows will ask you too. Not now keeps it in Downloads, in the Jarvis folder.', yes: 'Install', no: 'Not now', onYes: () => go(false), onNo: () => {} });
-        else toast({ kicker: 'Jarvis downloaded', title: e.name, yes: 'Open', no: 'Show in folder', onYes: () => go(false), onNo: () => go(true) });
+        if (e.installer) toast({ voice: false, kicker: 'Downloaded an installer', title: e.name, text: 'Install it? Only say yes if you trust where it came from.', more: 'It will only run if you tap Install, and Windows will ask you too. Not now keeps it in Downloads, in the Jarvis folder.', yes: 'Install', no: 'Not now', onYes: () => go(false), onNo: () => {} });
+        else toast({ voice: false, kicker: 'Jarvis downloaded', title: e.name, yes: 'Open', no: 'Show in folder', onYes: () => go(false), onNo: () => go(true) });
       }
     } catch {}
   }
@@ -2386,7 +2412,7 @@ body.music-min #player{display:none!important}
   setInterval(async () => {
     try {
       const j = await (await fetch('/api/agent/result?since=' + agentSince)).json();
-      if (j.check) { agentSince = Math.max(agentSince, j.check.at); inbShow(''); toast({ kicker: 'Jarvis needs you', title: "A website wants to check you're human", text: 'Please solve it in my browser panel, then tap Continue. I never solve these myself.', yes: 'Continue', no: 'Stop', onYes: () => fetch('/api/agent/continue', { method: 'POST' }), onNo: () => fetch('/api/agent/stop', { method: 'POST' }) }); }
+      if (j.check) { agentSince = Math.max(agentSince, j.check.at); inbShow(''); toast({ voice: false, kicker: 'Jarvis needs you', title: "A website wants to check you're human", text: 'Please solve it in my browser panel, then tap Continue. I never solve these myself.', yes: 'Continue', no: 'Stop', onYes: () => fetch('/api/agent/continue', { method: 'POST' }), onNo: () => fetch('/api/agent/stop', { method: 'POST' }) }); }
       if (j.result) { agentSince = Math.max(agentSince, j.result.at); say(j.result.say); }
     } catch {}
   }, 4000);
@@ -3185,6 +3211,7 @@ body.music-min #player{display:none!important}
       show(); setTimeout(() => { if (!listening() && !speaking) { inConvo = false; show(); } }, 9600);
     }
     window.jarvisAfterTalk = () => setTimeout(followUp, 0);
+    window.jarvisListen = () => { inConvo = true; convoAt = Date.now(); }; // after the next thing it says, listen for the answer
     function show() {
       micBtn.classList.toggle('on', listening());
       if (speaking) return;
@@ -4184,11 +4211,11 @@ body.music-min #player{display:none!important}
     const adv = fresh.filter(u => u.kind === 'advice').slice(-2);
     for (const u of adv) {
       const lean = { buy: 'leaning buy', sell: 'leaning sell', hold: 'leaning hold' }[u.lean] || 'new read';
-      toast({ kicker: 'Your stocks', title: `${u.name || u.sym || 'Your stock'}: ${lean}`, text: u.text });
+      toast({ quiet: true, kicker: 'Your stocks', title: `${u.name || u.sym || 'Your stock'}: ${lean}`, text: u.text });
     }
-    for (const u of fresh.filter(u => u.kind === 'project').slice(-2)) { toast({ kicker: 'Claude Code', title: u.ok ? `${u.project || 'Project'}: done` : `${u.project || 'Project'}: stopped`, text: u.text }); if (!document.hidden) try { say(u.text); } catch {} }
+    for (const u of fresh.filter(u => u.kind === 'project').slice(-2)) { toast({ quiet: true, kicker: 'Claude Code', title: u.ok ? `${u.project || 'Project'}: done` : `${u.project || 'Project'}: stopped`, text: u.text }); if (!document.hidden || screenOff()) try { say(u.text); } catch {} }
     adv.forEach((u, i) => { if (i < adv.length - 1 || document.hidden) addLog(u.text, 'ai'); });
-    if (adv.length && !document.hidden) { const u = adv[adv.length - 1]; try { say(u.text, 'ai', `Heads up, sir. My read on ${u.name || u.sym} is ${({ buy: 'leaning buy', sell: 'leaning sell', hold: 'leaning hold' })[u.lean] || 'new'}. It's a guess, not a sure thing. The details are on screen.`); } catch {} }
+    if (adv.length && (!document.hidden || screenOff())) { const u = adv[adv.length - 1]; try { say(u.text, 'ai', `Heads up, sir. My read on ${u.name || u.sym} is ${({ buy: 'leaning buy', sell: 'leaning sell', hold: 'leaning hold' })[u.lean] || 'new'}. It's a guess, not a sure thing. The details are on screen.`); } catch {} }
   }
   function botsReply() {
     const s = tstate; if (!s) return "The trading part isn't running right now.";

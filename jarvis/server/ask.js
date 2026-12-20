@@ -32,7 +32,7 @@ function holdingWords(h = {}) {
 export const HELP = 'Here are some things to try. Your room: "brighten my lights", "make my room blue", "clap test". Music: "play Blinding Lights". ' +
   'Stocks: "how are the practice bots doing", "should I hold Anthropic", "add Apple to my watchlist". Your work: "list my projects", "how\'s my jarvis project going", "make a breakdown video". ' +
   'Every day stuff: "remind me in 10 minutes to check the oven", "tell me when NVDA goes above 200", "remember that my favorite color is blue". ' +
-  'While I talk you can cut in with "Jarvis" or "wait", and "thanks" ends the chat. Say "what\'s new" to hear the latest, or "status check" to hear what\'s working.';
+  'While I talk you can cut in with "Jarvis" or "wait", and "thanks" ends the chat. If your monitor is off, say "my screen is off" and I\'ll read everything out. Say "what\'s new" to hear the latest, or "status check" to hear what\'s working.';
 export const WHATS_NEW = 'New lately: I give you a heads up when my read on your stocks changes, and you can keep a watchlist. I can work with your Claude Code projects and make breakdown videos, after your Yes. ' +
   'You can cut me off mid-sentence, I notice when you\'re done talking, claps are more reliable, "brighten my lights" works, and the practice bots keep practicing all weekend.';
 
