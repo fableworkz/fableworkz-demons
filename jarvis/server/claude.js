@@ -246,6 +246,24 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
       child.stdin.end(`${WEB_RULES}\n\nToday is ${new Date().toDateString()}.\nThe user asked: ${String(text).slice(0, 500)}`);
     });
   }
+  // Research with the web: Claude searches and reads pages, then answers in the format the prompt asks for.
+  function webThink(prompt, { model = 'sonnet' } = {}) {
+    if (off || missing || /^off$/i.test(env.WEB || '')) return Promise.resolve(null);
+    const dir = path.join(os.tmpdir(), 'jarvis-claude');
+    try { fs.mkdirSync(dir, { recursive: true }); } catch {}
+    const args = WEB_ARGS.map(a => a === 'haiku' ? (MODELS[model] || 'sonnet') : a === '8' ? '14' : a);
+    return new Promise(resolve => {
+      let out = '', done = false, child;
+      const finish = v => { if (done) return; done = true; clearTimeout(timer); resolve(v); };
+      try { child = run(args, { cwd: dir, stdio: ['pipe', 'pipe', 'ignore'] }); } catch { missing = true; return finish(null); }
+      const timer = setTimeout(() => { try { child.kill(); } catch {} finish(null); }, 300000);
+      child.on('error', e => { if (e.code === 'ENOENT') missing = true; finish(null); });
+      child.stdout.on('data', d => { out += d; });
+      child.on('close', code => { if (code === 9009 || code === 127) missing = true; finish(code === 0 && out.trim() ? out.trim() : null); });
+      child.stdin.on('error', () => {});
+      child.stdin.end(String(prompt));
+    });
+  }
   // Is Claude Code on this computer? Runs "claude --version" once and remembers the answer.
   let found = null;
   function check() {
@@ -261,5 +279,5 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
       child.on('close', code => finish(code === 0));
     });
   }
-  return { ask, chat, think, webAsk, lastSource: () => lastSource, warm: () => startWarm(), stop: stopWarm, newChat() { chatLog = []; saveChat(); }, check, off: () => off, missing: () => missing };
+  return { ask, chat, think, webAsk, webThink, lastSource: () => lastSource, warm: () => startWarm(), stop: stopWarm, newChat() { chatLog = []; saveChat(); }, check, off: () => off, missing: () => missing };
 }

@@ -47,7 +47,7 @@ export function isLongChat(q) {
   return t.split(/\s+/).length >= 16 || /^(explain|describe|write|plan|compare|summari[sz]e|help me (with|write|plan|figure|understand)|teach me|walk me through|break down|give me (a|some) (plan|list|ideas|tips|breakdown))\b|\b(step by step|in detail|pros and cons|what do you think about|tell me (all )?about|how does .+ work|why (does|do|is|are|did) )/.test(t);
 }
 
-export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null, desktop = null, wish = null, jbrowser = null }) {
+export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null, desktop = null, wish = null, jbrowser = null, opps = null }) {
   const intent = intentParser({ env: process.env, fetchFn, brain, claude });
   async function readJson(req) {
     let body = '';
@@ -326,6 +326,10 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
       // Jarvis's own browser: new downloads, and opening one by its id (an installer only on your tap of Install).
       if (req.method === 'GET' && url.pathname === '/api/jbrowser/events') return send(res, 200, { events: jbrowser ? jbrowser.events(Number(url.searchParams.get('since')) || 0) : [] });
       if (req.method === 'POST' && url.pathname === '/api/jbrowser/open') { const { id, reveal } = await readJson(req); return send(res, 200, jbrowser ? await jbrowser.open(String(id || ''), !!reveal) : { say: 'My browser is off.' }); }
+      // Money ideas Jarvis researched. Yes opens the page; signing up or sending anything stays with you.
+      if (req.method === 'GET' && url.pathname === '/api/opps') return send(res, 200, opps ? { items: opps.open(), say: opps.summary() } : { items: [], say: 'Money ideas are off.' });
+      if (req.method === 'POST' && url.pathname === '/api/opps/answer') { const { id, answer } = await readJson(req); return send(res, 200, opps ? await opps.answer(String(id || ''), ['yes', 'no', 'later'].includes(answer) ? answer : 'no') : { say: 'Money ideas are off.' }); }
+      if (req.method === 'POST' && url.pathname === '/api/opps/now') { const item = opps ? await opps.now() : null; return send(res, 200, item ? { item, say: `I found one: ${item.title}.` } : { say: "I couldn't find a good new one right now. I'll keep looking." }); }
       // The wish list: things Jarvis thinks would help. Yes only opens the store; you buy it yourself.
       if (req.method === 'GET' && url.pathname === '/api/wishlist') return send(res, 200, wish ? { items: wish.open(), say: wish.summary() } : { items: [], say: 'The wish list is off.' });
       if (req.method === 'POST' && url.pathname === '/api/wishlist/answer') { const { id, answer } = await readJson(req); return send(res, 200, wish ? await wish.answer(String(id || ''), ['yes', 'no', 'later'].includes(answer) ? answer : 'no') : { say: 'The wish list is off.' }); }

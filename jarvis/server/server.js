@@ -15,6 +15,7 @@ import { computerControl } from './computer.js';
 import { desktopControl } from './desktop.js';
 import { wishList } from './wishlist.js';
 import { jarvisBrowser } from './jbrowser.js';
+import { opportunities } from './opportunities.js';
 import { parseMusic } from './spotify.js';
 import { lyricsSource } from './lyrics.js';
 import { youtube } from './youtube.js';
@@ -102,11 +103,14 @@ const notes = notesStore({ file: path.join(root, 'data', 'notes.json') });
 const desktop = desktopControl({ env, root });
 const jbrowser = jarvisBrowser({ root, env });
 jbrowser.startWatch();
+const opps = opportunities({ root, claude, jbrowser, env });
+setInterval(() => opps.tick().catch(e => console.error('Money ideas:', e.message)), 15 * 60000);
+setTimeout(() => opps.tick().catch(() => {}), 3 * 60000);
 desktop.music = async step => { const m = parseMusic(step); return m ? await music.act(m) : ''; }; // "play" steps in your modes
 const wish = wishList({ root, claude, desktop, hw, env });
 setInterval(() => wish.tick().catch(e => console.error('Wish list:', e.message)), 10 * 60000);
 setTimeout(() => wish.tick().catch(() => {}), 60000);
-createApp({ engine, root, hw, rec, lights, routines, analysts, chess: null /* Chess.com app retired for the Chess app; chesscom.js stays for later */, calendar, gmail, youtube: youtube({ env }), brain, claude, notes, music, computer: computerControl({ desktop }), desktop, wish, jbrowser, lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
+createApp({ engine, root, hw, rec, lights, routines, analysts, chess: null /* Chess.com app retired for the Chess app; chesscom.js stays for later */, calendar, gmail, youtube: youtube({ env }), brain, claude, notes, music, computer: computerControl({ desktop }), desktop, wish, jbrowser, opps, lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
   if (e.code === 'EADDRINUSE') { console.log(`Something else is already using port ${port}, most likely another Jarvis window. Close the other one, then run npm start again.`); process.exit(2); }
   throw e;
 }).listen(port, '127.0.0.1', async () => {

@@ -1854,6 +1854,8 @@ body:not(.music-on) #player{display:none!important}
     if (/\b(hide|close|turn off|stop showing)( the)? lyrics\b|^\W*lyrics off\W*$/.test(q)) { setLyrics(false); return say('Lyrics closed.'); }
     if (/\b(mini (mode|jarvis)|go small|make yourself small|shrink|minimi[sz]e yourself|pop ?out)\b/.test(q)) { if (mini && !mini.closed) return say("I'm already in the corner."); openMini(); return; }
     if (deskVoice(q)) return;
+    if (/\b(any|what are|show me|tell me) (your |the |my )?(money|income|side hustle|earning) (ideas|opportunities)\b|\bmoney ideas\b/.test(q) && !/\b(find|look for|search)\b/.test(q)) { try { const j = await (await fetch('/api/opps')).json(); (j.items || []).forEach(i => { if (!oppShown.has(i.id)) oppToast(i); }); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
+    if (/\b(find|look for|search for|get) (me )?(a |some |new )?(ways? to make money|money (ideas|opportunities)|side hustles?|(an )?opportunit(y|ies)|gigs?)\b|\bhow (can|could) i make (some )?money\b|\bmake me money\b/.test(q)) { say("I'm on it. This takes a minute or two."); try { const j = await (await fetch('/api/opps/now', { method: 'POST' })).json(); if (j.item) oppToast(j.item); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
     if (/^(show me|open|pull up|bring up)( the| that)? (page|site|website|source|article)$|^(show me|pull it up|let me see it|show it to me)$/.test(q)) return say(await showSource());
     if (/\b(what'?s|what is) (on )?(your|the) wish ?list\b|\bany (suggestions|ideas) for me\b|\bshow (me )?(your|the) wish ?list\b/.test(q)) { try { const j = await (await fetch('/api/wishlist')).json(); (j.items || []).forEach(i => { if (!wishShown.has(i.id)) wishToast(i); }); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
     if (/\b(find|look for|search for) (me )?(something|anything|stuff) (useful|to buy|that would help|i (could|should) buy)\b|\bwhat should i buy\b/.test(q)) { say('Give me a moment, sir.'); try { const j = await (await fetch('/api/wishlist/now', { method: 'POST' })).json(); if (j.item) wishToast(j.item); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
@@ -2007,6 +2009,22 @@ body:not(.music-on) #player{display:none!important}
   async function showSource() {
     try { const j = await (await fetch('/api/jbrowser/source', { method: 'POST' })).json(); if (j.browser) portal(j.host); return j.say; } catch { return "I couldn't reach the black window."; }
   }
+
+
+  // ---------- Money ideas: researched online, shown in the corner ----------
+  const oppShown = new Set();
+  function oppToast(it) {
+    oppShown.add(it.id);
+    const answer = async a => { try { const j = await (await fetch('/api/opps/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: it.id, answer: a }) })).json(); if (j.browser) portal(j.host); if (a === 'yes') toast({ kicker: 'Next step', title: it.title, text: j.say }); } catch {} };
+    toast({ kicker: 'Money idea', title: it.title, text: [it.payoff && `Payoff: ${it.payoff}`, it.effort && `Effort: ${it.effort}`].filter(Boolean).join('. '),
+      more: [it.what, it.why, it.first && `First step: ${it.first}`, it.deadline && it.deadline !== 'none' && `Deadline: ${it.deadline}`, 'Payoffs are rough guesses from what Jarvis read.'].filter(Boolean).join(' '),
+      yes: 'Show me', no: 'Not for me', onYes: () => answer('yes'), onNo: () => answer('no'), onDismiss: () => answer('later') });
+  }
+  async function oppCheck() {
+    if (!goodMoment()) return;
+    try { const j = await (await fetch('/api/opps')).json(); (j.items || []).filter(i => !oppShown.has(i.id)).slice(0, 1).forEach(oppToast); } catch {}
+  }
+  setTimeout(oppCheck, 35000); setInterval(oppCheck, 120000);
 
   // Music and computer control go through the black window. Returns null when it isn't for them.
   let pendingYes = null;
