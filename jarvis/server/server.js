@@ -30,6 +30,7 @@ import { routines as makeRoutines } from './routines.js';
 import path from 'node:path';
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
+import { ambient as ambientLights } from './ambient.js';
 
 const env = loadEnv();
 // Only one Jarvis at a time: a second copy doubles the Bluetooth, the AI model and the music player, and slows the whole computer.
@@ -114,11 +115,21 @@ const agent = inb ? agentRunner({ inb, claude, env }) : null;
 process.on('exit', () => { if (inb) inb.quit(); }); // don't leave Jarvis's browser running after Jarvis closes
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(0)); // Ctrl+C or closing the window: tidy up first
 const money = moneyWork({ root, claude, agent, opps, env });
+// The room follows the time of day, and Jarvis welcomes you back (see ambient.js).
+const ambient = ambientLights({ root, lights, env, extras: async () => {
+  const out = [], waiting = opps.open().length, ready = money.list().filter(p => p.status === 'ready').length;
+  if (waiting) out.push(`${waiting === 1 ? 'One money idea is' : `${waiting} money ideas are`} waiting for you.`);
+  if (ready) out.push(`${ready === 1 ? 'A money project plan is' : `${ready} money project plans are`} ready.`);
+  const lb = engine.summary().leaderboard || [];
+  if (lb.length) { const avg = lb.reduce((a, r) => a + (r.returnPct || 0), 0) / lb.length; out.push(`The practice bots are ${avg >= 0 ? 'up' : 'down'} ${Math.abs(avg).toFixed(1)} percent on average.`); }
+  return out;
+} });
+setInterval(() => ambient.tick().catch(() => {}), 5 * 60000);
 desktop.music = async step => { const m = parseMusic(step); return m ? await music.act(m) : ''; }; // "play" steps in your modes
 const wish = wishList({ root, claude, desktop, hw, env });
 setInterval(() => wish.tick().catch(e => console.error('Wish list:', e.message)), 10 * 60000);
 setTimeout(() => wish.tick().catch(() => {}), 60000);
-createApp({ engine, root, hw, rec, lights, routines, analysts, chess: null /* Chess.com app retired for the Chess app; chesscom.js stays for later */, calendar, gmail, youtube: youtube({ env }), brain, claude, notes, music, computer: computerControl({ desktop }), desktop, wish, jbrowser, opps, inb, agent, money, lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
+createApp({ engine, root, hw, rec, lights, routines, analysts, chess: null /* Chess.com app retired for the Chess app; chesscom.js stays for later */, calendar, gmail, youtube: youtube({ env }), brain, claude, notes, music, computer: computerControl({ desktop }), desktop, wish, jbrowser, opps, inb, agent, money, ambient, lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
   if (e.code === 'EADDRINUSE') { console.log(`Something else is already using port ${port}, most likely another Jarvis window. Close the other one, then run npm start again.`); process.exit(2); }
   throw e;
 }).listen(port, '127.0.0.1', async () => {

@@ -1144,6 +1144,7 @@ body:not(.music-on) #player{display:none!important}
 @keyframes sweep{0%{top:0;opacity:1}100%{top:100%;opacity:0}}
 #portal span{position:absolute;left:var(--px,50%);top:var(--py,50%);transform:translate(-50%,-50%);white-space:nowrap;padding:14px 22px;border:1px solid var(--c);background:rgba(2,12,44,.85);font:700 14px var(--hudf);letter-spacing:.22em;text-transform:uppercase;color:var(--c);box-shadow:0 0 40px rgba(var(--crgb),.5);opacity:0;clip-path:inset(0 100% 0 0)}
 #portal.on span{animation:lock 1.3s .2s ease forwards}
+#portal span em{font-style:normal}
 #portal span small{display:block;margin-top:6px;font:400 12px var(--mono);letter-spacing:.12em;color:#fff;text-transform:none}
 @keyframes lock{0%{opacity:1;clip-path:inset(0 100% 0 0)}35%{clip-path:inset(0 0 0 0)}80%{opacity:1}100%{opacity:0;clip-path:inset(0 0 0 0)}}
 @media (prefers-reduced-motion:reduce){#portal.on i,#portal.on b{animation:none}#portal.on span{animation:none;opacity:1;clip-path:none}}
@@ -1471,7 +1472,7 @@ body.music-min #player{display:none!important}
   <div id="inbLoad"></div>
   <div id="inbStage" tabindex="0"><img id="inbImg" alt="The web page" draggable="false"><div id="jcur" aria-hidden="true"><svg viewBox="0 0 26 26"><path d="M3 2l17 9.5-7.4 1.6L9.4 21z" fill="rgba(2,16,46,.85)" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" style="color:var(--c)"/><circle cx="3" cy="2" r="1.6" fill="#fff"/></svg></div><div id="inbMsg">Starting browser</div></div>
 </section>
-<div id="portal" aria-hidden="true"><i></i><i></i><i></i><b></b><span>Opening browser<small id="portalHost"></small></span></div>
+<div id="portal" aria-hidden="true"><i></i><i></i><i></i><b></b><span><em id="portalLabel">Opening browser</em><small id="portalHost"></small></span></div>
 <div id="keyHint" aria-hidden="true">Say "Hey Jarvis" &middot; press / to type</div>
 
 <script>
@@ -1914,6 +1915,13 @@ body.music-min #player{display:none!important}
       return say(r && r.say ? r.say : "I couldn't reach the black window.");
     }
     pendingYes = null;
+    if (/\b(stop|turn off|end) (matching|following|syncing( to)?) (my |the )?screen\b|\bscreen (lights|sync|match) off\b/.test(q)) { stopScreenLights(); return; }
+    if (/\b(match|follow|sync( to| with)?) (my |the )?(screen|game|games|monitor|pc)\b|\bscreen (lights|sync|match)( on)?\b|\b(game|gaming) lights\b|\bambilight\b/.test(q)) {
+      say('Tap Share my screen in the corner, then pick Entire screen.');
+      toast({ kicker: 'Screen lights', title: 'Lights follow your screen', text: 'Chrome needs one tap to share your screen. Pick Entire screen.', more: 'Only a tiny copy of the screen is looked at, a few times a second, on this PC. Nothing is recorded or sent anywhere.', yes: 'Share my screen', no: 'Not now', onYes: () => startScreenLights(), onNo: () => {} });
+      return;
+    }
+    if (/\b(ambient|time of day|auto(matic)?) (lights?|lighting|mode)\b|\blights? (that )?(follow|change with) the (time|day)\b/.test(q)) { const on = !/\b(off|stop|disable|no)\b/.test(q); try { const j = await (await fetch('/api/ambient', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) })).json(); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
     { const vi = voiceIntent(q); if (vi && await runIntent(vi, raw)) return; }
     if (/\b(upgrade|improve|boost) (your|ur) (brain|ai|model)\b|\b(best|strongest|biggest|which|what) (free )?(ai )?model\b.*\b(pc|computer|use|get|run|handle)\b|\bwhat model are you (using|running)\b|\bget smarter\b/.test(q)) {
       try { const j = await (await fetch('/api/brain')).json(); return say(j.say); } catch { return say("I couldn't reach the black window."); }
@@ -2159,10 +2167,11 @@ body.music-min #player{display:none!important}
 
 
   // The browser opening animation, played whenever Jarvis opens its own browser.
-  function portal(host) {
+  function portal(host, label = 'Opening browser', sub = '') {
     const el = $('portal'), core = $('hud') && $('hud').getBoundingClientRect();
     if (core && core.width) { el.style.setProperty('--px', (core.left + core.width / 2) + 'px'); el.style.setProperty('--py', (core.top + core.height / 2) + 'px'); }
-    $('portalHost').textContent = host ? String(host).replace(/^www\./, '') : 'secure link';
+    $('portalLabel').textContent = label;
+    $('portalHost').textContent = sub || (host ? String(host).replace(/^www\./, '') : 'secure link');
     el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
     clearTimeout(portal.t); portal.t = setTimeout(() => el.classList.remove('on'), 1800);
   }
@@ -2536,6 +2545,44 @@ body.music-min #player{display:none!important}
   // Lights follow the music: your room takes the song's cover colour, and the brightness moves with each new lyric line.
   // Say "stop syncing the lights" to turn it off; the lights go back to how they were.
   let coverRgb = null, lightFail = false, lightActive = false, lightIdx = -2, lightSong = null;
+  // ---- Screen lights: the room takes the colours of your whole screen, for games and videos anywhere on the PC ----
+  // Chrome asks you once which screen to share (pick Entire screen). Only a tiny 32 by 18 copy of each moment is looked
+  // at, a few times a second, right here on your PC: nothing is recorded or sent anywhere. Dark scenes dim the room.
+  let screenSync = null;
+  async function startScreenLights() {
+    if (screenSync) return say('Your lights are already following your screen.');
+    let stream;
+    try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 8 }, audio: false, monitorTypeSurfaces: 'include', surfaceSwitching: 'exclude', selfBrowserSurface: 'exclude' }); }
+    catch { return say("Okay, I won't follow your screen. Say match my screen whenever you want it."); }
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.srcObject = stream; try { await v.play(); } catch {}
+    const c = document.createElement('canvas'); c.width = 32; c.height = 18; const x = c.getContext('2d', { willReadFrequently: true });
+    // A worker keeps time, because Chrome slows a page's own timers to once a minute while you're in a game.
+    let tick; try { tick = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 350)'], { type: 'text/javascript' }))); } catch { tick = null; }
+    let last = '';
+    const sample = () => {
+      if (!v.videoWidth) return;
+      try { x.drawImage(v, 0, 0, 32, 18); } catch { return; }
+      const d = x.getImageData(0, 0, 32, 18).data; let r = 0, g = 0, b = 0, w = 0, lum = 0;
+      for (let i = 0; i < d.length; i += 4) { const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]), k = 0.1 + (mx ? (mx - mn) / mx : 0) * mx / 255; r += d[i] * k; g += d[i + 1] * k; b += d[i + 2] * k; w += k; lum += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255; }
+      if (!w) return;
+      const rgb = vivid([r / w, g / w, b / w].map(Math.round)), bright = Math.round(Math.max(15, Math.min(100, 20 + lum / (d.length / 4) * 130)));
+      const key = rgb.map(v2 => v2 >> 4).join(',') + '|' + (bright >> 3); if (key === last) return; last = key; // only send real changes
+      lightsMusic({ rgb, brightness: bright, fadeMs: 300 });
+    };
+    const timer = tick ? null : setInterval(sample, 350);
+    if (tick) tick.onmessage = sample;
+    screenSync = { stream, timer, tick };
+    stream.getVideoTracks()[0].addEventListener('ended', () => stopScreenLights(true));
+    say('Your lights now follow your screen. Say stop matching my screen to stop.');
+  }
+  function stopScreenLights(quiet) {
+    if (!screenSync) { if (!quiet) say("Your lights aren't following your screen."); return; }
+    clearInterval(screenSync.timer); if (screenSync.tick) screenSync.tick.terminate(); screenSync.stream.getTracks().forEach(t => t.stop());
+    screenSync = null; lightsMusic({ stop: true });
+    if (!quiet) say('Okay, your lights stopped following your screen.');
+  }
+  window.jarvisScreenLights = { start: startScreenLights, stop: stopScreenLights, on: () => !!screenSync };
+
   let lightSync = (() => { try { return localStorage.getItem('jarvis_lightsync') !== 'off'; } catch { return true; } })();
   function hueRgb(seed) { // a colour from the song, for when the cover can't be read
     const h = [...String(seed)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % 360, f = n => { const k = (n + h / 30) % 12; return Math.round(255 * (.5 - .5 * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
@@ -2553,7 +2600,7 @@ body.music-min #player{display:none!important}
   }
   let coverReady = false, lastRgb = '';
   function lightsFollow(bright, fadeMs, whiten = 0) {
-    if (!lightSync || !coverRgb || !coverReady || !music || !music.playing) return;
+    if (screenSync || !lightSync || !coverRgb || !coverReady || !music || !music.playing) return;
     const newColour = coverRgb.join(',') !== lastRgb; lastRgb = coverRgb.join(',');
     // The lights get the colour at full strength (brightest channel at the top), so the room isn't dim even for a dark cover.
     const top = Math.max(1, ...coverRgb), vivid = coverRgb.map(v => Math.round(v * 255 / top)).map(v => Math.round(v + (255 - v) * whiten));
@@ -3326,15 +3373,25 @@ body.music-min #player{display:none!important}
     const busy = () => { try { return !!((music && music.playing) || body.classList.contains('video-on') || speaking || micBtn.classList.contains('on')); } catch { return false; } };
     function clock() { const t = $('idleTime'); if (t) t.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
     function lightsIdle(v) { fetch('/api/lights/idle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: v }) }).catch(() => {}); }
+    let idleSince = 0;
     function goIdle(force) {
       if (idle || (!force && (!on() || busy()))) return;
-      idle = true; clock(); body.classList.add('inactive'); lightsIdle(true); startClap();
+      idle = true; idleSince = Date.now(); clock(); body.classList.add('inactive'); lightsIdle(true); startClap();
     }
     function wakeUp() {
       lastActive = Date.now();
       if (!idle) return;
       idle = false; body.classList.remove('inactive'); lightsIdle(false); stopClap();
+      const away = Date.now() - idleSince;
+      if (away >= 20 * 60 * 1000 && localStorage.getItem('jarvis_welcome') !== 'off') welcomeBack(away); // back after a while: Jarvis says hello
     }
+    async function welcomeBack(away) {
+      let j = null; try { j = await (await fetch('/api/welcome', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ awayMs: away }) })).json(); } catch {}
+      if (!j || !j.say) return;
+      try { portal('', 'Welcome back', new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })); } catch {}
+      say(j.say);
+    }
+    window.jarvisWelcome = welcomeBack;
     window.jarvisActive = wakeUp; window.jarvisGoIdle = goIdle; window.jarvisIsIdle = () => idle;
     ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach(ev => window.addEventListener(ev, wakeUp, { passive: true, capture: true }));
     cover.addEventListener('click', wakeUp);
@@ -3616,7 +3673,7 @@ body.music-min #player{display:none!important}
     img.onload = () => {
       try { vl.colors = paletteOf(img); } catch { vl.colors = []; }
       if (!vl.colors.length || !videoOn || vl.cap) return;
-      const step = () => { if (!videoOn || vl.cap) return; lightsMusic({ rgb: vl.colors[vl.i++ % vl.colors.length], brightness: 90, fadeMs: 3000 }); };
+      const step = () => { if (!videoOn || vl.cap || screenSync) return; lightsMusic({ rgb: vl.colors[vl.i++ % vl.colors.length], brightness: 90, fadeMs: 3000 }); };
       step(); vl.timer = setInterval(step, 7000);
     };
     img.src = '/api/ytthumb?v=' + encodeURIComponent(id);

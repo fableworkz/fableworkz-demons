@@ -98,7 +98,7 @@ export function lightController({ root, env = process.env, spawnFn = spawn, step
   let projector = null;
   try { projector = JSON.parse(fs.readFileSync(projectorFile, 'utf8')); } catch { projector = null; }
   let proc = null, buf = '', waiting = [], state = { on: true, rgb: [255, 255, 255], brightness: 100 };
-  let musicBefore = null, target = null, fading = false, idleBefore = null;
+  let musicBefore = null, target = null, fading = false, idleBefore = null, manualAt = 0;
   // Moves most of the way at once, then settles gently. (A slow start stalled when a new lyric line cut in every couple of seconds.)
   const ease = x => 1 - Math.pow(1 - x, 3);
   const script = path.join(root, 'lights', 'keepsmile.py');
@@ -147,7 +147,7 @@ export function lightController({ root, env = process.env, spawnFn = spawn, step
   let gen = 0; // a newer fade, or you changing the lights yourself, stops the one running
   return {
     async handle(text) {
-      gen++; idleBefore = null; // you changed the lights yourself, so waking up won't undo it
+      gen++; idleBefore = null; manualAt = Date.now(); // you changed the lights yourself, so waking up won't undo it
       if (SCAN_WORDS.test(String(text))) {
         const r = await send({ scan: true });
         if (r.ok) return { ok: true, say: describeScan(r.devices), devices: r.devices };
@@ -258,6 +258,9 @@ export function lightController({ root, env = process.env, spawnFn = spawn, step
       return { ok: true };
     },
     // Inactive mode: dim the room while you're away, and put it back the way it was when you clap.
+    // What the lights are doing, for the time-of-day lighting: it leaves them alone while music drives them,
+    // while the room is dimmed for being away, and for 2 hours after you set them yourself.
+    status: () => ({ on: state.on, rgb: [...state.rgb], brightness: state.brightness, music: !!musicBefore, idle: !!idleBefore, manualAt }),
     async idle(on) {
       if (on) {
         if (idleBefore || !state.on) return { ok: true }; // already dim, or the lights are off
