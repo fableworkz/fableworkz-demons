@@ -1,5 +1,5 @@
 // The room changes with the day: bright and cool in the morning, clear in the afternoon, warm in the evening,
-// deep blue at night and a dim red glow late at night. It only touches the lights while you're at your PC, never
+// a bright violet-blue at night and a warm amber at half brightness late at night. It only touches the lights while you're at your PC, never
 // while music or a video drives them, never while the room is dimmed because you're away, and not for 2 hours
 // after you set the lights yourself. "Ambient lights off" turns it off (AMBIENT=off in .env turns it off for good).
 // When you come back to your PC after a while, Jarvis welcomes you: the room fades to the scene for the time of day
@@ -8,11 +8,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const SCENES = [
-  { from: 0, to: 6, name: 'late night', rgb: [255, 30, 0], brightness: 12 },
-  { from: 6, to: 11, name: 'morning', rgb: [200, 225, 255], brightness: 90 },
-  { from: 11, to: 17, name: 'afternoon', rgb: [120, 200, 255], brightness: 80 },
-  { from: 17, to: 21, name: 'evening', rgb: [255, 140, 40], brightness: 70 },
-  { from: 21, to: 24, name: 'night', rgb: [70, 40, 255], brightness: 40 },
+  { from: 0, to: 6, name: 'late night', rgb: [255, 110, 50], brightness: 50 },
+  { from: 6, to: 11, name: 'morning', rgb: [200, 225, 255], brightness: 100 },
+  { from: 11, to: 17, name: 'afternoon', rgb: [150, 210, 255], brightness: 100 },
+  { from: 17, to: 21, name: 'evening', rgb: [255, 150, 60], brightness: 95 },
+  { from: 21, to: 24, name: 'night', rgb: [130, 100, 255], brightness: 80 },
 ];
 export const sceneFor = hour => SCENES.find(s => hour >= s.from && hour < s.to) || SCENES[0];
 
@@ -31,7 +31,7 @@ export function ambient({ root, lights = null, env = process.env, now = () => Da
     return st.on && !st.music && !st.idle && t - (st.manualAt || 0) >= 2 * 3600000 && t - (st.musicAt || 0) >= 10 * 60000 && t - musicPlayingAt >= 10 * 60000;
   }
   async function apply(sc, ms = 60000) {
-    data.last = sc.name; save();
+    data.last = `${sc.name}:${sc.brightness}`; save(); // with the brightness, so a brighter version after an update is applied too
     return lights.fade({ rgb: sc.rgb, brightness: sc.brightness, ms, everyMs: Math.max(250, Math.round(ms / 20)) });
   }
 
@@ -40,7 +40,7 @@ export function ambient({ root, lights = null, env = process.env, now = () => Da
     async tick() {
       if (!free() || now() - seenAt > 15 * 60000) return null;
       const sc = sceneFor(hourOf(now()));
-      if (sc.name === data.last) return null;
+      if (`${sc.name}:${sc.brightness}` === data.last) return null;
       await apply(sc);
       return sc.name;
     },

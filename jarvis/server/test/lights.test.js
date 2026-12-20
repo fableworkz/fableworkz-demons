@@ -151,7 +151,7 @@ test('inactive mode dims the room and a clap puts it back as it was', async () =
   sent.length = 0;
   await l.idle(true);
   assert.ok(sent.length > 1, 'fades down in steps');
-  assert.equal(sent.at(-1).brightness, 8);
+  assert.equal(sent.at(-1).brightness, 40, "a soft 40 percent while you are away, not dark");
   const n = sent.length; await l.idle(true); assert.equal(sent.length, n, 'dimming twice does nothing more');
   await l.idle(false);
   assert.equal(sent.at(-1).brightness, 70); assert.deepEqual(sent.at(-1).rgb, sent[0].rgb);

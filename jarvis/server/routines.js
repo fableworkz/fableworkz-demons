@@ -224,7 +224,7 @@ export function routines({ file, lights = null, music = null, engine = null, bro
   }
   async function windDown() {
     holdUntil('night', 12 * 60);
-    if (lights && lights.fade) lights.fade({ rgb: dusk, brightness: 25, ms: 2 * 60000, everyMs: 3000 }).catch(() => {});
+    if (lights && lights.fade) lights.fade({ rgb: dusk, brightness: 55, ms: 2 * 60000, everyMs: 3000 }).catch(() => {}); // warm, but still light enough to see
     if (s.nightMusicOn) await playFor(s.nightMusic, 20);
     return post(`It's ${spoken(fromMin(toMin(`${pad(now().getHours())}:${pad(now().getMinutes())}`)))}, sir. Night mode is on. Time to put your phone away and wind down, and don't forget your skin routine. Lights out at ${spoken(s.night.out)}.`);
   }

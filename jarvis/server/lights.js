@@ -280,14 +280,15 @@ export function lightController({ root, env = process.env, spawnFn = spawn, step
       if (on) {
         if (idleBefore || !state.on) return { ok: true }; // already dim, or the lights are off
         idleBefore = { ...state };
-        const r = await this.fade({ rgb: state.rgb, brightness: Math.min(8, state.brightness), ms: 4000, everyMs: 500 });
+        // Away from the PC: down to a soft 40%, not dark, since you're often still in the room. AWAY_DIM in .env changes it.
+        const r = await this.fade({ rgb: state.rgb, brightness: Math.min(Math.max(1, Math.min(100, Number(env.AWAY_DIM) || 40)), state.brightness), ms: 4000, everyMs: 500 });
         return { ok: r.ok !== false };
       }
       // Waking up: back to how they were. If Jarvis restarted while you were away it can't know that, so lights
       // left at the dim "away" level come back bright. A clap counts as you choosing, so the time-of-day lighting
       // leaves them alone for a while afterwards.
       let b = idleBefore; idleBefore = null;
-      if (!b) { if (!(state.on && state.brightness <= 8)) return { ok: true }; b = { rgb: state.rgb, brightness: 100 }; }
+      if (!b) { if (!(state.on && state.brightness <= Math.max(8, Number(env.AWAY_DIM) || 40))) return { ok: true }; b = { rgb: state.rgb, brightness: 100 }; }
       if (clap) manualAt = Date.now();
       let r = await this.fade({ rgb: b.rgb, brightness: b.brightness, ms: 1200, everyMs: 300 });
       if (r.ok === false) { await sleep(400); r = await send({ on: true, rgb: b.rgb, brightness: b.brightness, effect: null }); if (r.ok) state = { on: true, rgb: [...b.rgb], brightness: b.brightness }; } // Bluetooth hiccup: one more try, straight to the end

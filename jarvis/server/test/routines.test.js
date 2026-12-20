@@ -41,7 +41,7 @@ test('routines: schedule runs each step once, at the right time', async () => {
   assert.match(r.latest().say, /Tell me your city/);
   now = at(22, 0); await r.tick();
   assert.match(r.latest().say, /Night mode is on.*skin routine.*Lights out at 1:30 AM/);
-  assert.equal(lights.calls.at(-1).brightness, 25);
+  assert.equal(lights.calls.at(-1).brightness, 55);
   now = new Date(2026, 11, 20, 1, 32); await r.tick();
   assert.equal(r.latest().say, 'Lights out. Good night, sir.');
   assert.equal(lights.calls.at(-1).off, true);

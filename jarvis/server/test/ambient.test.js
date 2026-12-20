@@ -15,7 +15,7 @@ test('the room follows the time of day, only while you are here and the lights a
   const a = ambient({ root, lights, env: {}, now: () => t, hourOf: () => hour });
   assert.equal(await a.tick(), null, 'not while you are away');
   a.seen();
-  assert.equal(await a.tick(), 'evening'); assert.deepEqual(lights.fades[0].rgb, [255, 140, 40]);
+  assert.equal(await a.tick(), 'evening'); assert.deepEqual(lights.fades[0].rgb, [255, 150, 60]);
   assert.equal(await a.tick(), null, 'already the evening scene');
   hour = 22; lights.set({ music: true });
   assert.equal(await a.tick(), null, 'music drives the lights');
