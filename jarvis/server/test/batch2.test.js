@@ -127,3 +127,15 @@ test('Jarvis picks the Claude model for the job', async () => {
   await c.ask('explain stars', { model: 'opus' });
   assert.equal(args[args.indexOf('--model') + 1], 'opus');
 });
+
+test("Jarvis's browser comes to the front, even while music has the screen", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jb2-')), home = fs.mkdtempSync(path.join(os.tmpdir(), 'home2-'));
+  const focused = [], launched = [];
+  let tries = 0;
+  const jb = jarvisBrowser({ root, home, platform: 'win32', env: { JARVIS_BROWSER: process.execPath }, watch: () => ({ close() {} }),
+    spawnFn: (exe, args) => { launched.push(args); return { unref() {} }; }, wait: async () => {}, focus: async dir => { focused.push(dir); return ++tries >= 2; } });
+  await jb.handle('open your browser');
+  await new Promise(r => setTimeout(r, 20));
+  assert.ok(launched[0].includes('--new-window'));
+  assert.deepEqual(focused, [path.join(root, 'data', 'browser'), path.join(root, 'data', 'browser')], 'tries again until the window is up, then stops');
+});

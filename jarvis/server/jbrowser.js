@@ -44,7 +44,7 @@ export function findBrowser({ env = process.env, exists = p => fs.existsSync(p) 
 const PARTIAL = /\.(crdownload|tmp|part|download)$|^~\$|^\.|^desktop\.ini$/i;
 const INSTALLER = /\.(exe|msi|msix|appx|bat|cmd)$/i;
 
-export function jarvisBrowser({ root, platform = os.platform(), home = os.homedir(), env = process.env, spawnFn = spawn, watch = fs.watch, now = () => Date.now() } = {}) {
+export function jarvisBrowser({ root, platform = os.platform(), home = os.homedir(), env = process.env, spawnFn = spawn, watch = fs.watch, now = () => Date.now(), focus = null, wait = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
   const profile = path.join(root, 'data', 'browser'), downloads = path.join(home, 'Downloads', 'Jarvis');
   const events = [], files = new Map();
   let watcher = null;
@@ -84,8 +84,10 @@ export function jarvisBrowser({ root, platform = os.platform(), home = os.homedi
     if (!exe) return false;
     ensureProfile(); startWatch();
     try {
-      const p = spawnFn(exe, [`--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-sync', url], { detached: true, stdio: 'ignore', windowsHide: false });
+      const p = spawnFn(exe, [`--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-sync', '--new-window', '--start-maximized', url], { detached: true, stdio: 'ignore', windowsHide: false });
       if (p && p.unref) p.unref();
+      // Bring it to the front, even when music or another app has the screen. Tries again if it's still starting.
+      if (focus) (async () => { for (const ms of [1500, 2500, 4000]) { await wait(ms); try { if (await focus(profile)) break; } catch {} } })();
       return true;
     } catch { return false; }
   }

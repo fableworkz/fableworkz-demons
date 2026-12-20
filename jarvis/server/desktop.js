@@ -201,6 +201,14 @@ public static class JarvisWin {
     }
     return t;
   }
+  // Brings the newest visible window of these programs to the front, maximised (used for Jarvis's own browser).
+  public static string FrontPids(string csv) {
+    var set = new HashSet<uint>(); foreach (var p in (csv ?? "").Split(',')) { uint v; if (uint.TryParse(p.Trim(), out v)) set.Add(v); }
+    IntPtr best = IntPtr.Zero;
+    EnumWindows((h, x) => { if (best == IntPtr.Zero && IsWindowVisible(h) && Title(h).Length > 0) { uint pid; GetWindowThreadProcessId(h, out pid); if (set.Contains(pid)) best = h; } return true; }, IntPtr.Zero);
+    if (best == IntPtr.Zero) return "NONE";
+    Front(best); ShowWindow(best, 3); return Title(best);
+  }
   public static string List() { var sb = new StringBuilder(); foreach (var h in Windows()) sb.Append(Proc(h)).Append('\\t').Append(Title(h)).Append('\\n'); return sb.ToString(); }
 }`;
 const winScript = body => `Add-Type -TypeDefinition @'\n${WINDOW_CS}\n'@\n${body}`;
@@ -467,6 +475,13 @@ export function desktopControl({ platform = os.platform(), home = os.homedir(), 
       return remember(await act(a));
     },
     stats: statsNow,
+    // Jarvis's own browser can open behind other windows (Windows doesn't let background programs take the front),
+    // so this finds the browser started with Jarvis's profile folder and brings it forward.
+    async focusProfile(dir) {
+      if (platform !== 'win32') return false;
+      const r = await ps(winScript(`$ids = (Get-CimInstance Win32_Process -Filter "Name='chrome.exe' OR Name='msedge.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf(${psq(dir)}, [StringComparison]::OrdinalIgnoreCase) -ge 0 }).ProcessId -join ','\n[JarvisWin]::FrontPids($ids)`));
+      return !!(r.out && !/NONE/.test(r.out));
+    },
     music: null, // set by the server: plays a song step in a mode
     async confirm(token, yes) {
       const w = waiting.get(token);

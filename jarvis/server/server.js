@@ -101,7 +101,7 @@ const routines = makeRoutines({ file: path.join(root, 'data', 'routines.json'), 
 setInterval(() => routines.tick().catch(e => console.error('Routines:', e.message)), 20000);
 const notes = notesStore({ file: path.join(root, 'data', 'notes.json') });
 const desktop = desktopControl({ env, root });
-const jbrowser = jarvisBrowser({ root, env });
+const jbrowser = jarvisBrowser({ root, env, focus: dir => desktop.focusProfile(dir) });
 jbrowser.startWatch();
 const opps = opportunities({ root, claude, jbrowser, env });
 setInterval(() => opps.tick().catch(e => console.error('Money ideas:', e.message)), 15 * 60000);
