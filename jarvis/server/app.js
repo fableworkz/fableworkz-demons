@@ -47,14 +47,14 @@ export function isLongChat(q) {
   return t.split(/\s+/).length >= 16 || /^(explain|describe|write|plan|compare|summari[sz]e|help me (with|write|plan|figure|understand)|teach me|walk me through|break down|give me (a|some) (plan|list|ideas|tips|breakdown))\b|\b(step by step|in detail|pros and cons|what do you think about|tell me (all )?about|how does .+ work|why (does|do|is|are|did) )/.test(t);
 }
 
-export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null, desktop = null, wish = null, jbrowser = null, opps = null, inb = null }) {
+export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null, desktop = null, wish = null, jbrowser = null, opps = null, inb = null, agent = null, money = null }) {
   const intent = intentParser({ env: process.env, fetchFn, brain, claude });
   async function readJson(req) {
     let body = '';
     for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
     return JSON.parse(body || '{}');
   }
-  let lastSay = '', lastFrom = '';
+  let lastSay = '', lastFrom = '', lastAgent = null;
   async function health(st) {
     const bots = (st.leaderboard || []).length, open = st.market && st.market.open;
     const parts = [bots ? `Practice trading is running with ${bots} bots, and the market is ${open ? 'open' : 'closed'}.` : `Practice trading is running, and the market is ${open ? 'open' : 'closed'}.`];
@@ -317,6 +317,29 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
       }
       // Real processor, memory and disk numbers for the HUD.
       if (req.method === 'GET' && url.pathname === '/api/pcstats') return send(res, 200, desktop && desktop.stats ? await desktop.stats() : {});
+      // Jarvis working on its own in its browser panel, and money projects.
+      if (req.method === 'POST' && url.pathname === '/api/agent/run') {
+        const { goal } = await readJson(req);
+        if (!agent) return send(res, 200, { say: "I can't work in my browser right now." });
+        const g = String(goal || '').slice(0, 400);
+        if (!g) return send(res, 200, { say: 'Tell me what to do.' });
+        agent.run({ goal: g, start: `https://www.google.com/search?q=${encodeURIComponent(g.slice(0, 120))}` }).then(r => { lastAgent = { at: Date.now(), say: r.say }; }).catch(() => {});
+        return send(res, 200, { say: "On it. Watch my browser if you like; I'll tell you what I find.", working: true });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/agent/stop') { if (agent) agent.stop(); return send(res, 200, { say: 'Stopping.' }); }
+      if (req.method === 'GET' && url.pathname === '/api/agent/result') { const r = lastAgent && lastAgent.at > (Number(url.searchParams.get('since')) || 0) ? lastAgent : null; return send(res, 200, { result: r, busy: !!(agent && agent.busy()) }); }
+      if (url.pathname.startsWith('/api/money')) {
+        if (!money) return send(res, 200, { say: 'Money projects are off.' });
+        if (req.method === 'GET' && url.pathname === '/api/money') return send(res, 200, { projects: money.list(), total: money.total(), events: money.events(Number(url.searchParams.get('since')) || 0) });
+        if (req.method === 'POST') {
+          const b = await readJson(req);
+          if (url.pathname === '/api/money/start') return send(res, 200, await money.start({ oppId: b.oppId, title: b.title, what: b.what }));
+          if (url.pathname === '/api/money/fill') return send(res, 200, await money.fill(String(b.id || ''), Number(b.draft) || 0));
+          if (url.pathname === '/api/money/step') return send(res, 200, money.step(String(b.id || ''), Number(b.i), !!b.done));
+          if (url.pathname === '/api/money/earned') { const p = b.name ? money.findByName(String(b.name)) : null; return send(res, 200, money.earned(p ? p.id : b.id, b.amount, b.note)); }
+        }
+        return send(res, 404, { error: 'Not found.' });
+      }
       // The browser panel inside Jarvis: a live picture of the page, and your clicks and typing sent back to it.
       if (url.pathname.startsWith('/api/inb/')) {
         if (!inb) return send(res, 200, { ok: false, error: 'off' });
@@ -346,7 +369,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
       if (req.method === 'POST' && url.pathname === '/api/jbrowser/open') { const { id, reveal } = await readJson(req); return send(res, 200, jbrowser ? await jbrowser.open(String(id || ''), !!reveal) : { say: 'My browser is off.' }); }
       // Money ideas Jarvis researched. Yes opens the page; signing up or sending anything stays with you.
       if (req.method === 'GET' && url.pathname === '/api/opps') return send(res, 200, opps ? { items: opps.open(), say: opps.summary() } : { items: [], say: 'Money ideas are off.' });
-      if (req.method === 'POST' && url.pathname === '/api/opps/answer') { const { id, answer } = await readJson(req); return send(res, 200, opps ? await opps.answer(String(id || ''), ['yes', 'no', 'later'].includes(answer) ? answer : 'no') : { say: 'Money ideas are off.' }); }
+      if (req.method === 'POST' && url.pathname === '/api/opps/answer') { const { id, answer } = await readJson(req); return send(res, 200, opps ? await opps.answer(String(id || ''), ['yes', 'no', 'later', 'started'].includes(answer) ? answer : 'no') : { say: 'Money ideas are off.' }); }
       if (req.method === 'POST' && url.pathname === '/api/opps/now') { const item = opps ? await opps.now() : null; return send(res, 200, item ? { item, say: `I found one: ${item.title}.` } : { say: "I couldn't find a good new one right now. I'll keep looking." }); }
       // The wish list: things Jarvis thinks would help. Yes only opens the store; you buy it yourself.
       if (req.method === 'GET' && url.pathname === '/api/wishlist') return send(res, 200, wish ? { items: wish.open(), say: wish.summary() } : { items: [], say: 'The wish list is off.' });

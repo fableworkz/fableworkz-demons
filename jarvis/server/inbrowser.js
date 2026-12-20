@@ -147,6 +147,46 @@ export function inBrowser({ root, home = os.homedir(), env = process.env, platfo
       proc = null; ws = null; session = null; lastFrame = null;
       push({ state: { ...state, closed: true } });
     },
+    // ---- For Jarvis working in the page itself (agent.js). Its cursor is drawn in the panel so you can watch. ----
+    async elements() {
+      if (!session) return [];
+      const r = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
+        const out = [], seen = new Set(); let i = 0;
+        for (const el of document.querySelectorAll('a[href],button,input,textarea,select,[role=button],[role=link],[contenteditable=true]')) {
+          const b = el.getBoundingClientRect(); if (b.width < 4 || b.height < 4 || b.bottom < 0 || b.top > innerHeight || b.right < 0 || b.left > innerWidth) continue;
+          const st = getComputedStyle(el); if (st.visibility === 'hidden' || st.display === 'none') continue;
+          const text = (el.innerText || el.value || el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('placeholder') || el.name || '').trim().replace(/\\s+/g, ' ').slice(0, 80);
+          const key = text + '|' + Math.round(b.left) + '|' + Math.round(b.top); if (seen.has(key)) continue; seen.add(key);
+          el.setAttribute('data-jarvis-i', String(i));
+          const ac = (el.getAttribute('autocomplete') || '') + ' ' + (el.name || '') + ' ' + (el.id || '');
+          out.push({ i: i++, tag: el.tagName.toLowerCase(), type: (el.type || '').toLowerCase(), text, href: el.href ? String(el.href).slice(0, 200) : '',
+            x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2), secret: el.type === 'password' || /cc-|card|cvv|cvc|ssn|security.?code|iban|routing|account.?num/i.test(ac),
+            field: /^(input|textarea|select)$/.test(el.tagName.toLowerCase()) || el.isContentEditable });
+          if (out.length >= 70) break;
+        }
+        return out;
+      })()` });
+      return (r.result && r.result.value) || [];
+    },
+    async pageText() {
+      if (!session) return '';
+      const r = await send('Runtime.evaluate', { returnByValue: true, expression: '(document.title + "\\n" + (document.body ? document.body.innerText : "")).replace(/\\n{3,}/g, "\\n\\n").slice(0, 7000)' });
+      return (r.result && r.result.value) || '';
+    },
+    // Moves Jarvis's cursor (drawn in the panel), then clicks or types where it is.
+    async cursor(x, y, action = 'move') { push({ cursor: { x, y, action } }); await wait(action === 'move' ? 450 : 250); },
+    async clickAt(x, y) {
+      await this.cursor(x, y, 'move');
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', clickCount: 0 });
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+      await this.cursor(x, y, 'click');
+    },
+    async typeText(text) { push({ cursor: { action: 'type' } }); await send('Input.insertText', { text: String(text).slice(0, 4000) }); await wait(200); },
+    async scrollBy(dy, x = size.w / 2, y = size.h / 2) { await this.cursor(x, y, 'move'); await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: dy }); await wait(500); },
+    async go(u) { const v = okUrl(u); if (!v) return false; await send('Page.navigate', { url: v }); await wait(1800); return true; },
+    async back() { return this.nav('back'); },
+    working(on, label = '') { push({ working: on ? (label || true) : false }); },
     running: () => !!(ws && ws.readyState === 1),
     state: () => state,
   };

@@ -10,7 +10,7 @@ import crypto from 'node:crypto';
 
 const clean = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 // Things Jarvis will never bring you, whatever a page says.
-export const OFF_LIMITS = /\b(casino|gambl|betting|bet on|sportsbook|lottery|crypto|bitcoin|forex|day ?trad|options trading|stock tips|pump|mlm|multi-?level|pyramid|ponzi|get rich|fake review|paid reviews?|reviews? (for money|on amazon)|write (paid )?reviews|buy(ing)? followers|sell(ing)? (your |my |an? )?(\w+ )?accounts?|account selling|botting|bots? to farm|exploit|cheat|hack|scrap(e|ing) (personal|emails)|spam|cold dm blast|impersonat|counterfeit|replica|resell(ing)? (tickets|sneakers) with bots|loan|payday|cash advance|adult|onlyfans|nsfw|vape|weed|cbd|gift ?card (flip|resale)|chargeback|refund trick|arbitrage glitch)/i;
+export const OFF_LIMITS = /\b(casino|gambl|betting|bet on|sportsbook|lottery|crypto|bitcoin|forex|day ?trad|options trading|stock tips|pump|mlm|multi-?level|pyramid|ponzi|get rich|fake review|paid reviews?|reviews? (for money|on amazon)|write (paid )?reviews|(buy|sell)(ing)? (\w+ )?(followers|likes|views|subscribers)|sell(ing)? (your |my |an? )?(\w+ )?accounts?|account selling|botting|bots? to farm|exploit|cheat|hack|scrap(e|ing) (personal|emails)|spam|cold dm blast|impersonat|counterfeit|replica|resell(ing)? (tickets|sneakers) with bots|loan|payday|cash advance|adult|onlyfans|nsfw|vape|weed|cbd|gift ?card (flip|resale)|chargeback|refund trick|arbitrage glitch)/i;
 
 export function oppPrompt({ about = '', have = [], said = [], liked = [], today = new Date() } = {}) {
   return [
@@ -71,11 +71,13 @@ export function opportunities({ root, claude = null, jbrowser = null, env = proc
     },
     now: () => find(),
     open,
+    all: () => data.items.slice(),
     // yes: open the page in Jarvis's browser and say the first step. no: never again, and fewer like it. later: in 6 hours.
     async answer(id, answer) {
       const item = data.items.find(i => i.id === String(id));
       if (!item) return { say: "That idea isn't on my list anymore." };
       if (answer === 'later') { item.later = now() + 6 * 3600000; save(); return { say: "Okay, I'll bring it back later." }; }
+      if (answer === 'started') { item.status = 'yes'; save(); return { say: 'Started a money project for it.' }; }
       if (answer !== 'yes') { item.status = 'no'; save(); return { say: "Okay. I'll look for different kinds of ideas." }; }
       item.status = 'yes'; save();
       const r = item.link && jbrowser ? await jbrowser.openUrl(item.link) : null;

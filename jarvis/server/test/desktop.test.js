@@ -19,7 +19,7 @@ test('understands desktop requests in plain words', () => {
   assert.equal(k('search my pc for resume'), 'find');
   assert.equal(parseDesktop('find tax form on my computer').q, 'tax form');
   assert.equal(k('new tab'), 'browser');
-  assert.equal(parseDesktop('close this tab').confirm, true);
+  assert.equal(parseDesktop('close this tab').action, 'closetab');
   assert.deepEqual(parseDesktop('set the volume to 30'), { kind: 'volume', set: 30 });
   assert.deepEqual(parseDesktop('brightness 70%'), { kind: 'brightness', set: 70 });
   assert.equal(k('take a screenshot'), 'screenshot');
@@ -60,7 +60,7 @@ test('searches your own folders, skipping hidden and system ones', async () => {
   assert.equal((await searchFiles('resume', [path.join(path.sep, 'home', 'Documents')], f))[0].name, 'resume 2026.pdf');
 });
 
-test('runs only fixed programs, opens only what it found, and asks before closing', async () => {
+test('runs only fixed programs, opens only what it found, and closes politely', async () => {
   const calls = [];
   const f = fakeFs({ home: { Documents: { 'Roblox Projects': {} } } });
   const exec = async (cmd, args) => {
@@ -79,13 +79,8 @@ test('runs only fixed programs, opens only what it found, and asks before closin
   assert.match((await d.handle('open discord')).say, /Opening Discord/);
   assert.deepEqual(calls.at(-1), ['explorer.exe', ['shell:AppsFolder\\com.squirrel.Discord.Discord']]);
   assert.match((await d.handle('switch to discord')).say, /Here's Discord/);
-  const q = await d.handle('close discord');
-  assert.ok(q.confirm); assert.match(q.say, /Say yes or no/);
-  const before = calls.length;
-  assert.match((await d.confirm(q.confirm, false)).say, /won't/);
-  assert.equal(calls.length, before, 'no means nothing runs');
-  const q2 = await d.handle('close discord');
-  assert.match((await d.confirm(q2.confirm, true)).say, /Closing Discord/);
+  // Closing is polite (the app asks about anything unsaved), so Jarvis does it without asking.
+  assert.match((await d.handle('close discord')).say, /Closing Discord/);
   const found = await d.handle('open my roblox project');
   assert.match(found.say, /Opening Roblox Projects/);
   const id = found.results.items[0].id;

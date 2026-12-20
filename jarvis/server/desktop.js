@@ -3,7 +3,7 @@
 // brightness, take screenshots, and find things to buy.
 // Only the fixed actions below exist. Nothing you say is ever run as a command: apps come from the Start menu's own
 // list, files and folders only from a search of your own folders, and what Jarvis opens is picked from those lists.
-// Closing an app waits for your yes. Jarvis never deletes files, and never pays or presses Buy: you check out yourself.
+// Closing is polite, so apps still ask about unsaved work. Jarvis never deletes files, and never pays or presses Buy: you check out yourself.
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
@@ -40,6 +40,8 @@ export function parseDesktop(text) {
     return { kind: 'mode', name: m[6].replace(/ mode$/, ''), steps };
   }
   if (/^(what|which) (modes|routines|setups|shortcuts) (do i have|have i made|are there)$|^(list|show) (my )?(modes|shortcuts)$/.test(t)) return { kind: 'modes' };
+  if ((m = t.match(/^(organi[sz]e|clean up|sort|tidy( up)?) (my |the )?(downloads|desktop)( folder)?$/))) return { kind: 'organize', which: m[4] };
+  if (/^(undo (that|the (organi[sz]ing|sorting|clean ?up))|put (my )?files back)$/.test(t)) return { kind: 'unorganize' };
   // Recent files and how the PC is doing
   if (/^(what was i (just )?working on|(show|open|list) (me )?(my )?recent (files|stuff|things)|recent files|what did i (open|use) last)$/.test(t)) return { kind: 'recentFiles' };
   if (/^(how('?s| is) (my |the )?(pc|computer|laptop|system) (doing|running|holding up)|(pc|system|computer) (status|stats|health)|how much (disk |storage )?space (do i have|is left)( left)?|is my (pc|computer) (slow|ok|okay))$/.test(t)) return { kind: 'status' };
@@ -67,7 +69,7 @@ export function parseDesktop(text) {
   if (/^(what('?s| is) open|what apps are open|(list|show) (my )?open (apps|windows)|what am i running)$/.test(t)) return { kind: 'list' };
   // Browser
   if (/^(open (a )?new tab|new tab)$/.test(t)) return { kind: 'browser', action: 'newtab' };
-  if (/^(close (this |the )?tab)$/.test(t)) return { kind: 'browser', action: 'closetab', confirm: true };
+  if (/^(close (this |the )?tab)$/.test(t)) return { kind: 'browser', action: 'closetab' };
   if (/^(reopen|bring back|undo close|open) (the )?(last |closed )?(closed )?tab$/.test(t)) return { kind: 'browser', action: 'reopen' };
   if (/^(go back|back|previous page)( a page)?$/.test(t)) return { kind: 'browser', action: 'back' };
   if (/^(go forward|forward|next page)$/.test(t)) return { kind: 'browser', action: 'forward' };
@@ -338,11 +340,7 @@ export function desktopControl({ platform = os.platform(), home = os.homedir(), 
         if (app) { await runCap('explorer.exe', [`shell:AppsFolder\\${app.id}`]); return { say: `${app.name} wasn't open, so I opened it.` }; }
         return { say: `I can't see ${a.name} open.` };
       }
-      case 'close': {
-        const token = crypto.randomBytes(8).toString('hex');
-        waiting.set(token, { a: { kind: 'closeNow', name: a.name }, at: now() });
-        return { say: `Close ${nice(a.name)}? If something there isn't saved, it will ask you first. Say yes or no.`, confirm: token };
-      }
+      case 'close': return act({ kind: 'closeNow', name: a.name }); // a polite close: the app itself asks about anything unsaved
       case 'closeNow': {
         const t = await winDo('close', a.name);
         return { say: t && t !== 'NONE' ? `Closing ${nice(a.name)}.` : `I can't see ${a.name} open.` };
@@ -429,6 +427,33 @@ export function desktopControl({ platform = os.platform(), home = os.homedir(), 
         const top = rows.sort((x, y) => y.mtime - x.mtime).slice(0, 8);
         if (!top.length) return { say: "Windows hasn't kept a list of recent files on this PC." };
         return { say: `The last thing you opened was ${top[0].name}. Here are your recent files.`, results: { title: 'Recent files', items: top.map(f => ({ ...item(f), where: 'Recent' })) } };
+      }
+      case 'organize': {
+        await load();
+        const dir = path.join(home, a.which === 'desktop' ? 'Desktop' : 'Downloads');
+        let list = []; try { list = await (readdir || fs.readdir)(dir, { withFileTypes: true }); } catch {}
+        const SORT = [['Images', /\.(png|jpe?g|gif|webp|bmp|heic|svg)$/i], ['Videos', /\.(mp4|mov|mkv|avi|webm)$/i], ['Music', /\.(mp3|wav|flac|m4a|ogg)$/i],
+          ['Documents', /\.(pdf|docx?|txt|rtf|odt|pptx?|xlsx?|csv|md)$/i], ['Installers', /\.(exe|msi|msix)$/i], ['Archives', /\.(zip|rar|7z|tar|gz)$/i], ['Roblox', /\.(rbxl|rbxlx|rbxm|rbxmx)$/i]];
+        const moves = [];
+        for (const d of list) {
+          if (d.isDirectory() || /^(desktop\.ini|\.)/i.test(d.name) || /\.lnk$/i.test(d.name) || /\.(crdownload|part|tmp)$/i.test(d.name)) continue;
+          const bin = (SORT.find(([, re]) => re.test(d.name)) || [])[0];
+          if (!bin) continue;
+          const to = path.join(dir, bin, d.name);
+          try { await fs.access(to); continue; } catch {} // never overwrites a file
+          try { await fs.mkdir(path.join(dir, bin), { recursive: true }); await fs.rename(path.join(dir, d.name), to); moves.push([path.join(dir, d.name), to]); } catch {}
+        }
+        saved.lastMoves = moves; await persist();
+        if (!moves.length) return { say: `Your ${a.which} is already tidy.` };
+        const bins = [...new Set(moves.map(x => path.basename(path.dirname(x[1]))))];
+        return { say: `Done. I moved ${moves.length} file${moves.length > 1 ? 's' : ''} in your ${a.which} into ${bins.join(', ')}. Nothing was deleted. Say undo that to put them back.` };
+      }
+      case 'unorganize': {
+        await load();
+        const moves = saved.lastMoves || []; let n = 0;
+        for (const [from, to] of moves.slice().reverse()) { try { await fs.access(from); continue; } catch {} try { await fs.rename(to, from); n++; } catch {} }
+        saved.lastMoves = []; await persist();
+        return { say: n ? `Put ${n} file${n > 1 ? 's' : ''} back where they were.` : 'There was nothing to put back.' };
       }
       case 'status': {
         const s1 = await statsNow(), parts = [];

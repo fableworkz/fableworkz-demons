@@ -1170,6 +1170,35 @@ body:not(.music-on) #player{display:none!important}
 #inbMsg[hidden]{display:none}
 @media (max-width:1000px){#inb{right:12px;left:12px}}
 @media (prefers-reduced-motion:reduce){#inb{animation:none}#inb.loading #inbLoad{animation:none}}
+/* Jarvis's own cursor in its browser panel, and the bar that shows it's working */
+#jcur{position:absolute;left:0;top:0;width:34px;height:34px;margin:-3px 0 0 -3px;pointer-events:none;z-index:3;transition:left .42s cubic-bezier(.3,.7,.2,1),top .42s cubic-bezier(.3,.7,.2,1),opacity .3s;opacity:0;filter:drop-shadow(0 0 6px var(--c)) drop-shadow(0 0 14px rgba(var(--crgb),.6))}
+#jcur.on{opacity:1}
+#jcur svg{width:34px;height:34px}
+#jcur::after{content:"";position:absolute;left:-14px;top:-14px;width:30px;height:30px;border:2px solid var(--c);border-radius:50%;opacity:0;transform:scale(.3)}
+#jcur.click::after{animation:jclick .45s ease-out}
+@keyframes jclick{0%{opacity:1;transform:scale(.3)}100%{opacity:0;transform:scale(1.6)}}
+#jcur.type svg{animation:jtype .5s steps(2) 2}
+@keyframes jtype{50%{opacity:.4}}
+#inbWork{display:none;align-items:center;gap:10px;padding:6px 12px;background:rgba(var(--crgb),.14);border-bottom:1px solid rgba(var(--crgb),.3);font:600 11px var(--hudf);letter-spacing:.14em;text-transform:uppercase;color:var(--c)}
+#inb.working #inbWork{display:flex}
+#inbWork i{width:8px;height:8px;border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c);animation:jpulse 1s ease-in-out infinite}
+@keyframes jpulse{50%{opacity:.3}}
+#inbWork button{margin-left:auto;background:none;border:1px solid var(--c);color:var(--c);font:600 10px var(--hudf);letter-spacing:.12em;padding:4px 10px;cursor:pointer}
+/* Money projects */
+#money{position:fixed;left:24px;top:76px;right:408px;bottom:108px;z-index:44;overflow:auto;padding:16px 18px;background:linear-gradient(180deg,rgba(6,28,90,.92),rgba(2,10,40,.96));border:1px solid var(--line);border-radius:3px;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+#money[hidden]{display:none}
+#money h3{margin:0 0 4px;font:700 13px var(--hudf);letter-spacing:.16em;text-transform:uppercase;color:var(--c);display:flex;justify-content:space-between;align-items:center}
+#money h3 button,.mpBtns button{background:rgba(var(--crgb),.1);border:1px solid var(--line);color:var(--c);font:600 10.5px var(--hudf);letter-spacing:.1em;text-transform:uppercase;padding:6px 10px;cursor:pointer}
+#moneyTotal{font:400 12px var(--mono);color:rgba(var(--crgbl),.7);margin-bottom:12px}
+.mp{border:1px solid rgba(var(--crgb),.22);background:rgba(var(--crgb),.04);padding:12px 14px;margin-bottom:12px}
+.mp b{display:block;font:600 16px var(--read);color:#fff}.mp .st{font:600 10px var(--hudf);letter-spacing:.14em;text-transform:uppercase;color:var(--c)}
+.mp p{margin:6px 0;font:400 13px/1.5 var(--read);color:rgba(255,255,255,.8)}
+.mp label{display:flex;gap:8px;align-items:flex-start;font:400 13px/1.45 var(--read);color:rgba(255,255,255,.86);padding:3px 0;cursor:pointer}
+.mp label input{accent-color:var(--c);margin-top:3px}
+.mp .dr{margin-top:8px;border-top:1px solid rgba(var(--crgb),.15);padding-top:8px}
+.mp .dr pre{white-space:pre-wrap;max-height:140px;overflow:auto;margin:6px 0;padding:8px 10px;background:rgba(0,8,30,.6);border:1px solid rgba(var(--crgb),.15);font:400 12px/1.5 var(--mono);color:#dfefff}
+.mpBtns{display:flex;gap:6px;flex-wrap:wrap}
+@media (max-width:1000px){#money{left:12px;right:12px}}
 </style>
 </head>
 <body data-state="idle">
@@ -1347,6 +1376,7 @@ body:not(.music-on) #player{display:none!important}
 </div>
 <section id="desk" hidden aria-label="Found on your PC"><h3><span id="deskTitle"></span><button type="button" id="deskX" aria-label="Close">Close</button></h3><div id="deskList"></div><img id="deskShot" alt="Your screenshot" hidden></section>
 <div id="toasts" aria-live="polite"></div>
+<section id="money" hidden aria-label="Money projects"><h3><span>Money projects</span><button type="button" id="moneyX">Close</button></h3><div id="moneyTotal"></div><div id="moneyList"></div></section>
 <section id="inb" hidden aria-label="Jarvis browser">
   <div class="inbBar">
     <button type="button" id="inbBack" title="Back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -1356,8 +1386,9 @@ body:not(.music-on) #player{display:none!important}
     <button type="button" id="inbPop" class="wide" title="Open in its own window">Pop out</button>
     <button type="button" id="inbX" title="Close" aria-label="Close browser"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
+  <div id="inbWork"><i></i><span id="inbWorkText">Jarvis is working</span><button type="button" id="inbStop">Stop</button></div>
   <div id="inbLoad"></div>
-  <div id="inbStage" tabindex="0"><img id="inbImg" alt="The web page" draggable="false"><div id="inbMsg">Starting browser</div></div>
+  <div id="inbStage" tabindex="0"><img id="inbImg" alt="The web page" draggable="false"><div id="jcur" aria-hidden="true"><svg viewBox="0 0 26 26"><path d="M3 2l17 9.5-7.4 1.6L9.4 21z" fill="rgba(2,16,46,.85)" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" style="color:var(--c)"/><circle cx="3" cy="2" r="1.6" fill="#fff"/></svg></div><div id="inbMsg">Starting browser</div></div>
 </section>
 <div id="portal" aria-hidden="true"><i></i><i></i><i></i><b></b><span>Opening browser<small id="portalHost"></small></span></div>
 <div id="keyHint" aria-hidden="true">Say "Hey Jarvis" &middot; press / to type</div>
@@ -1735,7 +1766,7 @@ body:not(.music-on) #player{display:none!important}
     clearTimeout(voiceTimer);
     try { if (ytOpen()) setYT(false); } catch {}
     try { if (lyricsOpen()) setLyrics(false); } catch {}
-    $('wx').hidden = true; $('chartPanel').classList.remove('open'); document.body.classList.remove('show-left'); $('desk').hidden = true; if (!$('inb').hidden) inbHide(false);
+    $('wx').hidden = true; $('chartPanel').classList.remove('open'); document.body.classList.remove('show-left'); $('desk').hidden = true; $('money').hidden = true; if (!$('inb').hidden) inbHide(false);
     try { if (window.jarvisChess && window.jarvisChess.isOpen()) window.jarvisChess.close(); } catch {}
     ['cal', 'mail'].forEach(x => { if ($(x)) $(x).hidden = true; });
   }
@@ -1889,6 +1920,12 @@ body:not(.music-on) #player{display:none!important}
     if (/\b(hide|close|turn off|stop showing)( the)? lyrics\b|^\W*lyrics off\W*$/.test(q)) { setLyrics(false); return say('Lyrics closed.'); }
     if (/\b(mini (mode|jarvis)|go small|make yourself small|shrink|minimi[sz]e yourself|pop ?out)\b/.test(q)) { if (mini && !mini.closed) return say("I'm already in the corner."); openMini(); return; }
     if (deskVoice(q)) return;
+    if (/^(stop working|stop that|stop researching|stop filling( it)? in)$/.test(q)) { fetch('/api/agent/stop', { method: 'POST' }); return say('Stopping.'); }
+    if (/\b(show|open|see)( me)? (my )?money (projects|plans?)\b|^money projects$/.test(q)) { $('money').hidden = false; await moneyPoll(true); return say(moneyData.projects.length ? `You have ${moneyData.projects.length} money project${moneyData.projects.length > 1 ? 's' : ''}, and you've earned $${moneyData.total || 0} so far.` : "You don't have a money project yet. Tap Work on it on a money idea."); }
+    { const m = q.match(/^(start|make|begin|create) a money project (for|to|on|about) (.+)$|^work on (.+) (for money|to make money)$/); if (m) { startMoney({ title: m[3] || m[4] }); return; } }
+    { const m = q.match(/^i (made|earned|got paid|got) \$?(\d+(?:\.\d{1,2})?)( dollars| bucks)?( from| on| for)? ?(.*)$/); if (m) { const j = await mpost('earned', { amount: Number(m[2]), name: m[5] || '' }); moneyPoll(false); return say(j.say); } }
+    if (/^how much (money )?(have i|did i) (made|make|earned|earn)( so far)?$/.test(q)) { await moneyPoll(false); return say(`You've logged $${moneyData.total || 0} from your money projects.`); }
+    { const m = q.match(/^(go |please )?(research|find out about|look into|figure out|go find|work out) (.+)$/); if (m && m[3].split(' ').length >= 2) { const j = await (await fetch('/api/agent/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ goal: m[3] }) })).json().catch(() => ({})); if (j.working) inbShow(''); return say(j.say || "I couldn't start."); } }
     if (/\b(any|what are|show me|tell me) (your |the |my )?(money|income|side hustle|earning) (ideas|opportunities)\b|\bmoney ideas\b/.test(q) && !/\b(find|look for|search)\b/.test(q)) { try { const j = await (await fetch('/api/opps')).json(); (j.items || []).forEach(i => { if (!oppShown.has(i.id)) oppToast(i); }); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
     if (/\b(find|look for|search for|get) (me )?(a |some |new )?(ways? to make money|money (ideas|opportunities)|side hustles?|(an )?opportunit(y|ies)|gigs?)\b|\bhow (can|could) i make (some )?money\b|\bmake me money\b/.test(q)) { say("I'm on it. This takes a minute or two."); try { const j = await (await fetch('/api/opps/now', { method: 'POST' })).json(); if (j.item) oppToast(j.item); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
     if (/^(show me|open|pull up|bring up)( the| that)? (page|site|website|source|article)$|^(show me|pull it up|let me see it|show it to me)$/.test(q)) return say(await showSource());
@@ -2053,7 +2090,7 @@ body:not(.music-on) #player{display:none!important}
     const answer = async a => { try { const j = await (await fetch('/api/opps/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: it.id, answer: a }) })).json(); if (j.inapp) inbShow(j.host); else if (j.browser) portal(j.host); if (a === 'yes') toast({ kicker: 'Next step', title: it.title, text: j.say }); } catch {} };
     toast({ kicker: 'Money idea', title: it.title, text: [it.payoff && `Payoff: ${it.payoff}`, it.effort && `Effort: ${it.effort}`].filter(Boolean).join('. '),
       more: [it.what, it.why, it.first && `First step: ${it.first}`, it.deadline && it.deadline !== 'none' && `Deadline: ${it.deadline}`, 'Payoffs are rough guesses from what Jarvis read.'].filter(Boolean).join(' '),
-      yes: 'Show me', no: 'Not for me', onYes: () => answer('yes'), onNo: () => answer('no'), onDismiss: () => answer('later') });
+      yes: 'Work on it', no: 'Not for me', onYes: () => { answer('started'); startMoney({ oppId: it.id }); }, onNo: () => answer('no'), onDismiss: () => answer('later') });
   }
   async function oppCheck() {
     if (!goodMoment()) return;
@@ -2083,7 +2120,7 @@ body:not(.music-on) #player{display:none!important}
       $('inb').hidden = false; $('inbMsg').hidden = !!$('inbImg').getAttribute('src');
       if (!inbSrc) {
         inbSrc = new EventSource('/api/inb/stream');
-        inbSrc.onmessage = e => { const m = JSON.parse(e.data); if (m.frame) { $('inbImg').src = 'data:image/jpeg;base64,' + m.frame; $('inbMsg').hidden = true; } if (m.state) inbState(m.state); };
+        inbSrc.onmessage = e => { const m = JSON.parse(e.data); if (m.frame) { $('inbImg').src = 'data:image/jpeg;base64,' + m.frame; $('inbMsg').hidden = true; } if (m.state) inbState(m.state); if (m.cursor) inbCursor(m.cursor); if ('working' in m) inbWorking(m.working); };
       }
       requestAnimationFrame(inbSize); $('inbStage').focus();
     }, 350);
@@ -2112,6 +2149,65 @@ body:not(.music-on) #player{display:none!important}
   $('inbX').onclick = () => inbHide(true);
   $('inbPop').onclick = async () => { inbHide(false); const j = await computerCall({ text: 'pop out your browser' }); if (j && j.say) say(j.say); };
   addEventListener('resize', () => { if (!$('inb').hidden) inbSize(); });
+
+
+  // ---------- Jarvis's cursor and working bar in the browser panel ----------
+  function inbCursor(c) {
+    const el = $('jcur');
+    if (c.x != null) { const r = $('inbImg').getBoundingClientRect(), st = $('inbStage').getBoundingClientRect(); el.style.left = (r.left - st.left + c.x * r.width / inbView.w) + 'px'; el.style.top = (r.top - st.top + c.y * r.height / inbView.h) + 'px'; }
+    el.classList.add('on'); el.classList.remove('click', 'type'); void el.offsetWidth;
+    if (c.action === 'click') el.classList.add('click'); if (c.action === 'type') el.classList.add('type');
+  }
+  function inbWorking(w) {
+    $('inb').classList.toggle('working', !!w); if (w) { $('inbWorkText').textContent = `Jarvis is ${typeof w === 'string' ? w.toLowerCase() : 'working'}`; if ($('inb').hidden) inbShow(''); }
+    if (!w) setTimeout(() => $('jcur').classList.remove('on'), 1500);
+  }
+  $('inbStop').onclick = () => fetch('/api/agent/stop', { method: 'POST' });
+
+  // ---------- Money projects ----------
+  let moneySince = Date.now() - 60000, moneyData = { projects: [], total: 0 };
+  const mpost = (p, b) => fetch('/api/money/' + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) }).then(r => r.json()).catch(() => ({}));
+  function renderMoney() {
+    $('moneyTotal').textContent = `Earned so far: $${moneyData.total || 0}. Tell me "I made 50 dollars from" a project to log it.`;
+    const list = $('moneyList'); list.textContent = '';
+    if (!moneyData.projects.length) { const p = document.createElement('p'); p.style.color = 'rgba(255,255,255,.7)'; p.textContent = 'No projects yet. Tap Work on it on a money idea, or say "start a money project for" something.'; list.append(p); return; }
+    for (const pr of moneyData.projects) {
+      const box = document.createElement('div'); box.className = 'mp';
+      const st = document.createElement('span'); st.className = 'st'; st.textContent = { new: 'Starting', researching: 'Researching', ready: 'Plan ready', done: 'Done', stuck: 'Needs another try' }[pr.status] || pr.status;
+      const b = document.createElement('b'); b.textContent = pr.title;
+      const earned = (pr.earned || []).reduce((a, e) => a + e.amount, 0);
+      const meta = document.createElement('p'); meta.textContent = [pr.summary, pr.earn && `Could earn: ${pr.earn}`, pr.deadline && pr.deadline !== 'none' && `Deadline: ${pr.deadline}`, earned && `Earned: $${earned}`].filter(Boolean).join(' ');
+      box.append(st, b, meta);
+      (pr.steps || []).forEach((s2, i) => { const l = document.createElement('label'); const c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!s2.done; c.onchange = () => mpost('step', { id: pr.id, i, done: c.checked }); const t = document.createElement('span'); t.textContent = s2.text; l.append(c, t); box.append(l); });
+      (pr.drafts || []).forEach((d, i) => {
+        const w = document.createElement('div'); w.className = 'dr';
+        const h = document.createElement('span'); h.className = 'st'; h.textContent = d.title || d.kind || 'Draft';
+        const pre = document.createElement('pre'); pre.textContent = d.text;
+        const bt = document.createElement('div'); bt.className = 'mpBtns';
+        const cp = document.createElement('button'); cp.type = 'button'; cp.textContent = 'Copy'; cp.onclick = () => { navigator.clipboard.writeText(d.text).then(() => { cp.textContent = 'Copied'; setTimeout(() => cp.textContent = 'Copy', 1500); }).catch(() => {}); };
+        bt.append(cp);
+        if (pr.link) { const f = document.createElement('button'); f.type = 'button'; f.textContent = 'Fill it in for me'; f.onclick = async () => { say('Filling it in now. Watch my browser.'); const j = await mpost('fill', { id: pr.id, draft: i }); say(j.say); }; bt.append(f); }
+        w.append(h, pre, bt); box.append(w);
+      });
+      list.append(box);
+    }
+  }
+  async function moneyPoll(show) {
+    try {
+      const j = await (await fetch('/api/money?since=' + moneySince)).json();
+      moneyData = j; if (!$('money').hidden || show) renderMoney();
+      for (const e of j.events || []) {
+        moneySince = Math.max(moneySince, e.at);
+        if (e.kind === 'ready') toast({ kicker: 'Plan ready', title: e.title, text: e.text, yes: 'Open it', no: 'Later', onYes: () => { $('money').hidden = false; renderMoney(); }, onNo: () => {} });
+        else toast({ kicker: 'Money project', title: e.title, text: e.text });
+      }
+    } catch {}
+  }
+  setInterval(() => moneyPoll(false), 6000);
+  $('moneyX').onclick = () => { $('money').hidden = true; };
+  async function startMoney(body) { const j = await mpost('start', body); if (j.working) inbShow(''); say(j.say); moneyPoll(false); }
+  let agentSince = Date.now();
+  setInterval(async () => { try { const j = await (await fetch('/api/agent/result?since=' + agentSince)).json(); if (j.result) { agentSince = j.result.at; say(j.result.say); } } catch {} }, 4000);
 
   // Music and computer control go through the black window. Returns null when it isn't for them.
   let pendingYes = null;

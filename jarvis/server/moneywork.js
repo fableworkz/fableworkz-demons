@@ -1,0 +1,96 @@
+// Money projects: once you pick an idea, Jarvis does the legwork on its own. It researches it in its browser panel
+// (you can watch its cursor), then writes a plan with steps and drafts (an application, a listing, a pitch),
+// fills in forms with those drafts when you ask, and keeps track of what you've earned.
+// It never submits, signs up, posts, sends, pays or agrees to anything: those last clicks are yours.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { OFF_LIMITS } from './opportunities.js';
+
+const clean = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f<>]/g, ' ').trim().slice(0, n);
+
+export function planPrompt({ title, what, about, notes }) {
+  return [
+    'You are Jarvis, helping your user (18, in the United States) earn money from this opportunity:',
+    `${title}. ${what || ''}`,
+    about ? `About the user, in their own words:\n${about}` : '',
+    notes.length ? `What you found while researching it:\n- ${notes.join('\n- ')}` : '',
+    'Make a short, honest plan they can follow, and write the drafts they will need (for example the application answers, a listing, a pitch message, a portfolio blurb). Use only true things about them from what they wrote; where you need a fact you don\'t have, write [fill in: what].',
+    'Legal and honest only. No fake reviews, spam, made-up experience or anything that breaks the site\'s rules.',
+    'Reply with JSON only: {"summary":"two plain sentences","steps":["step 1","step 2"],"drafts":[{"kind":"application","title":"short name","text":"the full draft"}],"earn":"a rough, honest range or unknown","deadline":"date or none"}',
+  ].filter(Boolean).join('\n\n');
+}
+
+export function parsePlan(out) {
+  const m = String(out || '').match(/\{[\s\S]*\}/); if (!m) return null;
+  let j; try { j = JSON.parse(m[0]); } catch { return null; }
+  const steps = (Array.isArray(j.steps) ? j.steps : []).map(s => clean(s, 200)).filter(Boolean).slice(0, 10);
+  const drafts = (Array.isArray(j.drafts) ? j.drafts : []).map(d => ({ kind: clean(d.kind, 30), title: clean(d.title, 60), text: clean(d.text, 4000) })).filter(d => d.text).slice(0, 5);
+  if (!steps.length && !drafts.length) return null;
+  return { summary: clean(j.summary, 400), steps, drafts, earn: clean(j.earn, 50), deadline: clean(j.deadline, 40) };
+}
+
+export function moneyWork({ root, claude = null, agent = null, opps = null, env = process.env, now = () => Date.now() } = {}) {
+  const file = path.join(root, 'data', 'money.json');
+  let data = { projects: [] };
+  try { data = { ...data, ...JSON.parse(fs.readFileSync(file, 'utf8')) }; } catch {}
+  const save = () => { try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(data, null, 2)); } catch {} };
+  const about = () => { try { return fs.readFileSync(path.join(root, 'data', 'about-me.md'), 'utf8').replace(/^#.*$/gm, '').trim().slice(0, 2500); } catch { return ''; } };
+  const find = id => data.projects.find(p => p.id === String(id));
+  const events = [];
+  const tell = (kind, p, text) => { events.push({ at: now(), kind, id: p.id, title: p.title, text }); if (events.length > 30) events.shift(); };
+
+  async function research(p) {
+    p.status = 'researching'; save();
+    let notes = [];
+    if (agent) {
+      const start = p.link || `https://www.google.com/search?q=${encodeURIComponent(p.title)}`;
+      const r = await agent.run({ goal: `Research this way to earn money for the user and find what they need to start: who can join, requirements, deadline, how to apply, what to prepare and how much it really pays. It is: ${p.title}. ${p.what || ''}`, start });
+      notes = (r.notes || []).concat(r.summary ? [r.summary] : []);
+    }
+    const plan = claude && claude.think ? parsePlan(await claude.think(planPrompt({ title: p.title, what: p.what, about: about(), notes }), { model: env.MONEY_MODEL || 'sonnet' })) : null;
+    p.notes = notes.slice(0, 12);
+    if (!plan) { p.status = 'stuck'; save(); tell('stuck', p, "I couldn't make a plan for it. Try again in a bit."); return p; }
+    Object.assign(p, plan, { steps: plan.steps.map(t => ({ text: t, done: false })), status: 'ready' });
+    save(); tell('ready', p, plan.summary || 'The plan and drafts are ready.');
+    return p;
+  }
+
+  return {
+    list: () => data.projects.slice(),
+    events: since => events.filter(e => e.at > since),
+    // Start from a money idea (its id) or from words ("start a project to sell my game assets").
+    async start({ oppId, title, what, link }) {
+      let o = oppId && opps ? opps.open().concat(opps.all ? opps.all() : []).find(i => i.id === String(oppId)) : null;
+      const t = clean(o ? o.title : title, 80);
+      if (!t) return { say: 'Tell me what to work on.' };
+      if (OFF_LIMITS.test(`${t} ${what || ''}`)) return { say: "I won't work on that one. I stick to legal, honest ways to earn." };
+      const p = { id: crypto.randomBytes(6).toString('hex'), title: t, what: clean(o ? o.what : what, 400), link: /^https:\/\//.test(String(o ? o.link : link || '')) ? String(o ? o.link : link) : '', status: 'new', at: now(), steps: [], drafts: [], earned: [] };
+      data.projects.unshift(p); data.projects = data.projects.slice(0, 30); save();
+      research(p).catch(() => { p.status = 'stuck'; save(); });
+      return { say: `On it. I'm researching ${t} in my browser now, then I'll write a plan and the drafts. I'll tell you when they're ready.`, id: p.id, working: true };
+    },
+    // Fills in the form on the project's page with a draft. Stops before Submit: that click is yours.
+    async fill(id, draftIdx = 0) {
+      const p = find(id); if (!p) return { say: "That project isn't on my list." };
+      const d = p.drafts[Number(draftIdx) || 0]; if (!d) return { say: 'That project has no draft to fill in yet.' };
+      if (!p.link) return { say: "I don't have the page for this one. Open the form in my browser, then say fill it in with my draft." };
+      if (!agent) return { say: "I can't work in my browser right now." };
+      const r = await agent.run({ goal: `Fill in the form on this page for ${p.title}, using this approved text. Put each part in the field it belongs in. Do not press submit.\n\n${d.text}`, start: p.link, fill: true });
+      return { say: `${r.say} Check it over, and press Submit yourself when it looks right.` };
+    },
+    step(id, i, done) { const p = find(id); if (!p || !p.steps[i]) return { ok: false }; p.steps[i].done = !!done; if (p.steps.every(s => s.done)) p.status = 'done'; save(); return { ok: true }; },
+    earned(id, amount, note = '') {
+      const p = id ? find(id) : data.projects[0];
+      const n = Math.round(Number(amount) * 100) / 100;
+      if (!p || !(n > 0) || n > 1e6) return { say: "I couldn't log that." };
+      p.earned.push({ amount: n, note: clean(note, 80), at: now() }); save();
+      return { say: `Nice. Logged $${n} from ${p.title}. You've made $${this.total()} in total from your projects.` };
+    },
+    total() { return Math.round(data.projects.reduce((a, p) => a + p.earned.reduce((b, e) => b + e.amount, 0), 0) * 100) / 100; },
+    findByName(words) {
+      const w = String(words || '').toLowerCase().split(/\s+/).filter(x => x.length > 2);
+      return data.projects.find(p => w.length && w.every(x => p.title.toLowerCase().includes(x))) || data.projects.find(p => w.some(x => p.title.toLowerCase().includes(x))) || null;
+    },
+  };
+}
