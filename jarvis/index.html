@@ -1168,6 +1168,7 @@ body:not(.music-on) #player{display:none!important}
 #inbImg{display:block;width:100%;height:100%;object-fit:contain;object-position:top left;user-select:none;-webkit-user-drag:none;cursor:default}
 #inbMsg{position:absolute;inset:0;display:grid;place-items:center;font:600 12px var(--hudf);letter-spacing:.2em;text-transform:uppercase;color:var(--c)}
 #inbMsg[hidden]{display:none}
+#inbImg:not([src]){visibility:hidden}
 @media (max-width:1000px){#inb{right:12px;left:12px}}
 @media (prefers-reduced-motion:reduce){#inb{animation:none}#inb.loading #inbLoad{animation:none}}
 /* Jarvis's own cursor in its browser panel, and the bar that shows it's working */
@@ -1447,7 +1448,7 @@ body:not(.music-on) #player{display:none!important}
   let lastWave = 0;
   function drawWave(ts = 0) {
     if (standby) return;
-    if (document.hidden || document.body.classList.contains('inactive') || ts - lastWave < (document.body.classList.contains('lite') ? 100 : 33)) { requestAnimationFrame(drawWave); return; } // about 30 frames a second is plenty
+    if (document.hidden || document.body.classList.contains('inactive') || document.body.classList.contains('inb-open') || ts - lastWave < (document.body.classList.contains('lite') ? 100 : 33)) { requestAnimationFrame(drawWave); return; } // about 30 frames a second is plenty
     lastWave = ts;
     const w = wave.width, h = wave.height;
     wctx.clearRect(0, 0, w, h);
@@ -1482,7 +1483,7 @@ body:not(.music-on) #player{display:none!important}
   function drawOrb(ts = 0) {
     if (standby || !octx) return;
     const lite = document.body.classList.contains('lite');
-    if (document.hidden || document.body.classList.contains('inactive') || ts - orbLast < (lite ? 66 : 33)) { requestAnimationFrame(drawOrb); return; }
+    if (document.hidden || document.body.classList.contains('inactive') || ts - orbLast < (lite || document.body.classList.contains('inb-open') ? 150 : 33)) { requestAnimationFrame(drawOrb); return; }
     const dt = Math.min(100, ts - orbLast); orbLast = ts;
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5), size = Math.round(orb.clientWidth * dpr);
     if (size < 10) { requestAnimationFrame(drawOrb); return; }
@@ -2116,16 +2117,18 @@ body:not(.music-on) #player{display:none!important}
   }
   function inbShow(host) {
     portal(host);
+    document.body.classList.add('inb-open'); // the panel gets the PC's attention: the background animations slow right down
     setTimeout(() => {
-      $('inb').hidden = false; $('inbMsg').hidden = !!$('inbImg').getAttribute('src');
+      $('inb').hidden = false;
+      if (!$('inbImg').getAttribute('src')) { $('inbMsg').textContent = 'Starting browser'; $('inbMsg').hidden = false; } else $('inbMsg').hidden = true;
       if (!inbSrc) {
         inbSrc = new EventSource('/api/inb/stream');
-        inbSrc.onmessage = e => { const m = JSON.parse(e.data); if (m.frame) { $('inbImg').src = 'data:image/jpeg;base64,' + m.frame; $('inbMsg').hidden = true; } if (m.state) inbState(m.state); if (m.cursor) inbCursor(m.cursor); if ('working' in m) inbWorking(m.working); };
+        inbSrc.onmessage = e => { const m = JSON.parse(e.data); if (m.frame) { $('inbImg').src = 'data:image/jpeg;base64,' + m.frame; $('inbMsg').hidden = true; } else if (m.status && !$('inbImg').getAttribute('src')) { $('inbMsg').textContent = m.status; $('inbMsg').hidden = false; } if (m.state) inbState(m.state); if (m.cursor) inbCursor(m.cursor); if ('working' in m) inbWorking(m.working); };
       }
       requestAnimationFrame(inbSize); $('inbStage').focus();
-    }, 350);
+    }, 120);
   }
-  function inbHide(stop) { $('inb').hidden = true; if (inbSrc) { inbSrc.close(); inbSrc = null; } if (stop) inbPost('close'); }
+  function inbHide(stop) { $('inb').hidden = true; document.body.classList.remove('inb-open'); $('inbImg').removeAttribute('src'); if (inbSrc) { inbSrc.close(); inbSrc = null; } if (stop) inbPost('close'); }
   window.jarvisBrowserPanel = { show: inbShow, hide: inbHide };
   // Clicks, scrolling and typing go to the page, in the page's own pixels.
   const inbXY = e => { const r = $('inbImg').getBoundingClientRect(); return { x: Math.round((e.clientX - r.left) * inbView.w / r.width), y: Math.round((e.clientY - r.top) * inbView.h / r.height) }; };

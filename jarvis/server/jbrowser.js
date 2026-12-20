@@ -18,6 +18,7 @@ export function parseBrowser(text) {
   const t = tidy(text);
   let m;
   if (new RegExp(`^(pop out|pop|open) ${YOURS} browser( out| in a window| in its own window)$|^pop (it|the browser) out$`).test(t)) return { kind: 'popout' };
+  if (/^(quit|shut down|turn off) (your |the |jarvis'?s? )?browser$/.test(t)) return { kind: 'quit' };
   if (/^(close|hide|exit) (your |the |jarvis'?s? )?browser$/.test(t)) return { kind: 'close' };
   if (new RegExp(`^(open|launch|start|show)( up)? ${YOURS} browser$`).test(t)) return { kind: 'open', target: null };
   if ((m = t.match(new RegExp(`^(sign|log) ?in(to| to| on)? (.+?)( in ${YOURS} browser)?$`))) && m[5]) return { kind: 'signin', target: m[3] };
@@ -108,6 +109,7 @@ export function jarvisBrowser({ root, platform = os.platform(), home = os.homedi
         return { say: `I've downloaded ${list.length} file${list.length > 1 ? 's' : ''}. Here they are.`, results: { title: "Jarvis's downloads", items, source: 'browser' } };
       }
       if (a.kind === 'close') { if (inapp) await inapp.close(); return { say: 'Browser closed.', inappClose: true }; }
+      if (a.kind === 'quit') { if (inapp && inapp.quit) await inapp.quit(); return { say: "I've shut my browser down to free up memory. It'll take a few seconds longer to open next time.", inappClose: true }; }
       if (a.kind === 'popout') {
         const u = (inapp && inapp.state().url && /^https?:/.test(inapp.state().url)) ? inapp.state().url : 'https://www.google.com';
         if (inapp) await inapp.close();

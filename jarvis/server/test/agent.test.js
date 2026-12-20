@@ -107,3 +107,28 @@ test('a "prove you are human" check pauses Jarvis and asks you; it never tries t
   assert.match(r.say, /Found the rules/);
   assert.ok(!log.some(x => x[0] === 'click'), 'never clicked the check');
 });
+
+test('one kept-open Claude session for the whole job, and several actions per answer, so steps are quick', async () => {
+  const log = [], asked = [];
+  let opened = 0, closed = 0;
+  const claude = {
+    think: async () => { throw new Error('should use the kept-open session'); },
+    stepSession: () => { opened++; const plan = ['{"actions":[{"action":"note","note":"Prize is $500"},{"action":"note","note":"Deadline Jan 5"},{"action":"type","i":2,"text":"Sahand"}]}', '{"action":"done","summary":"Prize is $500, due Jan 5."}'];
+      return { ask: async p => { asked.push(p); return plan.shift(); }, close: () => { closed++; } }; },
+  };
+  const runner = agentRunner({ inb: fakeInb(log), claude, env: {} });
+  const r = await runner.run({ goal: 'research the jam', start: 'https://jam.example' });
+  assert.equal(opened, 1); assert.equal(closed, 1);
+  assert.equal(asked.length, 2, 'three actions came back from one question');
+  assert.deepEqual(r.notes.slice(0, 2), ['Prize is $500', 'Deadline Jan 5']);
+  assert.deepEqual(log.find(x => x[0] === 'type'), ['type', 'Sahand']);
+  assert.match(r.say, /\$500/);
+  const run = runner.lastRun(); assert.equal(run.steps, 2); assert.ok(run.ms >= 0 && run.thinkMs >= 0);
+});
+
+test('falls back to starting Claude each step when the kept-open session fails', async () => {
+  const log = [];
+  const claude = { think: async () => '{"action":"done","summary":"Done the slow way."}', stepSession: () => ({ ask: async () => undefined, close() {} }) };
+  const r = await agentRunner({ inb: fakeInb(log), claude, env: {} }).run({ goal: 'g', start: 'https://jam.example' });
+  assert.match(r.say, /slow way/);
+});

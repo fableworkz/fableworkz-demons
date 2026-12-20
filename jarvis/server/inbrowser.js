@@ -9,6 +9,14 @@ import path from 'node:path';
 import os from 'node:os';
 import { findBrowser, urlFor } from './jbrowser.js';
 
+// Ads and trackers slow pages down a lot on a slow PC, so Jarvis's browser skips them (BROWSER_BLOCK_ADS=off to allow).
+export const BLOCKED = ['*doubleclick.net*', '*googlesyndication.com*', '*googleadservices.com*', '*adservice.google.*', '*google-analytics.com*',
+  '*googletagmanager.com*', '*amazon-adsystem.com*', '*adnxs.com*', '*taboola.com*', '*outbrain.com*', '*criteo.*', '*scorecardresearch.com*',
+  '*hotjar.com*', '*quantserve.com*', '*moatads.com*', '*pubmatic.com*', '*rubiconproject.com*', '*openx.net*', '*casalemedia.com*', '*adsrvr.org*'];
+// Chrome switches that keep it light: no extensions, no background updates, no translate or casting.
+export const LIGHT_FLAGS = ['--disable-extensions', '--disable-background-networking', '--disable-component-update', '--disable-default-apps',
+  '--disable-features=Translate,OptimizationHints,MediaRouter,AutofillServerCommunication,InterestFeedContentSuggestions', '--no-pings', '--mute-audio'];
+
 export function okUrl(u) {
   try { const x = new URL(String(u)); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; }
 }
@@ -23,15 +31,22 @@ export function typedToUrl(t) {
 
 export function inBrowser({ root, home = os.homedir(), env = process.env, platform = os.platform(), spawnFn = spawn, WS = globalThis.WebSocket, wait = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
   const profile = path.join(root, 'data', 'browser'), downloads = path.join(home, 'Downloads', 'Jarvis');
-  let proc = null, ws = null, seq = 0, session = null, target = null, starting = null;
+  let proc = null, ws = null, seq = 0, session = null, target = null, starting = null, mainFrame = null;
   const pending = new Map(), viewers = new Set();
-  let state = { url: '', title: '', loading: false, canBack: false, canForward: false }, lastFrame = null, size = { w: 1280, h: 800 };
+  let state = { url: '', title: '', loading: false, ready: true, canBack: false, canForward: false }, lastFrame = null, lastFrameAt = 0, size = { w: 1280, h: 800 };
+  let shotTimer = null, idleTimer = null, usedAt = Date.now();
+  // How long things took, so you can ask "how long did that take".
+  const times = { start: 0, load: 0, loadAt: 0 };
+  let navAt = 0;
+  const idleMin = Number(env.BROWSER_IDLE_MIN || 20);
+  const quality = Number(env.BROWSER_QUALITY || 55);
 
   const send = (method, params = {}, sid = session) => new Promise((resolve, reject) => {
     if (!ws || ws.readyState !== 1) return reject(new Error('not connected'));
     const id = ++seq; pending.set(id, { resolve, reject });
     ws.send(JSON.stringify(sid ? { id, method, params, sessionId: sid } : { id, method, params }));
-    setTimeout(() => { if (pending.has(id)) { pending.delete(id); reject(new Error('timeout')); } }, 15000);
+    const t = setTimeout(() => { if (pending.has(id)) { pending.delete(id); reject(new Error('timeout')); } }, 15000);
+    t.unref && t.unref();
   });
   const push = msg => { const line = `data: ${JSON.stringify(msg)}\n\n`; for (const v of viewers) { try { v.write(line); } catch { viewers.delete(v); } } };
 
@@ -43,40 +58,67 @@ export function inBrowser({ root, home = os.homedir(), env = process.env, platfo
     const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true }, null);
     session = sessionId; target = targetId;
     await send('Page.enable');
+    try { const t = await send('Page.getFrameTree'); mainFrame = t.frameTree && t.frameTree.frame && t.frameTree.frame.id; } catch { mainFrame = null; }
+    if (env.BROWSER_BLOCK_ADS !== 'off') { await send('Network.enable').catch(() => {}); await send('Network.setBlockedURLs', { urls: BLOCKED }).catch(() => {}); }
     await send('Emulation.setDeviceMetricsOverride', { width: size.w, height: size.h, deviceScaleFactor: 1, mobile: false });
-    await send('Page.startScreencast', { format: 'jpeg', quality: 70, maxWidth: size.w, maxHeight: size.h, everyNthFrame: 1 });
+    await send('Page.startScreencast', { format: 'jpeg', quality, maxWidth: size.w, maxHeight: size.h, everyNthFrame: 1 });
     await refreshHistory();
   }
+  // If the live picture stalls (it can on a busy PC), take a plain screenshot now and then so the panel never sits empty.
+  function startShots() {
+    if (shotTimer) return;
+    shotTimer = setInterval(async () => {
+      if (!session || !viewers.size || Date.now() - lastFrameAt < 1500) return;
+      try { const r = await send('Page.captureScreenshot', { format: 'jpeg', quality: Math.min(quality, 50) }); if (r.data) { lastFrame = r.data; lastFrameAt = Date.now(); push({ frame: r.data }); } } catch {}
+    }, 900);
+    shotTimer.unref && shotTimer.unref();
+  }
+  // Keeps the browser running for a while after you close the panel so it opens instantly next time, then quits to free memory.
+  function touch() {
+    usedAt = Date.now();
+    clearTimeout(idleTimer);
+    if (idleMin > 0) { idleTimer = setTimeout(() => { if (!viewers.size && Date.now() - usedAt >= idleMin * 60000) quit(); else touch(); }, idleMin * 60000); idleTimer.unref && idleTimer.unref(); }
+  }
+  function quit() {
+    clearInterval(shotTimer); shotTimer = null; clearTimeout(idleTimer);
+    try { if (ws) ws.close(); } catch {}
+    try { if (proc) proc.kill(); } catch {}
+    proc = null; ws = null; session = null; lastFrame = null;
+  }
+  const isMain = id => !mainFrame || id === mainFrame;
   function onMessage(raw) {
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (m.id && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); return m.error ? p.reject(new Error(m.error.message)) : p.resolve(m.result || {}); }
     if (m.method === 'Page.screencastFrame' && m.sessionId === session) {
-      lastFrame = m.params.data;
+      lastFrame = m.params.data; lastFrameAt = Date.now();
       push({ frame: m.params.data });
       send('Page.screencastFrameAck', { sessionId: m.params.sessionId }).catch(() => {});
     } else if (m.method === 'Target.targetInfoChanged' && m.params.targetInfo.targetId === target) {
       state.url = m.params.targetInfo.url; state.title = m.params.targetInfo.title; push({ state });
     } else if (m.method === 'Target.targetCreated' && m.params.targetInfo.type === 'page' && m.params.targetInfo.openerId === target) {
       attach(m.params.targetInfo.targetId).catch(() => {}); // a link that opens a new tab shows here instead
-    } else if (m.method === 'Page.frameStartedLoading' && m.sessionId === session) { state.loading = true; push({ state }); }
-    else if (m.method === 'Page.frameStoppedLoading' && m.sessionId === session) { state.loading = false; refreshHistory(); }
+    } else if (m.method === 'Page.frameStartedLoading' && m.sessionId === session && isMain(m.params.frameId)) { state.loading = true; state.ready = false; push({ state }); }
+    else if (m.method === 'Page.domContentEventFired' && m.sessionId === session) { state.ready = true; if (navAt) { times.load = Date.now() - navAt; times.loadAt = Date.now(); navAt = 0; } }
+    else if (m.method === 'Page.frameStoppedLoading' && m.sessionId === session && isMain(m.params.frameId)) { state.loading = false; state.ready = true; if (navAt) { times.load = Date.now() - navAt; times.loadAt = Date.now(); navAt = 0; } refreshHistory(); }
   }
 
   async function start() {
-    if (ws && ws.readyState === 1) return true;
+    if (ws && ws.readyState === 1) { touch(); return true; }
     if (starting) return starting;
     starting = (async () => {
       const exe = findBrowser({ env });
       if (!exe || !WS) return false;
+      const t0 = Date.now();
+      push({ status: 'Starting browser' });
       try { fs.mkdirSync(downloads, { recursive: true }); } catch {}
       const portFile = path.join(profile, 'DevToolsActivePort');
       try { fs.unlinkSync(portFile); } catch {}
       proc = spawnFn(exe, [`--user-data-dir=${profile}`, '--headless=new', '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1',
-        '--no-first-run', '--no-default-browser-check', '--disable-sync', `--window-size=${size.w},${size.h}`, 'about:blank'], { stdio: 'ignore', windowsHide: true });
+        '--no-first-run', '--no-default-browser-check', '--disable-sync', ...LIGHT_FLAGS, `--window-size=${size.w},${size.h}`, 'about:blank'], { stdio: 'ignore', windowsHide: true });
       proc.on && proc.on('exit', () => { proc = null; ws = null; session = null; push({ state: { ...state, closed: true } }); });
       let info = null;
-      for (let i = 0; i < 50 && !info; i++) { await wait(200); try { const [port, p] = fs.readFileSync(portFile, 'utf8').split(/\r?\n/); if (port) info = { port, p }; } catch {} }
-      if (!info) return false;
+      for (let i = 0; i < 150 && !info; i++) { await wait(200); try { const [port, p] = fs.readFileSync(portFile, 'utf8').split(/\r?\n/); if (port) info = { port, p }; } catch {} }
+      if (!info) { push({ status: "My browser didn't start. Your PC may be too busy: try again in a moment." }); try { proc && proc.kill(); } catch {} return false; }
       ws = new WS(`ws://127.0.0.1:${info.port}${info.p}`);
       await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; setTimeout(reject, 8000); });
       ws.onmessage = e => onMessage(typeof e.data === 'string' ? e.data : String(e.data));
@@ -85,6 +127,8 @@ export function inBrowser({ root, home = os.homedir(), env = process.env, platfo
       await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads, eventsEnabled: false }, null).catch(() => {});
       const { targetId } = await send('Target.createTarget', { url: 'about:blank' }, null);
       await attach(targetId);
+      startShots(); touch();
+      times.start = Date.now() - t0;
       return true;
     })().catch(() => false).finally(() => { starting = null; });
     return starting;
@@ -96,15 +140,16 @@ export function inBrowser({ root, home = os.homedir(), env = process.env, platfo
       const u = okUrl(url); if (!u) return { say: "I can't open that page." };
       if (platform !== 'win32' && !env.JARVIS_BROWSER) return { say: 'My browser only works on Windows.' };
       if (!(await start())) return { say: "I couldn't start my browser. Make sure Chrome or Edge is installed, and close any window of my browser that's still open." };
+      push({ status: 'Loading page' });
+      navAt = Date.now();
       await send('Page.navigate', { url: u });
-      state.url = u; state.loading = true; push({ state, open: true });
-      await this.settle();
+      state.url = u; state.loading = true; state.ready = false; push({ state, open: true });
       const host = new URL(u).hostname;
       return { say: `Here's ${host.replace(/^www\./, '')}.`, inapp: true, host };
     },
     async nav(action, value) {
       if (!(await start())) return { ok: false };
-      if (action === 'go') { const u = typedToUrl(value); if (!u) return { ok: false }; await send('Page.navigate', { url: u }); }
+      if (action === 'go') { const u = typedToUrl(value); if (!u) return { ok: false }; navAt = Date.now(); await send('Page.navigate', { url: u }); }
       else if (action === 'reload') await send('Page.reload');
       else if (action === 'back' || action === 'forward') {
         const h = await send('Page.getNavigationHistory'), i = h.currentIndex + (action === 'back' ? -1 : 1);
@@ -115,6 +160,7 @@ export function inBrowser({ root, home = os.homedir(), env = process.env, platfo
     // Clicks, scrolling and typing from the panel. Coordinates are in the page's own pixels.
     async input(e) {
       if (!session) return { ok: false };
+      usedAt = Date.now();
       const n = v => Math.max(0, Math.min(5000, Number(v) || 0));
       if (e.type === 'mouse') {
         const type = { down: 'mousePressed', up: 'mouseReleased', move: 'mouseMoved', wheel: 'mouseWheel' }[e.event];
@@ -134,7 +180,7 @@ export function inBrowser({ root, home = os.homedir(), env = process.env, platfo
       if (!session) return;
       await send('Emulation.setDeviceMetricsOverride', { width: size.w, height: size.h, deviceScaleFactor: 1, mobile: false }).catch(() => {});
       await send('Page.stopScreencast').catch(() => {});
-      await send('Page.startScreencast', { format: 'jpeg', quality: 70, maxWidth: size.w, maxHeight: size.h, everyNthFrame: 1 }).catch(() => {});
+      await send('Page.startScreencast', { format: 'jpeg', quality, maxWidth: size.w, maxHeight: size.h, everyNthFrame: 1 }).catch(() => {});
     },
     // The live picture for the panel (Server-Sent Events).
     watch(res) {
@@ -142,12 +188,16 @@ export function inBrowser({ root, home = os.homedir(), env = process.env, platfo
       res.on && res.on('close', () => viewers.delete(res));
       res.write(`data: ${JSON.stringify({ state, frame: lastFrame })}\n\n`);
     },
+    // Closing the panel parks the browser on a blank page and keeps it running for a while, so it opens instantly next time.
     async close() {
-      try { if (ws) ws.close(); } catch {}
-      try { if (proc) proc.kill(); } catch {}
-      proc = null; ws = null; session = null; lastFrame = null;
+      if (session) { await send('Page.navigate', { url: 'about:blank' }).catch(() => {}); lastFrame = null; touch(); }
       push({ state: { ...state, closed: true } });
     },
+    // Quits the browser for real, to free memory.
+    async quit() { quit(); push({ state: { ...state, closed: true } }); },
+    // Starts the browser in the background so the first "open your browser" is quick.
+    async warm() { if (platform !== 'win32' && !env.JARVIS_BROWSER) return false; return start(); },
+    timings: () => ({ ...times }),
     // ---- For Jarvis working in the page itself (agent.js). Its cursor is drawn in the panel so you can watch. ----
     async elements() {
       if (!session) return [];
@@ -175,7 +225,7 @@ export function inBrowser({ root, home = os.homedir(), env = process.env, platfo
       return (r.result && r.result.value) || '';
     },
     // Moves Jarvis's cursor (drawn in the panel), then clicks or types where it is.
-    async cursor(x, y, action = 'move') { push({ cursor: { x, y, action } }); await wait(action === 'move' ? 320 : 150); },
+    async cursor(x, y, action = 'move') { push({ cursor: { x, y, action } }); await wait(action === 'move' ? 180 : 80); },
     async clickAt(x, y) {
       await this.cursor(x, y, 'move');
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', clickCount: 0 });
@@ -184,11 +234,11 @@ export function inBrowser({ root, home = os.homedir(), env = process.env, platfo
       await this.cursor(x, y, 'click');
       await this.settle(4000);
     },
-    async typeText(text) { push({ cursor: { action: 'type' } }); await send('Input.insertText', { text: String(text).slice(0, 4000) }); await wait(200); },
-    async scrollBy(dy, x = size.w / 2, y = size.h / 2) { await this.cursor(x, y, 'move'); await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: dy }); await wait(300); },
-    async go(u) { const v = okUrl(u); if (!v) return false; await send('Page.navigate', { url: v }); await this.settle(); return true; },
-    // Waits for the page to finish loading (up to 6 seconds), instead of a fixed pause.
-    async settle(max = 6000) { const t = Date.now(); await wait(300); while (state.loading && Date.now() - t < max) await wait(200); },
+    async typeText(text) { push({ cursor: { action: 'type' } }); await send('Input.insertText', { text: String(text).slice(0, 4000) }); await wait(100); },
+    async scrollBy(dy, x = size.w / 2, y = size.h / 2) { await this.cursor(x, y, 'move'); await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: dy }); await wait(200); },
+    async go(u) { const v = okUrl(u); if (!v) return false; navAt = Date.now(); await send('Page.navigate', { url: v }); await this.settle(); return true; },
+    // Waits until the page's text is there (not every picture and ad), up to 6 seconds, instead of a fixed pause.
+    async settle(max = 6000) { const t = Date.now(); await wait(150); while (!state.ready && state.loading && Date.now() - t < max) await wait(150); },
     async back() { return this.nav('back'); },
     working(on, label = '') { push({ working: on ? (label || true) : false }); },
     running: () => !!(ws && ws.readyState === 1),

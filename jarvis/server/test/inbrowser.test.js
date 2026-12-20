@@ -56,5 +56,11 @@ test('opens pages in the panel, streams the picture, and passes clicks and typin
   assert.deepEqual(log.at(-1), ['Page.navigateToHistoryEntry', { entryId: 1 }]);
   assert.match((await b.open('javascript:alert(1)')).say, /can't open/);
   await b.close();
+  assert.equal(b.running(), true, 'closing the panel keeps the browser warm so it opens instantly next time');
+  assert.deepEqual(log.filter(([m]) => m === 'Page.navigate').at(-1), ['Page.navigate', { url: 'about:blank' }]);
+  assert.ok(args.includes('--disable-extensions'), 'runs light');
+  assert.ok(log.some(([m, p]) => m === 'Network.setBlockedURLs' && p.urls.some(u => /doubleclick/.test(u))), 'skips ads and trackers');
+  assert.ok(b.timings().start >= 0);
+  await b.quit();
   assert.equal(b.running(), false);
 });

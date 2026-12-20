@@ -139,3 +139,26 @@ test("Jarvis's browser comes to the front, even while music has the screen", asy
   assert.ok(launched[0].includes('--new-window'));
   assert.deepEqual(focused, [path.join(root, 'data', 'browser'), path.join(root, 'data', 'browser')], 'tries again until the window is up, then stops');
 });
+
+test('a browser job keeps one Claude session open and reads each answer from its stream', async () => {
+  const { EventEmitter } = await import('node:events');
+  const { claudeFallback: cf } = await import('../claude.js');
+  let spawned = 0, args = null;
+  const spawnFn = (cmd, a) => {
+    spawned++; args = a;
+    const p = new EventEmitter(); p.stdout = new EventEmitter(); p.kill = () => p.emit('close', 0);
+    p.stdin = { on() {}, write(line) {
+      const msg = JSON.parse(line).message.content[0].text;
+      setTimeout(() => { p.stdout.emit('data', JSON.stringify({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: `{"action":"note","note":"${msg}"}` } } }) + '\n' + JSON.stringify({ type: 'result', result: `{"action":"note","note":"${msg}"}` }) + '\n'); }, 2);
+    } };
+    return p;
+  };
+  const c = cf({ env: {}, spawnFn, platform: 'linux' });
+  const s = c.stepSession({ model: 'haiku' });
+  assert.equal(await s.ask('one'), '{"action":"note","note":"one"}');
+  assert.equal(await s.ask('two'), '{"action":"note","note":"two"}');
+  assert.equal(spawned, 1, 'started once for both steps');
+  assert.ok(args.includes('stream-json') && args.includes('*'), 'no tools in it');
+  s.close();
+  assert.equal(await s.ask('three'), undefined, 'closed: the caller goes back to the slow way');
+});

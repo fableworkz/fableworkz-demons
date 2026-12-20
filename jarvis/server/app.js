@@ -54,7 +54,20 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     for await (const chunk of req) { body += chunk; if (body.length > 2000) throw new Error('Too long.'); }
     return JSON.parse(body || '{}');
   }
-  let lastSay = '', lastFrom = '', lastAgent = null;
+  let lastSay = '', lastFrom = '', lastAgent = null, lastWeb = null;
+  // "How long did that take": what the last slow thing was and where the time went.
+  const secs = ms => ms < 1000 ? 'under a second' : `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} seconds`;
+  function took() {
+    const run = agent && agent.lastRun && agent.lastRun(), t = inb && inb.timings ? inb.timings() : null;
+    const items = [];
+    if (run && run.at) items.push({ at: run.at, say: `My last browser job took ${secs(run.ms)}: ${run.steps} step${run.steps === 1 ? '' : 's'}, and ${secs(run.thinkMs)} of that was me thinking about what to do next.` });
+    if (lastWeb) items.push({ at: lastWeb.at, say: `Looking that up online took ${secs(lastWeb.ms)}.` });
+    if (t && t.loadAt) items.push({ at: t.loadAt, say: `The last page took ${secs(t.load)} to load${t.start ? `, and my browser took ${secs(t.start)} to start` : ''}.` });
+    if (!items.length) return "I haven't timed anything yet. Ask me again after I open a page or look something up.";
+    items.sort((a, b) => b.at - a.at);
+    return items[0].say;
+  }
+  const TOOK = /\b(how long did (that|it|this) take|how long (was|did) (that|it)|why (is|was) (it|that|this|the browser|your browser) (so )?slow|time (that|it))\b/i;
   async function health(st) {
     const bots = (st.leaderboard || []).length, open = st.market && st.market.open;
     const parts = [bots ? `Practice trading is running with ${bots} bots, and the market is ${open ? 'open' : 'closed'}.` : `Practice trading is running, and the market is ${open ? 'open' : 'closed'}.`];
@@ -80,6 +93,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     const noted = notes ? notes.handle(q) : null;
     if (noted) { lastSay = noted; return { say: noted, from: 'jarvis' }; }
     if (HEALTH.test(q)) return { say: await health(st), from: 'jarvis' };
+    if (TOOK.test(q)) { const t = took(); lastSay = t; return { say: t, from: 'jarvis' }; }
     const adv = await advice(q);
     if (adv) { lastSay = adv; return { say: adv, from: 'jarvis' }; }
     // Trading facts come from Jarvis itself, so the numbers are always right.
@@ -89,7 +103,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     let say = smallTalk(q, lastSay), from = 'jarvis';
     const known = notes ? notes.forTheAI() : '';
     // Anything current (news, scores, prices, opening hours) or "look it up": Claude searches the web and reads pages.
-    if (!say && claude && claude.webAsk && needsWeb(q, lastSay)) { const look = needsWeb(q, lastSay); say = await claude.webAsk(look, { model: pickModel(look, { env: process.env }) === 'haiku' ? (process.env.WEB_MODEL || 'haiku') : 'sonnet' }); if (say) from = 'web'; }
+    if (!say && claude && claude.webAsk && needsWeb(q, lastSay)) { const look = needsWeb(q, lastSay); const w0 = Date.now(); say = await claude.webAsk(look, { model: pickModel(look, { env: process.env }) === 'haiku' ? (process.env.WEB_MODEL || 'haiku') : 'sonnet' }); lastWeb = { at: Date.now(), ms: Date.now() - w0 }; if (say) from = 'web'; }
     const cm = pickModel(q, { env: process.env });
     // Short questions go to the free model on this PC. Long, open questions go to Claude first when this PC's model
     // writes slowly (a CPU-only PC writes about 5 words a second), so you aren't kept waiting. LONG_CHAT=local keeps it all on your PC.

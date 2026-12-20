@@ -227,6 +227,45 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
       child.stdin.end(prompt);
     });
   }
+  // A kept-open session for one browser job, so each step doesn't wait for Claude Code to start (a few seconds on a
+  // slow PC). It starts right away, while the page loads. Words only, no tools. ask() gives undefined when the session
+  // can't be used, so the caller goes back to think().
+  function stepSession({ model = 'haiku', firstWordMs = 30000 } = {}) {
+    if (off || missing || /^off$/i.test(env.CLAUDE_WARM || '')) return null;
+    const dir = path.join(os.tmpdir(), 'jarvis-claude');
+    try { fs.mkdirSync(dir, { recursive: true }); } catch {}
+    let proc, buf = '', job = null, broken = false;
+    try { proc = run(WARM_ARGS.map(a => a === 'haiku' ? (MODELS[model] || 'haiku') : a), { cwd: dir, stdio: ['pipe', 'pipe', 'ignore'] }); } catch { return null; }
+    proc.on('error', () => { broken = true; if (job) job(undefined); });
+    proc.on('close', () => { broken = true; if (job) job(undefined); });
+    proc.stdin.on('error', () => {});
+    let text = '';
+    proc.stdout.on('data', d => {
+      buf += d; let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1);
+        if (!line.trim() || !job) continue;
+        let j; try { j = JSON.parse(line); } catch { continue; }
+        const ev = j.type === 'stream_event' ? j.event : null;
+        if (ev && ev.type === 'content_block_delta' && ev.delta && ev.delta.type === 'text_delta') text += ev.delta.text;
+        else if (j.type === 'result') job(j.is_error ? null : (j.result || text));
+      }
+    });
+    return {
+      ask(prompt) {
+        if (broken) return Promise.resolve(undefined);
+        return new Promise(resolve => {
+          text = '';
+          const t = setTimeout(() => { broken = true; try { proc.kill(); } catch {} done(undefined); }, firstWordMs + 60000);
+          const done = v => { clearTimeout(t); job = null; resolve(v); };
+          job = done;
+          try { proc.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: prompt }] } }) + '\n'); }
+          catch { done(undefined); }
+        });
+      },
+      close() { broken = true; try { proc.kill(); } catch {} },
+    };
+  }
   // A question that needs the internet (news, scores, prices, hours, anything current).
   let lastSource = null;
   function webAsk(text, { model = env.WEB_MODEL || 'haiku' } = {}) {
@@ -279,5 +318,5 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
       child.on('close', code => finish(code === 0));
     });
   }
-  return { ask, chat, think, webAsk, webThink, lastSource: () => lastSource, warm: () => startWarm(), stop: stopWarm, newChat() { chatLog = []; saveChat(); }, check, off: () => off, missing: () => missing };
+  return { ask, chat, think, stepSession, webAsk, webThink, lastSource: () => lastSource, warm: () => startWarm(), stop: stopWarm, newChat() { chatLog = []; saveChat(); }, check, off: () => off, missing: () => missing };
 }

@@ -322,3 +322,13 @@ test('on a slow PC, long questions go to Claude first and short ones stay on the
   claude.ask = async () => null; brain.speed = () => 5.8; // Claude can't answer: the PC still does
   assert.equal((await askApp(app, 'explain how planets form')).from, 'local');
 });
+
+test('"how long did that take" says where the time went', async () => {
+  const engine = { summary: () => ({ leaderboard: [], prices: {}, market: { open: false } }) };
+  const empty = await askApp(createApp({ engine, root: '.', claude: null }), 'how long did that take');
+  assert.match(empty.say, /haven't timed anything/);
+  const agent = { lastRun: () => ({ at: Date.now(), ms: 21000, thinkMs: 15000, steps: 4 }) };
+  const inb = { timings: () => ({ start: 3000, load: 2500, loadAt: Date.now() - 5000 }) };
+  const r = await askApp(createApp({ engine, root: '.', claude: null, agent, inb }), 'why was that so slow');
+  assert.match(r.say, /21 seconds: 4 steps, and 15 seconds of that was me thinking/);
+});

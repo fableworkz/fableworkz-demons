@@ -111,6 +111,8 @@ const opps = opportunities({ root, claude, jbrowser, env });
 setInterval(() => opps.tick().catch(e => console.error('Money ideas:', e.message)), 15 * 60000);
 setTimeout(() => opps.tick().catch(() => {}), 3 * 60000);
 const agent = inb ? agentRunner({ inb, claude, env }) : null;
+process.on('exit', () => { if (inb) inb.quit(); }); // don't leave Jarvis's browser running after Jarvis closes
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(0)); // Ctrl+C or closing the window: tidy up first
 const money = moneyWork({ root, claude, agent, opps, env });
 desktop.music = async step => { const m = parseMusic(step); return m ? await music.act(m) : ''; }; // "play" steps in your modes
 const wish = wishList({ root, claude, desktop, hw, env });
@@ -127,5 +129,7 @@ createApp({ engine, root, hw, rec, lights, routines, analysts, chess: null /* Ch
   } else console.log('Free AI model: not installed (optional, see README)');
   console.log(music.ready() ? 'Spotify: connected' : music.configured() ? `Spotify: click Connect Spotify on the page to sign in` : 'Spotify: not set up (optional, see README)');
   console.log(claude.off() ? 'Claude backup: turned off' : await claude.check() ? 'Claude backup: ready (uses your Claude plan, last resort only)' : 'Claude backup: Claude Code not found (optional)');
-  if (!claude.off() && await claude.check()) claude.warm(); // open the quick session now, so the first question doesn't wait for Claude Code to start
+  if (!claude.off() && await claude.check()) claude.warm();
+  // Start Jarvis's browser quietly in the background, so "open your browser" is quick. BROWSER_WARM=off to skip.
+  if (inb && !/^off$/i.test(env.BROWSER_WARM || '')) setTimeout(() => inb.warm().then(ok => console.log(ok ? "Jarvis's browser: ready" : "Jarvis's browser: not started (Chrome or Edge not found)")).catch(() => {}), 20000); // open the quick session now, so the first question doesn't wait for Claude Code to start
 });
