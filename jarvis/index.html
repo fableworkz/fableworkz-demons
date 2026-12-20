@@ -1168,7 +1168,7 @@ body:not(.music-on) #player{display:none!important}
 #inbImg{display:block;width:100%;height:100%;object-fit:contain;object-position:top left;user-select:none;-webkit-user-drag:none;cursor:default}
 #inbMsg{position:absolute;inset:0;display:grid;place-items:center;font:600 12px var(--hudf);letter-spacing:.2em;text-transform:uppercase;color:var(--c)}
 #inbMsg[hidden]{display:none}
-#inbImg:not([src]){visibility:hidden}
+#inbImg:not([src]),#inb.blank #inbImg{visibility:hidden}
 @media (max-width:1000px){#inb{right:12px;left:12px}}
 @media (prefers-reduced-motion:reduce){#inb{animation:none}#inb.loading #inbLoad{animation:none}}
 /* Jarvis's own cursor in its browser panel, and the bar that shows it's working */
@@ -1205,6 +1205,7 @@ body:not(.music-on) #player{display:none!important}
 .dTile .note{font-size:12px;color:rgba(255,255,255,.5)}
 /* The progress bar: how close Jarvis is to finishing what it's doing */
 #jprog{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);z-index:46;width:min(520px,calc(100vw - 32px));display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.jp.watch{pointer-events:auto;cursor:pointer}.jp.watch:hover{border-color:var(--c)}
 #jprog[hidden]{display:none}
 .jp{background:rgba(2,12,44,.88);border:1px solid rgba(var(--crgb),.35);padding:7px 10px 8px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
 .jp .t{display:flex;justify-content:space-between;gap:10px;font:600 11px var(--hudf);letter-spacing:.08em;color:var(--c);white-space:nowrap}
@@ -1213,6 +1214,10 @@ body:not(.music-on) #player{display:none!important}
 .jp .bar{height:4px;background:rgba(var(--crgb),.18);overflow:hidden}
 .jp .bar i{display:block;height:100%;width:0;background:var(--c);box-shadow:0 0 10px var(--c);transition:width .6s ease}
 .jp.done .bar i{background:#4dffb5;box-shadow:0 0 10px #4dffb5}
+.jp .bar{position:relative}
+.jp:not(.done) .bar::after{content:"";position:absolute;top:0;bottom:0;left:var(--from,0%);width:var(--seg,30%);background:linear-gradient(90deg,transparent,rgba(var(--crgb),.55),transparent);background-size:50% 100%;background-repeat:no-repeat;animation:jpShimmer 1.4s linear infinite}
+@keyframes jpShimmer{from{background-position:-50% 0}to{background-position:150% 0}}
+@media (prefers-reduced-motion:reduce){.jp:not(.done) .bar::after{animation:none;background:rgba(var(--crgb),.25)}}
 /* Music keeps playing with the player closed: a small now-playing pill */
 #npPill{position:fixed;left:16px;bottom:96px;z-index:47;display:none;align-items:center;gap:8px;padding:6px 8px 6px 6px;max-width:min(300px,calc(100vw - 48px));background:rgba(2,12,44,.9);border:1px solid rgba(var(--crgb),.35);box-shadow:0 8px 24px rgba(0,0,0,.4)}
 body.music-min.has-song #npPill{display:flex}
@@ -2159,11 +2164,17 @@ body.music-min #player{display:none!important}
     if (document.hidden || (window.jarvisIsIdle && window.jarvisIsIdle())) return;
     let jobs = []; try { jobs = (await (await fetch('/api/progress')).json()).jobs || []; } catch { return; }
     const box = $('jprog');
+    // A browser job: the panel opens to let you watch, unless you closed it, in which case the job keeps going in the background.
+    const bj = jobs.find(j => j.id === 'browser' && !j.finished);
+    if (bj) { inbBusy = true; if ($('inb').hidden && !inbUserHid) inbShow(''); } else { inbBusy = false; inbUserHid = false; }
     if (!jobs.length) { box.hidden = true; box.innerHTML = ''; return; }
     box.hidden = false;
-    box.innerHTML = jobs.slice(0, 3).map(j => `<div class="jp${j.finished ? ' done' : ''}"><div class="t"><b>${esc(j.label)}</b><span>${j.finished ? 'Done' : j.upTo ? `Step ${Math.min(j.done + 1, j.total)} of up to ${j.total}` : `${j.pct}%`}</span></div><div class="w">${esc(j.what || '')}</div><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${j.pct}"><i style="width:${Math.max(4, j.pct)}%"></i></div></div>`).join('');
+    const took = s => s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s}s`;
+    box.innerHTML = jobs.slice(0, 3).map(j => { const seg = 100 / j.total, from = Math.min(100 - seg, (j.done / j.total) * 100);
+      return `<div class="jp${j.finished ? ' done' : ''}${j.id === 'browser' && !j.finished ? ' watch" title="Watch Jarvis work' : ''}" data-id="${esc(j.id)}"><div class="t"><b>${esc(j.label)}</b><span>${j.finished ? 'Done' : `${j.upTo ? `Step ${Math.min(j.done + 1, j.total)} of up to ${j.total}` : `Part ${Math.min(j.done + 1, j.total)} of ${j.total}`} · ${took(j.secs || 0)}`}</span></div><div class="w">${esc(j.what || '')}</div><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${j.pct}" style="--from:${from}%;--seg:${seg}%"><i style="width:${Math.max(2, j.pct)}%"></i></div></div>`; }).join('');
   }
   setInterval(progTick, 1500);
+  $('jprog').addEventListener('click', e => { const j = e.target.closest('.jp.watch'); if (j) { inbUserHid = false; inbShow(''); } });
 
   function oppToast(it) {
     oppShown.add(it.id);
@@ -2194,6 +2205,9 @@ body.music-min #player{display:none!important}
     if (!st) return;
     if (st.closed) { $('inbMsg').textContent = 'Browser closed'; $('inbMsg').hidden = false; return; }
     if (document.activeElement !== $('inbUrl')) $('inbUrl').value = st.url && st.url !== 'about:blank' ? st.url : '';
+    const blank = !st.url || st.url === 'about:blank';
+    $('inb').classList.toggle('blank', blank);
+    if (blank) { $('inbMsg').textContent = 'Nothing open yet. Type an address or a search above.'; $('inbMsg').hidden = false; }
     $('inbBack').disabled = !st.canBack; $('inbFwd').disabled = !st.canForward;
     $('inb').classList.toggle('loading', !!st.loading);
   }
@@ -2210,7 +2224,8 @@ body.music-min #player{display:none!important}
       requestAnimationFrame(inbSize); $('inbStage').focus();
     }, 120);
   }
-  function inbHide(stop) { $('inb').hidden = true; document.body.classList.remove('inb-open'); $('inbImg').removeAttribute('src'); if (inbSrc) { inbSrc.close(); inbSrc = null; } if (stop) inbPost('close'); }
+  let inbUserHid = false, inbBusy = false; // you closed the panel while Jarvis works: it keeps working and doesn't pop back up
+  function inbHide(stop) { if (inbBusy && stop) { inbUserHid = true; stop = false; } $('inb').hidden = true; document.body.classList.remove('inb-open'); $('inbImg').removeAttribute('src'); if (inbSrc) { inbSrc.close(); inbSrc = null; } if (stop) inbPost('close'); }
   window.jarvisBrowserPanel = { show: inbShow, hide: inbHide };
   // Clicks, scrolling and typing go to the page, in the page's own pixels.
   const inbXY = e => { const r = $('inbImg').getBoundingClientRect(); return { x: Math.round((e.clientX - r.left) * inbView.w / r.width), y: Math.round((e.clientY - r.top) * inbView.h / r.height) }; };
@@ -2244,7 +2259,8 @@ body.music-min #player{display:none!important}
     if (c.action === 'click') el.classList.add('click'); if (c.action === 'type') el.classList.add('type');
   }
   function inbWorking(w) {
-    $('inb').classList.toggle('working', !!w); if (w) { $('inbWorkText').textContent = `Jarvis is ${typeof w === 'string' ? w.toLowerCase() : 'working'}`; if ($('inb').hidden) inbShow(''); }
+    inbBusy = !!w; if (!w) inbUserHid = false;
+    $('inb').classList.toggle('working', !!w); if (w) { $('inbWorkText').textContent = `Jarvis is ${typeof w === 'string' ? w.toLowerCase() : 'working'}`; if ($('inb').hidden && !inbUserHid) inbShow(''); }
     if (!w) setTimeout(() => $('jcur').classList.remove('on'), 1500);
   }
   $('inbStop').onclick = () => fetch('/api/agent/stop', { method: 'POST' });
@@ -2290,7 +2306,7 @@ body.music-min #player{display:none!important}
   }
   setInterval(() => moneyPoll(false), 6000);
   $('moneyX').onclick = () => { $('money').hidden = true; };
-  async function startMoney(body) { const j = await mpost('start', body); if (j.working) inbShow(''); say(j.say); moneyPoll(false); }
+  async function startMoney(body) { const j = await mpost('start', body); say(j.say); moneyPoll(false); } // the browser panel opens by itself only if Jarvis needs a web page
   let agentSince = Date.now();
   setInterval(async () => {
     try {

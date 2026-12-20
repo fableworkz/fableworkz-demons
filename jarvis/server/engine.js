@@ -7,10 +7,11 @@
 import { signal, describe } from './strategy.js';
 import { newPortfolio, returnPct, value } from './paper.js';
 import { seedVariants, evolve, champion, rank } from './evolve.js';
-import { trade, avoids, context, learned } from './learn.js';
+import { trade, avoids, context, learned, lessonText } from './learn.js';
 import { startDay, buildReport, dayKey } from './report.js';
 import { newInvest, investTick, investSummary } from './invest.js';
 import { pickStocks } from './picker.js';
+import { advise } from './analysts.js';
 import { nightTrain, nightLine } from './night.js';
 
 export function initialState(cfg, now) {
@@ -328,7 +329,7 @@ export class Engine {
       championId: state.championId,
       leaderboard: rank(state.variants, state.portfolios, state.prices, now, cfg.minAgeMs, cfg.minTrades ?? 0).map(r => ({
         id: r.v.id, desc: describe(r.v), generation: r.v.generation,
-        returnPct: +r.ret.toFixed(3), trades: state.portfolios[r.v.id].trades, eligible: r.eligible, avoids: learned(r.v).length,
+        returnPct: +r.ret.toFixed(3), trades: state.portfolios[r.v.id].trades, eligible: r.eligible, avoids: learned(r.v).length, lessons: learned(r.v).slice(0, 4).map(lessonText),
         kind: r.v.kind, value: +value(state.portfolios[r.v.id], state.prices).toFixed(2), startCash: state.portfolios[r.v.id].startCash,
         holding: { ...state.portfolios[r.v.id].positions },
       })),
@@ -336,7 +337,7 @@ export class Engine {
       log: state.log.slice(-20).reverse(),
       lastReport: (state.reports || []).slice(-1)[0] || null,
       invest: investSummary(state.invest, state.prices, now),
-      analysts: this.analysts ? Object.fromEntries(cfg.symbols.map(s => [s, this.analysts.view(s)]).filter(([, v]) => v).map(([s, v]) => [s, { lean: v.lean, score: v.score, reasons: v.reasons }])) : {},
+      analysts: this.analysts ? Object.fromEntries(cfg.symbols.map(s => [s, this.analysts.view(s)]).filter(([, v]) => v).map(([s, v]) => [s, { lean: v.lean, score: v.score, reasons: v.reasons, confidence: v.confidence, risk: v.risk, change: v.change, closes: v.closes, say: advise(v) }])) : {},
     };
   }
 }

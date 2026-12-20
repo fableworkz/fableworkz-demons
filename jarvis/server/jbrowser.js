@@ -108,7 +108,10 @@ export function jarvisBrowser({ root, platform = os.platform(), home = os.homedi
         const items = list.slice(-8).reverse().map(n => { const id = crypto.randomBytes(6).toString('hex'); files.set(id, path.join(downloads, n)); return { id, name: n, where: '~/Downloads/Jarvis' }; });
         return { say: `I've downloaded ${list.length} file${list.length > 1 ? 's' : ''}. Here they are.`, results: { title: "Jarvis's downloads", items, source: 'browser' } };
       }
-      if (a.kind === 'close') { if (inapp) await inapp.close(); return { say: 'Browser closed.', inappClose: true }; }
+      const working = !!(inapp && inapp.busy && inapp.busy());
+      if (a.kind === 'close') { if (inapp) await inapp.close(); return { say: working ? "Hidden. I'm still working in the background, and the bar at the bottom shows how far along I am. Say show your browser to watch." : 'Browser closed.', inappClose: true }; }
+      if (working && (a.kind === 'quit' || a.kind === 'popout')) return { say: "I'm in the middle of a job in my browser. Say stop working first, or let me finish." };
+      if (working && a.kind === 'open' && !a.target) return { say: "Here's what I'm working on.", inapp: true, host: '' };
       if (a.kind === 'quit') { if (inapp && inapp.quit) await inapp.quit(); return { say: "I've shut my browser down to free up memory. It'll take a few seconds longer to open next time.", inappClose: true }; }
       if (a.kind === 'popout') {
         const u = (inapp && inapp.state().url && /^https?:/.test(inapp.state().url)) ? inapp.state().url : 'https://www.google.com';

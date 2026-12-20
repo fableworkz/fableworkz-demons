@@ -34,7 +34,7 @@ export function inBrowser({ root, home = os.homedir(), env = process.env, platfo
   let proc = null, ws = null, seq = 0, session = null, target = null, starting = null, mainFrame = null;
   const pending = new Map(), viewers = new Set();
   let state = { url: '', title: '', loading: false, ready: true, canBack: false, canForward: false }, lastFrame = null, lastFrameAt = 0, size = { w: 1280, h: 800 };
-  let shotTimer = null, idleTimer = null, usedAt = Date.now();
+  let shotTimer = null, idleTimer = null, usedAt = Date.now(), workingNow = false;
   // How long things took, so you can ask "how long did that take".
   const times = { start: 0, load: 0, loadAt: 0 };
   let navAt = 0;
@@ -190,11 +190,12 @@ export function inBrowser({ root, home = os.homedir(), env = process.env, platfo
     },
     // Closing the panel parks the browser on a blank page and keeps it running for a while, so it opens instantly next time.
     async close() {
+      if (workingNow) return; // Jarvis is in the middle of a job: closing the panel only hides it, the job keeps going
       if (session) { await send('Page.navigate', { url: 'about:blank' }).catch(() => {}); lastFrame = null; touch(); }
       push({ state: { ...state, closed: true } });
     },
     // Quits the browser for real, to free memory.
-    async quit() { quit(); push({ state: { ...state, closed: true } }); },
+    async quit() { if (workingNow) return false; quit(); push({ state: { ...state, closed: true } }); },
     // Starts the browser in the background so the first "open your browser" is quick.
     async warm() { if (platform !== 'win32' && !env.JARVIS_BROWSER) return false; return start(); },
     timings: () => ({ ...times }),
@@ -240,7 +241,8 @@ export function inBrowser({ root, home = os.homedir(), env = process.env, platfo
     // Waits until the page's text is there (not every picture and ad), up to 6 seconds, instead of a fixed pause.
     async settle(max = 6000) { const t = Date.now(); await wait(150); while (!state.ready && state.loading && Date.now() - t < max) await wait(150); },
     async back() { return this.nav('back'); },
-    working(on, label = '') { push({ working: on ? (label || true) : false }); },
+    working(on, label = '') { workingNow = !!on; if (on) usedAt = Date.now(); push({ working: on ? (label || true) : false }); },
+    busy: () => workingNow,
     running: () => !!(ws && ws.readyState === 1),
     state: () => state,
   };

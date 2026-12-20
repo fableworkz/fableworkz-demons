@@ -103,7 +103,7 @@ test('the progress bar shows how far along a job is, then fills up and goes away
   const { progress } = await import('../progress.js');
   progress.clear();
   progress.set('x', { label: 'Money project: Tutoring', done: 1, total: 3, what: 'Writing the plan' });
-  assert.deepEqual(progress.list()[0], { id: 'x', label: 'Money project: Tutoring', what: 'Writing the plan', done: 1, total: 3, upTo: false, finished: false, pct: 33 });
+  assert.deepEqual(progress.list()[0], { id: 'x', label: 'Money project: Tutoring', what: 'Writing the plan', done: 1, total: 3, upTo: false, finished: false, secs: 0, pct: 33 });
   progress.end('x', 'Plan ready');
   assert.equal(progress.list()[0].pct, 100); assert.equal(progress.list()[0].finished, true);
   progress.clear();

@@ -64,3 +64,18 @@ test('opens pages in the panel, streams the picture, and passes clicks and typin
   await b.quit();
   assert.equal(b.running(), false);
 });
+
+test('closing the panel while Jarvis works only hides it; the job keeps going', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'inb-')), home = fs.mkdtempSync(path.join(os.tmpdir(), 'inbh-')), log = [];
+  const spawnFn = (exe, a) => { const dir = a.find(x => x.startsWith('--user-data-dir=')).slice(16); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'DevToolsActivePort'), '9333\n/devtools/browser/abc'); return { on() {}, kill() {} }; };
+  const b = inBrowser({ root, home, env: { JARVIS_BROWSER: process.execPath }, platform: 'win32', spawnFn, WS: fakeChrome(log), wait: () => new Promise(r => setTimeout(r, 1)) });
+  await b.open('https://example.com/');
+  b.working(true, 'Researching');
+  await b.close();
+  assert.ok(!log.some(([m, p]) => m === 'Page.navigate' && p.url === 'about:blank'), 'the page Jarvis is working on stays');
+  assert.equal(await b.quit(), false); assert.equal(b.running(), true);
+  b.working(false);
+  await b.close();
+  assert.ok(log.some(([m, p]) => m === 'Page.navigate' && p.url === 'about:blank'));
+  await b.quit();
+});

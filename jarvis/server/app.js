@@ -387,7 +387,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
           if (url.pathname === '/api/inb/nav') return send(res, 200, await inb.nav(String(b.action || ''), String(b.value || '')));
           if (url.pathname === '/api/inb/input') return send(res, 200, await inb.input(b).catch(() => ({ ok: false })));
           if (url.pathname === '/api/inb/resize') { await inb.resize(Number(b.w), Number(b.h)); return send(res, 200, { ok: true }); }
-          if (url.pathname === '/api/inb/close') { await inb.close(); return send(res, 200, { ok: true }); }
+          if (url.pathname === '/api/inb/close') { await inb.close(); return send(res, 200, { ok: true, working: !!(inb.busy && inb.busy()) }); }
         }
         return send(res, 404, { error: 'Not found.' });
       }

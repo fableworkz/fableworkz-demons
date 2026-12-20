@@ -63,6 +63,13 @@ export function trade(pf, variant, symbol, sig, price, closes, t, opts) {
   return 'none';
 }
 
+// A lesson in plain words: "up/wild/open" -> "buying in the first hour when the price was climbing and jumpy".
+export function lessonText(key) {
+  const [trend, vol, session] = String(key || '').split('/');
+  const when = { open: 'in the first hour', midday: 'in the middle of the day', close: 'in the last hour' }[session] || '';
+  const how = { up: 'the price was climbing', down: 'the price was falling', flat: 'the price was flat' }[trend] || 'the price did something';
+  return `buying ${when ? when + ' ' : ''}when ${how}${vol === 'wild' ? ' and jumpy' : vol === 'calm' ? ' and calm' : ''}`;
+}
 // Setups a strategy has learned to stay out of, for the HUD and the report.
 export function learned(variant) {
   return Object.entries(variant.lessons || {}).filter(([k]) => avoids(variant, k)).map(([k]) => k);

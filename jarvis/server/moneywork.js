@@ -45,7 +45,7 @@ export function moneyWork({ root, claude = null, agent = null, opps = null, env 
   async function research(p) {
     p.status = 'researching'; save();
     const pid = 'money-' + p.id, label = `Money project: ${String(p.title).slice(0, 40)}`;
-    progress.set(pid, { label, done: 0, total: 3, what: 'Researching it online' });
+    progress.set(pid, { label, done: 0, total: 3, what: 'Searching the web and reading pages (a minute or two)' });
     let notes = [];
     // Fast path: Claude searches and reads pages directly (no browser clicking, so no captchas). The browser is only the backup.
     if (claude && claude.webThink) {
@@ -78,7 +78,7 @@ export function moneyWork({ root, claude = null, agent = null, opps = null, env 
       const p = { id: crypto.randomBytes(6).toString('hex'), title: t, what: clean(o ? o.what : what, 400), link: /^https:\/\//.test(String(o ? o.link : link || '')) ? String(o ? o.link : link) : '', status: 'new', at: now(), steps: [], drafts: [], earned: [] };
       data.projects.unshift(p); data.projects = data.projects.slice(0, 30); save();
       research(p).catch(() => { progress.end('money-' + p.id, 'Got stuck'); p.status = 'stuck'; save(); });
-      return { say: `On it. I'm researching ${t} in my browser now, then I'll write a plan and the drafts. I'll tell you when they're ready.`, id: p.id, working: true };
+      return { say: `On it. I'm researching ${t} online now, then I'll write a plan and the drafts. The bar at the bottom shows how far along I am, and I'll tell you when they're ready.`, id: p.id, working: true };
     },
     // Fills in the form on the project's page with a draft. Stops before Submit: that click is yours.
     async fill(id, draftIdx = 0) {

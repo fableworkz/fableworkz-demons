@@ -81,15 +81,36 @@ export function judge(symbol, { news = [], daily = [], ratings = null, price = n
   if (good || bad) reasons.push(`the news is ${good > bad ? 'mostly good' : bad > good ? 'mostly bad' : 'mixed'}`);
   if (!analyst.length && !ratings) reasons.push('no analyst actions in the news lately');
   const latest = analyst.sort((a, b) => (b.at || 0) - (a.at || 0))[0];
-  return { symbol, name, score: +score.toFixed(2), lean, reasons, latest: latest ? { headline: latest.headline, source: latest.source } : null, analysts: analyst.length, at: now };
+  // How sure: more kinds of evidence, more analysts, and the evidence pointing the same way all raise it.
+  const signs = parts.map(([v]) => Math.sign(Math.round(v * 10) / 10)).filter(Boolean);
+  const agree = signs.length ? Math.abs(signs.reduce((a, b) => a + b, 0)) / signs.length : 0;
+  const confidence = Math.round(Math.max(10, Math.min(90, 15 + parts.length * 12 + Math.min(analyst.length, 6) * 3 + agree * 20 + Math.abs(score) * 20)));
+  // Risk: how much the price jumps around day to day, and how far it is from its usual level.
+  let risk = { level: 'unknown', daily: null, why: 'not enough price history to tell' };
+  if (daily.length >= 10) {
+    const rets = []; for (let i = Math.max(1, daily.length - 20); i < daily.length; i++) rets.push(daily[i] / daily[i - 1] - 1);
+    const mean = rets.reduce((a, b) => a + b, 0) / rets.length;
+    const sd = Math.sqrt(rets.reduce((a, b) => a + (b - mean) ** 2, 0) / rets.length) * 100;
+    const far = trend ? Math.abs(trend.vsAvg) : 0;
+    const level = sd >= 3 || far >= 12 ? 'high' : sd >= 1.5 || far >= 6 ? 'medium' : 'low';
+    risk = { level, daily: +sd.toFixed(1), why: `it usually moves ${sd < 0.1 ? 'less than 0.1%' : `about ${sd.toFixed(1)}%`} a day${far >= 6 ? `, and it's ${trend.vsAvg > 0 ? 'stretched' : 'sunk'} ${far.toFixed(0)}% ${trend.vsAvg > 0 ? 'above' : 'below'} its 20-day average` : ''}` };
+  }
+  // What would flip the read.
+  const change = lean === 'buy' ? 'a downgrade, a cut price target, or the price falling below its 20-day average'
+    : lean === 'sell' ? 'an upgrade, a raised price target, or the price climbing back above its 20-day average'
+    : 'a clear upgrade or downgrade, or the price breaking well away from its 20-day average';
+  return { symbol, name, score: +score.toFixed(2), lean, reasons, confidence, risk, change, closes: daily.slice(-30).map(x => +Number(x).toFixed(2)), latest: latest ? { headline: latest.headline, source: latest.source } : null, analysts: analyst.length, at: now };
 }
 
 // Plain words for you, for "should I hold Anthropic?".
 export function advise(v) {
   if (!v) return null;
   const lead = { buy: `Leaning buy on ${v.name}`, sell: `Leaning sell on ${v.name}`, hold: `Leaning hold on ${v.name}` }[v.lean];
-  const why = v.reasons.length ? `: ${v.reasons.slice(0, 4).join('; ')}.` : '.';
-  return `${lead}${why} That's my read of the data, not a sure thing and not financial advice, so the call is yours. I can't trade your real shares.`;
+  const sure = v.confidence == null ? '' : v.confidence >= 65 ? `, and I'm fairly confident (${v.confidence}%)` : v.confidence >= 40 ? `, with medium confidence (${v.confidence}%)` : `, but with low confidence (${v.confidence}%)`;
+  const why = v.reasons.length ? ` Why: ${v.reasons.slice(0, 4).join('; ')}.` : '';
+  const risk = v.risk && v.risk.level !== 'unknown' ? ` Risk is ${v.risk.level}: ${v.risk.why}.` : '';
+  const flip = v.change ? ` What would change my mind: ${v.change}.` : '';
+  return `${lead}${sure}.${why}${risk}${flip} This is for learning, not financial advice, and the call is yours. I can't trade your real shares.`;
 }
 
 export function analystWatch({ broker, env = {}, symbols = [], fetchFn = fetch, now = () => Date.now(), everyMs = 30 * 60000 }) {

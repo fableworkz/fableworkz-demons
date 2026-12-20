@@ -32,7 +32,10 @@ test('analysts: one score and plain reasons, leaning buy, hold or sell', () => {
   const quiet = judge('ANT', { now: NOW, news: [] });
   assert.equal(quiet.lean, 'hold'); assert.match(quiet.reasons.join(), /no analyst actions/);
   const say = advise(good);
-  assert.match(say, /^Leaning buy on Anthropic: /); assert.match(say, /not a sure thing and not financial advice.*can't trade your real shares/);
+  assert.match(say, /^Leaning buy on Anthropic, and I'm fairly confident \(\d+%\)\. Why: /); assert.match(say, /Risk is (low|medium|high): /);
+  assert.match(say, /What would change my mind: a downgrade/); assert.match(say, /for learning, not financial advice.*can't trade your real shares/);
+  assert.ok(good.confidence > quiet.confidence, 'more evidence pointing the same way, more confidence');
+  assert.equal(quiet.risk.level, 'unknown'); assert.ok(good.closes.length > 0);
   const fin = judge('ANT', { now: NOW, ratings: { strongBuy: 5, buy: 10, hold: 5, sell: 0, strongSell: 0 } });
   assert.match(fin.reasons.join(), /analyst ratings: 15 buy, 5 hold, 0 sell/);
 });
