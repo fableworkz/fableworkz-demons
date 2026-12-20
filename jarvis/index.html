@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>J.A.R.V.I.S.</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Rajdhani:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Rajdhani:wght@500;600;700&family=Orbitron:wght@500;700&family=Share+Tech+Mono&display=swap">
 <style>
   /* An original holographic look: glass panels with corner brackets, and one bright reactor in the middle.
      The reactor's colour follows what Jarvis is doing: cyan waiting, green listening, amber thinking, white-hot talking. */
@@ -823,14 +823,109 @@ body.lite .appScreen,body.lite #wx,body.lite .mnCard,body.lite #quiz{animation:n
 @media (max-width:700px){.appScreen .asTop{grid-template-columns:auto 1fr;padding:22px 16px 14px;gap:14px}.appScreen .asTop .asDone{position:absolute;top:14px;right:14px}.asGlyph{width:72px;height:72px}.asGlyph svg{width:36px;height:36px}.appScreen .asBody{padding:4px 14px 24px}}
 body.lite .appScreen::before,body.lite .appScreen::after,body.lite .asGlyph{animation:none}
 @media (prefers-reduced-motion:reduce){.appScreen::before,.appScreen::after,.asGlyph{animation:none}}
+/* ===== HUD v3: the main page as a holographic heads-up display =====
+   Deep electric blue, a fine grid, corner brackets on the screen, and one bright moment: a turning cloud of light
+   in the middle that swells with Jarvis's voice and your mic. Panels are thin-lined HUD boxes with lit corners.
+   Orbitron for headings, Share Tech Mono for numbers. The music and lyrics pages keep their own look. */
+:root{--hudf:"Orbitron","Rajdhani",sans-serif;--mono:"Share Tech Mono",ui-monospace,monospace;--c:#39d0ff;--ice:#d8f6ff;--line:rgba(70,190,255,.28);--deep:#010826}
+body:not(.music-on){--accent:var(--c)}
+body:not(.music-on)[data-state="listening"]{--accent:#4dffb5}
+body:not(.music-on)[data-state="thinking"]{--accent:#ffb547}
+body:not(.music-on)[data-state="speaking"]{--accent:#e4fbff}
+body{background:var(--deep)!important}
+#ambient::before{background:radial-gradient(55% 60% at 50% 46%,rgba(18,72,230,.62),transparent 72%),radial-gradient(40% 40% at 12% 90%,rgba(0,140,255,.22),transparent 70%),radial-gradient(35% 35% at 92% 8%,rgba(70,60,255,.25),transparent 70%)!important;filter:none!important}
+#ambient::after{background:radial-gradient(ellipse at 50% 50%,transparent 40%,rgba(0,3,16,.75) 100%)!important}
+body.lyrics-on #ambient::after{background:rgba(0,0,0,.38)!important}
+.grid{display:block!important;opacity:1!important;background-image:linear-gradient(rgba(70,170,255,.075) 1px,transparent 1px),linear-gradient(90deg,rgba(70,170,255,.075) 1px,transparent 1px)!important;background-size:46px 46px!important;-webkit-mask-image:radial-gradient(ellipse 70% 70% at 50% 48%,#000 35%,transparent 85%);mask-image:radial-gradient(ellipse 70% 70% at 50% 48%,#000 35%,transparent 85%)}
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(120,210,255,.035) 0 1px,transparent 1px 3px)}
+body.music-on .grid,body.lyrics-on .grid{opacity:.25!important}
+#frame{position:fixed;inset:10px;pointer-events:none;z-index:0}
+#frame i{position:absolute;width:26px;height:26px;border:0 solid rgba(57,208,255,.7)}
+#frame i:nth-child(1){left:0;top:0;border-left-width:2px;border-top-width:2px}
+#frame i:nth-child(2){right:0;top:0;border-right-width:2px;border-top-width:2px}
+#frame i:nth-child(3){left:0;bottom:0;border-left-width:2px;border-bottom-width:2px}
+#frame i:nth-child(4){right:0;bottom:0;border-right-width:2px;border-bottom-width:2px}
+body.lyrics-on #frame,body:has(.appScreen:not([hidden])) #frame{display:none}
+/* Header: call sign, uptime, and a big clock readout */
+header{font:500 12px var(--mono)!important;letter-spacing:.12em!important;color:rgba(150,215,255,.7)!important;text-transform:uppercase}
+header .mark{font:700 20px var(--hudf)!important;letter-spacing:.42em!important;color:var(--c)!important;text-shadow:0 0 14px rgba(57,208,255,.75)!important}
+header .line{height:1px;background:linear-gradient(90deg,rgba(57,208,255,.5),transparent 70%)!important}
+#uptime{color:var(--ice)}
+#clockBox{display:flex;flex-direction:column;align-items:flex-end;line-height:1}
+header #clock{font:400 30px var(--mono)!important;letter-spacing:.06em;color:var(--ice)!important;text-shadow:0 0 12px rgba(57,208,255,.6)}
+#clockDate{font:400 11.5px var(--mono);letter-spacing:.2em;color:rgba(150,215,255,.7);margin-top:4px}
+#miniBtn{border-radius:2px!important;background:rgba(57,208,255,.08)!important;border:1px solid var(--line)!important;color:var(--c)!important;font:600 11px var(--hudf)!important;letter-spacing:.16em!important;text-transform:uppercase;padding:7px 12px!important}
+#miniBtn:hover{background:rgba(57,208,255,.2)!important;border-color:var(--c)!important}
+#stats{display:flex!important;position:fixed;left:28px;bottom:24px;gap:16px;font:400 11px var(--mono);letter-spacing:.14em;color:rgba(150,215,255,.6);z-index:1}
+#stats b{font-weight:400}#stats #cpu::before{content:"CPU/MEM "}#stats #net::before{content:"LINK "}
+/* HUD boxes */
+#left .panel,#talk.panel,#player.panel{background:linear-gradient(180deg,rgba(8,36,110,.42),rgba(3,14,52,.55))!important;border:1px solid var(--line)!important;border-radius:3px!important;clip-path:none!important;box-shadow:inset 0 0 34px rgba(57,208,255,.06),0 18px 40px rgba(0,0,0,.35)!important;backdrop-filter:blur(6px)!important;-webkit-backdrop-filter:blur(6px)!important}
+#left .panel::before,#left .panel::after,#talk.panel::before,#talk.panel::after,#player.panel::before,#player.panel::after{content:""!important;display:block!important;position:absolute;width:14px;height:14px;pointer-events:none;border:0 solid var(--accent)!important;background:none!important;inset:auto;filter:drop-shadow(0 0 4px var(--accent))}
+#left .panel::before,#talk.panel::before,#player.panel::before{left:-1px;top:-1px;border-left-width:2px!important;border-top-width:2px!important}
+#left .panel::after,#talk.panel::after,#player.panel::after{right:-1px;bottom:-1px;border-right-width:2px!important;border-bottom-width:2px!important}
+#left .panel h2,#talk.panel h2{font:700 12px var(--hudf)!important;letter-spacing:.14em!important;white-space:nowrap;text-transform:uppercase;color:var(--c)!important;padding-bottom:8px;margin-bottom:10px!important;border-bottom:1px solid rgba(70,190,255,.18)}
+#left .panel h2::before,#talk.panel h2::before{content:"";width:6px;height:6px;background:var(--c);box-shadow:0 0 8px var(--c);transform:rotate(45deg);flex:none}
+#stocks .row h2{border-bottom:none!important;margin-bottom:0!important;padding-bottom:0}
+#stocks .mode{white-space:nowrap;font:700 9.5px var(--hudf)!important;letter-spacing:.1em!important;border:1px solid currentColor;padding:3px 7px;border-radius:2px!important;background:none!important}
+#left .note,#talk .note{font:400 11.5px/1.5 var(--mono)!important;letter-spacing:.04em;color:rgba(150,215,255,.62)!important}
+#quotes .row{border-bottom:1px dashed rgba(70,190,255,.16)!important;border-radius:0!important}
+#quotes .sym{font:700 14px var(--hudf)!important;letter-spacing:.14em!important;color:var(--ice)!important}
+#quotes .row>span:nth-child(2){font:400 16px var(--mono)!important;color:#fff}
+#quotes .row>span:last-child{font:700 10.5px var(--hudf)!important;letter-spacing:.14em!important}
+#stocks h4{font:700 10.5px var(--hudf)!important;letter-spacing:.2em!important;text-transform:uppercase;color:rgba(150,215,255,.75)!important}
+#stocks .lb,#botFeed .bt{font:400 12px/1.55 var(--mono)!important}
+.repbtn,#investBtn{border-radius:2px!important;background:rgba(57,208,255,.07)!important;border:1px solid var(--line)!important;color:var(--c)!important;font:600 10.5px var(--hudf)!important;letter-spacing:.08em!important;text-transform:uppercase;white-space:nowrap}
+.repbtn:hover,#investBtn:hover{background:rgba(57,208,255,.2)!important;border-color:var(--c)!important}
+#invest .plan b{font:600 12.5px var(--hudf)!important;letter-spacing:.08em!important}
+#invest .plan .pc{font:400 18px var(--mono)!important}
+#invest .tag{font:600 9.5px var(--hudf)!important;letter-spacing:.14em;border-radius:2px!important}
+/* Conversation */
+#talk #log p{border-radius:2px!important;background:linear-gradient(90deg,rgba(57,208,255,.12),rgba(57,208,255,.04))!important;border-left:2px solid var(--c)!important;color:var(--ice)!important;font-size:14.5px}
+#talk #log p.you{border-left:none!important;border-right:2px solid rgba(255,255,255,.7)!important;background:linear-gradient(270deg,rgba(255,255,255,.12),rgba(255,255,255,.04))!important;color:#fff!important}
+#talk #log p.claude{border-left-color:#d4a27f!important}
+/* The core */
+#hud #core{opacity:0!important}
+#orb{position:absolute;left:14%;top:14%;width:72%;height:72%;pointer-events:none}
+#hud .arc{stroke:var(--accent)!important;filter:drop-shadow(0 0 3px var(--accent))!important}
+#hud .faint{stroke:rgba(110,200,255,.38)!important;opacity:1!important}
+#hud .notch{fill:var(--accent);filter:drop-shadow(0 0 3px var(--accent))}
+#hud .tk{stroke:rgba(150,215,255,.5)}
+#wave{opacity:.55}
+#status{font:700 11px var(--hudf)!important;letter-spacing:.36em!important;color:var(--accent)!important;text-shadow:0 0 10px var(--accent)}
+#statusNice{font:400 12px var(--mono)!important;letter-spacing:.18em!important;text-transform:uppercase;color:rgba(190,230,255,.75)!important}
+#statusNice::before{background:var(--accent)!important;box-shadow:0 0 8px var(--accent)}
+/* Music card on the main page */
+#player.panel{border-radius:3px!important}
+#pArt{border-radius:2px!important}
+/* Command bar */
+#bar{background:linear-gradient(180deg,rgba(8,36,110,.55),rgba(3,14,52,.7))!important;border:1px solid var(--line)!important;border-radius:4px!important;box-shadow:0 0 0 1px rgba(0,0,0,.3),0 0 30px rgba(57,208,255,.12),inset 0 0 24px rgba(57,208,255,.06)!important}
+#bar input{font:400 15px var(--mono)!important;letter-spacing:.04em;color:var(--ice)!important}
+#bar input::placeholder{color:rgba(150,215,255,.5)!important}
+#bar>button,#bar #modelBtn{border-radius:3px!important;background:rgba(57,208,255,.08)!important;border:1px solid var(--line)!important;color:var(--c)!important}
+#bar>button:hover,#bar #modelBtn:hover{background:rgba(57,208,255,.22)!important;border-color:var(--c)!important}
+#bar>button svg{fill:none!important;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;width:21px!important;height:21px!important;filter:drop-shadow(0 0 3px rgba(57,208,255,.6))}
+#bar #send{background:var(--c)!important;color:#021031!important;border-color:var(--c)!important;box-shadow:0 0 16px rgba(57,208,255,.55)}
+#bar #send svg{filter:none}
+#bar #mic.on{background:#ff3b5c!important;border-color:#ff3b5c!important;color:#fff!important}
+/* App icons: one set of glowing line icons */
+.appIcon{background:radial-gradient(circle at 50% 35%,color-mix(in srgb,var(--g1) 30%,transparent),transparent 70%),linear-gradient(170deg,#0a2266,#030c30)!important;border:1px solid color-mix(in srgb,var(--g1) 55%,transparent);border-radius:12px!important;box-shadow:0 0 18px color-mix(in srgb,var(--g1) 25%,transparent),inset 0 0 14px color-mix(in srgb,var(--g1) 18%,transparent)!important}
+.appIcon svg{fill:none!important;stroke:color-mix(in srgb,var(--g1) 45%,#fff);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;width:28px;height:28px;filter:drop-shadow(0 0 4px var(--g1))}
+.asGlyph svg{fill:none!important;stroke:#fff;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#apps{border-radius:6px!important;border:1px solid var(--line)!important;background:linear-gradient(180deg,rgba(8,30,92,.94),rgba(2,10,40,.96))!important}
+#appsTitle{font:700 14px var(--hudf)!important;letter-spacing:.3em!important;text-transform:uppercase;color:var(--c)}
+.appsHead{font:600 10.5px var(--hudf)!important;letter-spacing:.2em!important;text-transform:uppercase;color:rgba(150,215,255,.7)!important}
+.appName{font:500 12px var(--read)!important;color:var(--ice)!important}
+body.lite #frame i,body.lite #hud .notch,body.lite #hud .arc,body.lite .appIcon svg,body.lite #bar>button svg{filter:none!important}
+body.lite body::after{display:none}
 </style>
 </head>
 <body data-state="idle">
 <div id="quiz" hidden role="dialog" aria-label="Song guessing game"><div class="qzTop"><span id="qzRound"></span><span id="qzScore"></span></div><div id="qzArtWrap"><img id="qzArt" alt=""><div id="qzQ">?</div></div><div id="qzMsg">Guess the song!</div><div class="qzBar"><div id="qzTime"></div></div><div class="qzRow"><input id="qzIn" class="asInput" placeholder="Type or say your guess" autocomplete="off" aria-label="Your guess"><button id="qzSkip" class="asBtn" type="button">Skip</button><button id="qzStop" class="asBtn" type="button">Stop</button></div></div>
 <div id="idleCover" aria-hidden="true"><b id="idleTime"></b><span>Clap twice to wake me</span></div>
 <div class="grid"></div>
+<div id="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 <div id="ambient" aria-hidden="true"><img class="b1" alt=""><img class="b2" alt=""><img class="b3" alt=""></div>
-<header><span class="mark">JARVIS</span><span>Online <span id="uptime">00:00:00</span></span><span class="line"></span><button id="miniBtn" title="A small Jarvis that stays on top in the corner of your screen">Mini Jarvis</button><span id="clock"></span></header>
+<header><span class="mark">JARVIS</span><span>Online <span id="uptime">00:00:00</span></span><span class="line"></span><button id="miniBtn" title="A small Jarvis that stays on top in the corner of your screen">Mini Jarvis</button><span id="clockBox"><span id="clock"></span><span id="clockDate"></span></span></header>
 <div id="stats"><b id="cpu">--</b><b id="net">SECURE</b></div>
 
 <aside id="left">
@@ -857,16 +952,16 @@ body.lite .appScreen::before,body.lite .appScreen::after,body.lite .asGlyph{anim
 <main id="center">
   <div id="hud" aria-hidden="true">
     <svg viewBox="0 0 400 400">
-      <circle class="faint" cx="200" cy="200" r="194" stroke-width="1" stroke-dasharray="1.2 9"/>
-      <g class="spin" style="--t:28s"><circle class="arc" cx="200" cy="200" r="180" stroke-width="2.5" stroke-dasharray="210 40 90 40 150 600"/>
-        <circle class="warm" cx="200" cy="200" r="180" stroke-width="5" stroke-dasharray="34 1097" stroke-dashoffset="-260"/></g>
-      <g class="spin rev" style="--t:18s"><circle class="faint" cx="200" cy="200" r="164" stroke-width="7" stroke-dasharray="2 6"/></g>
-      <g class="spin" style="--t:12s"><circle class="arc" cx="200" cy="200" r="146" stroke-width="1.5" stroke-dasharray="60 30 10 30"/></g>
-      <g class="spin rev" style="--t:40s"><circle class="arc" cx="200" cy="200" r="126" stroke-width="12" stroke-dasharray="22.5 4.2" opacity=".35"/></g>
-      <g class="spin" style="--t:7s"><circle class="warm" cx="200" cy="200" r="108" stroke-width="2" stroke-dasharray="80 600"/>
-        <circle class="arc" cx="200" cy="200" r="108" stroke-width="2" stroke-dasharray="80 600" stroke-dashoffset="-340"/></g>
-      <circle class="faint" cx="200" cy="200" r="96" stroke-width="1"/>
+      <line class="tk" x1="396.0" y1="200.0" x2="410.0" y2="200.0" stroke-width="1.5"/><line class="tk" x1="200.0" y1="396.0" x2="200.0" y2="410.0" stroke-width="1.5"/><line class="tk" x1="4.0" y1="200.0" x2="-10.0" y2="200.0" stroke-width="1.5"/><line class="tk" x1="200.0" y1="4.0" x2="200.0" y2="-10.0" stroke-width="1.5"/>
+      <g class="spin rev" style="--t:120s"><circle class="faint" cx="200" cy="200" r="192" stroke-width="1" stroke-dasharray="1 6"/></g>
+      <g class="spin" style="--t:90s"><path class="notch" d="M384.0 200.0 l-6.0 -3.0 l-0.0 6.0z"/><path class="notch" d="M359.3 292.0 l-3.7 -5.6 l-3.0 5.2z"/><path class="notch" d="M292.0 359.3 l-0.4 -6.7 l-5.2 3.0z"/><path class="notch" d="M200.0 384.0 l3.0 -6.0 l-6.0 0.0z"/><path class="notch" d="M108.0 359.3 l5.6 -3.7 l-5.2 -3.0z"/><path class="notch" d="M40.7 292.0 l6.7 -0.4 l-3.0 -5.2z"/><path class="notch" d="M16.0 200.0 l6.0 3.0 l-0.0 -6.0z"/><path class="notch" d="M40.7 108.0 l3.7 5.6 l3.0 -5.2z"/><path class="notch" d="M108.0 40.7 l0.4 6.7 l5.2 -3.0z"/><path class="notch" d="M200.0 16.0 l-3.0 6.0 l6.0 -0.0z"/><path class="notch" d="M292.0 40.7 l-5.6 3.7 l5.2 3.0z"/><path class="notch" d="M359.3 108.0 l-6.7 0.4 l3.0 5.2z"/></g>
+      <circle class="faint" cx="200" cy="200" r="176" stroke-width=".8"/>
+      <g class="spin" style="--t:24s"><circle class="arc" cx="200" cy="200" r="170" stroke-width="2" stroke-dasharray="180 90 60 90 120 528"/></g>
+      <circle class="arc" cx="200" cy="200" r="163" stroke-width="1" opacity=".55"/>
+      <g class="spin rev" style="--t:40s"><circle class="faint" cx="200" cy="200" r="154" stroke-width="5" stroke-dasharray="1.5 6"/></g>
+      <g class="spin" style="--t:9s"><circle class="warm" cx="200" cy="200" r="146" stroke-width="1.5" stroke-dasharray="40 877"/></g>
     </svg>
+    <canvas id="orb"></canvas>
     <div id="core"></div>
     <canvas id="wave" width="800" height="90"></canvas>
   </div>
@@ -1009,16 +1104,16 @@ body.lite .appScreen::before,body.lite .appScreen::after,body.lite .asGlyph{anim
 </section>
 
 <div id="bar">
-  <button id="mic" title="Talk to Jarvis" aria-label="Talk to Jarvis"><svg viewBox="0 0 24 24"><path d="M12 14a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 14zm6-3.5a1 1 0 1 1 2 0A8 8 0 0 1 13 18.4V21h2.5a1 1 0 1 1 0 2h-7a1 1 0 1 1 0-2H11v-2.6A8 8 0 0 1 4 10.5a1 1 0 1 1 2 0 6 6 0 0 0 12 0z"/></svg></button>
-  <button id="appsBtn" type="button" title="Apps" aria-label="Apps" aria-haspopup="true"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="5.5" r="2.2"/><circle cx="12" cy="5.5" r="2.2"/><circle cx="18.5" cy="5.5" r="2.2"/><circle cx="5.5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="18.5" cy="12" r="2.2"/><circle cx="5.5" cy="18.5" r="2.2"/><circle cx="12" cy="18.5" r="2.2"/><circle cx="18.5" cy="18.5" r="2.2"/></svg></button>
-  <div id="apps" hidden role="menu" aria-label="Apps"><div id="appsTitle">Apps</div><div id="appsBody"><div class="appsSec"><div class="appsHead">Music &amp; video</div><div class="appsGrid"><button type="button" class="app" data-app="spotify"><span class="appIcon" style="--g1:#34c759;--g2:#1a8a3a"><svg viewBox="0 0 24 24"><path d="M19 3.5v11.8a3.2 3.2 0 1 1-2-3V7.4l-7 1.6v8.3a3.2 3.2 0 1 1-2-3V6.6a1 1 0 0 1 .8-1l9-2.1A1 1 0 0 1 19 3.5z"/></svg></span><span class="appName">Spotify</span></button><button type="button" class="app" data-app="youtube"><span class="appIcon" style="--g1:#ff3b30;--g2:#c4151c"><svg viewBox="0 0 24 24"><path d="M6 4h12a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4zm4 4.6v6.8a.6.6 0 0 0 .9.5l5.6-3.4a.6.6 0 0 0 0-1l-5.6-3.4a.6.6 0 0 0-.9.5z"/></svg></span><span class="appName">YouTube</span></button></div></div><div class="appsSec"><div class="appsHead">Everyday</div><div class="appsGrid"><button type="button" class="app" data-app="weather"><span class="appIcon" style="--g1:#64d2ff;--g2:#0a84ff"><svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 18 9.5a4.3 4.3 0 0 1-.5 8.5z"/></svg></span><span class="appName">Weather</span></button><button type="button" class="app" data-app="calendar"><span class="appIcon" style="--g1:#ff6b6b;--g2:#e5383b"><svg viewBox="0 0 24 24"><path d="M7 2a1 1 0 0 1 1 1v1h8V3a1 1 0 1 1 2 0v1h1a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h1V3a1 1 0 0 1 1-1zm13 8H4v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1zM7 12h3v3H7z"/></svg></span><span class="appName">Calendar</span></button><button type="button" class="app" data-app="charts"><span class="appIcon" style="--g1:#30d158;--g2:#0f7a35"><svg viewBox="0 0 24 24"><path d="M4 19h16a1 1 0 1 1 0 2H3a1 1 0 0 1-1-1V4a1 1 0 1 1 2 0zm2.3-4.7 4-4a1 1 0 0 1 1.4 0l2.3 2.3 4.3-4.3a1 1 0 0 1 1.4 1.4l-5 5a1 1 0 0 1-1.4 0L11 12.4l-3.3 3.3a1 1 0 0 1-1.4-1.4z"/></svg></span><span class="appName">Charts</span></button></div></div><div class="appsSec"><div class="appsHead">Games</div><div class="appsGrid"><button type="button" class="app" data-app="chess"><span class="appIcon" style="--g1:#30d158;--g2:#1d6b3a"><svg viewBox="0 0 24 24"><path d="M9 3.5c3.6-.9 7.5 1.7 8.4 6.6.4 2.4.3 5 .1 7.4H8.3c.1-1.7.8-2.9 2.1-3.9l1.3-1-1.4.3a3.3 3.3 0 0 1-3.2-1.1L6 10.5l2.7-3-.2-2.4zM7 19h11.5a1 1 0 1 1 0 2H7a1 1 0 1 1 0-2z"/></svg></span><span class="appName">Chess</span></button></div></div><div class="appsSec"><div class="appsHead">Create &amp; play</div><div class="appsGrid"><button type="button" class="app" data-app="script"><span class="appIcon" style="--g1:#ff375f;--g2:#bf1a4a"><svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1.5V8h4.5zM8 12a1 1 0 1 0 0 2h8a1 1 0 1 0 0-2zm0 4a1 1 0 1 0 0 2h5a1 1 0 1 0 0-2z"/></svg></span><span class="appName">Script helper</span></button><button type="button" class="app" data-app="quiz"><span class="appIcon" style="--g1:#bf5af2;--g2:#5e5ce6"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 4.5c-2 0-3.5 1.3-3.6 3.1a1 1 0 0 0 2 .1c0-.7.7-1.2 1.6-1.2 1 0 1.6.6 1.6 1.3 0 .6-.3 1-1.2 1.5-1 .6-1.4 1.3-1.4 2.4v.3a1 1 0 0 0 2 0v-.3c0-.4.2-.6.9-1 1.2-.7 1.7-1.6 1.7-2.9 0-1.9-1.6-3.3-3.6-3.3zm0 9.5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z"/></svg></span><span class="appName">Song quiz</span></button><button type="button" class="app" data-app="puzzles"><span class="appIcon" style="--g1:#ff9f0a;--g2:#ff375f"><svg viewBox="0 0 24 24"><path d="M10 3a2 2 0 0 1 4 0v1h3a1 1 0 0 1 1 1v3h1a2 2 0 0 1 0 4h-1v3a1 1 0 0 1-1 1h-3v-1a2 2 0 0 0-4 0v1H7a1 1 0 0 1-1-1v-3h1a2 2 0 0 0 0-4H6V5a1 1 0 0 1 1-1h3z"/></svg></span><span class="appName">Chess puzzles</span></button></div></div><div class="appsSec"><div class="appsHead">Money</div><div class="appsGrid"><button type="button" class="app" data-app="money"><span class="appIcon" style="--g1:#30d158;--g2:#0a7d3b"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm1 4h-2v1.1c-1.7.3-2.9 1.5-2.9 3 0 1.9 1.6 2.6 3.4 3l.6.2c1.2.3 1.6.6 1.6 1.2 0 .6-.6 1.1-1.7 1.1-1.1 0-1.9-.5-2.1-1.4l-2 .5c.3 1.5 1.5 2.5 3.1 2.8V18h2v-1.1c1.8-.3 2.9-1.5 2.9-3.1 0-1.9-1.5-2.6-3.3-3l-.7-.2c-1.1-.3-1.6-.5-1.6-1.1 0-.5.5-1 1.5-1s1.6.4 1.8 1.1l2-.5c-.3-1.3-1.3-2.2-2.6-2.5z"/></svg></span><span class="appName">Money ideas</span></button></div></div></div></div>
+  <button id="mic" title="Talk to Jarvis" aria-label="Talk to Jarvis"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11.5" rx="3"/><path d="M5.5 11.2a6.5 6.5 0 0 0 13 0M12 17.7V21M8.7 21h6.6"/></svg></button>
+  <button id="appsBtn" type="button" title="Apps" aria-label="Apps" aria-haspopup="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.3"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.3"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.3"/><path d="M16.75 13.5v6.5M13.5 16.75H20"/></svg></button>
+  <div id="apps" hidden role="menu" aria-label="Apps"><div id="appsTitle">Apps</div><div id="appsBody"><div class="appsSec"><div class="appsHead">Music &amp; video</div><div class="appsGrid"><button type="button" class="app" data-app="spotify"><span class="appIcon" style="--g1:#34c759;--g2:#1a8a3a"><svg viewBox="0 0 24 24"><path d="M9 18.5V6.2l10-2.2v12.4"/><circle cx="6.5" cy="18.5" r="2.5"/><circle cx="16.5" cy="16.4" r="2.5"/><path d="M9 9.5l10-2.2"/></svg></span><span class="appName">Spotify</span></button><button type="button" class="app" data-app="youtube"><span class="appIcon" style="--g1:#ff3b30;--g2:#c4151c"><svg viewBox="0 0 24 24"><rect x="2.8" y="5.2" width="18.4" height="13.6" rx="3.2"/><path d="M10.2 9.2v5.6l4.8-2.8z"/></svg></span><span class="appName">YouTube</span></button></div></div><div class="appsSec"><div class="appsHead">Everyday</div><div class="appsGrid"><button type="button" class="app" data-app="weather"><span class="appIcon" style="--g1:#64d2ff;--g2:#0a84ff"><svg viewBox="0 0 24 24"><path d="M7.2 19h9.6a3.6 3.6 0 0 0 .5-7.2 5.2 5.2 0 0 0-10-1.2A4.3 4.3 0 0 0 7.2 19z"/><path d="M16.5 3.5v1.6M20.3 5.6l-1.1 1.1M21.8 9.6h-1.6"/></svg></span><span class="appName">Weather</span></button><button type="button" class="app" data-app="calendar"><span class="appIcon" style="--g1:#ff6b6b;--g2:#e5383b"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.2"/><path d="M3.5 10h17M8 3v4M16 3v4M7.5 13.8h2.5M11 13.8h2.5M14.5 13.8H17M7.5 17h2.5M11 17h2.5"/></svg></span><span class="appName">Calendar</span></button><button type="button" class="app" data-app="charts"><span class="appIcon" style="--g1:#30d158;--g2:#0f7a35"><svg viewBox="0 0 24 24"><path d="M3.5 3.5v17h17"/><path d="M6.5 15.5l4-4.5 3.2 2.8 5.8-6.6"/><path d="M15.8 7.2h3.7v3.7"/></svg></span><span class="appName">Charts</span></button></div></div><div class="appsSec"><div class="appsHead">Games</div><div class="appsGrid"><button type="button" class="app" data-app="chess"><span class="appIcon" style="--g1:#30d158;--g2:#1d6b3a"><svg viewBox="0 0 24 24"><path d="M6.5 20.5h11"/><path d="M8 20.5c.2-2.6 1.4-4 3-5.4l-2.6.2-1.6-1.8 2.9-4.6V5.4l1.9 1.4c3.8.5 5.9 3.6 5.9 7.6v6.1"/><circle cx="11.6" cy="9.4" r=".7"/></svg></span><span class="appName">Chess</span></button></div></div><div class="appsSec"><div class="appsHead">Create &amp; play</div><div class="appsGrid"><button type="button" class="app" data-app="script"><span class="appIcon" style="--g1:#ff375f;--g2:#bf1a4a"><svg viewBox="0 0 24 24"><path d="M14 3.5H7.2a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9.6a2 2 0 0 0 2-2V8.3z"/><path d="M14 3.5v4.8h4.8M8.6 12.4h6.8M8.6 15.8h4.2"/></svg></span><span class="appName">Script helper</span></button><button type="button" class="app" data-app="quiz"><span class="appIcon" style="--g1:#bf5af2;--g2:#5e5ce6"><svg viewBox="0 0 24 24"><path d="M4 11.5v3M7.3 8.5v9M10.6 6v14"/><path d="M14.3 9.2a3.2 3.2 0 1 1 3.9 3.1c-.8.2-1.2.8-1.2 1.6v.6"/><path d="M17 18.6v.1"/></svg></span><span class="appName">Song quiz</span></button><button type="button" class="app" data-app="puzzles"><span class="appIcon" style="--g1:#ff9f0a;--g2:#ff375f"><svg viewBox="0 0 24 24"><path d="M10 5.6a2 2 0 0 1 4 0V7h4.5v4.3h-1.3a2 2 0 0 0 0 4h1.3v4.2H14v-1.3a2 2 0 0 0-4 0v1.3H5.5v-4.2h1.3a2 2 0 0 0 0-4H5.5V7H10z"/></svg></span><span class="appName">Chess puzzles</span></button></div></div><div class="appsSec"><div class="appsHead">Money</div><div class="appsGrid"><button type="button" class="app" data-app="money"><span class="appIcon" style="--g1:#30d158;--g2:#0a7d3b"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M14.7 9.3c-.4-1-1.4-1.6-2.7-1.6-1.5 0-2.6.8-2.6 2 0 2.8 5.5 1.5 5.5 4.3 0 1.2-1.2 2.1-2.9 2.1-1.3 0-2.4-.6-2.8-1.7M12 6v1.6M12 16.3V18"/></svg></span><span class="appName">Money ideas</span></button></div></div></div></div>
   <button id="modelBtn" type="button" title="Who answers" aria-haspopup="true"></button>
   <div id="modelMenu" hidden role="menu">
     <div id="modelRow"><button type="button" class="mTile m-jarvis" data-model="jarvis" title="Jarvis" aria-label="Jarvis"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.6"/></svg></button><button type="button" class="mTile m-haiku" data-model="haiku" title="Claude Haiku" aria-label="Claude Haiku"><svg viewBox="0 0 24 24"><path d="M13.2 2.5 5 13.4h5.6L9.4 21.5l8.6-11.2h-5.7z"/></svg></button><button type="button" class="mTile m-sonnet" data-model="sonnet" title="Claude Sonnet" aria-label="Claude Sonnet"><svg viewBox="0 0 24 24"><path d="M12 2.5c.6 4.6 2.9 6.9 7.5 7.5-4.6.6-6.9 2.9-7.5 7.5-.6-4.6-2.9-6.9-7.5-7.5 4.6-.6 6.9-2.9 7.5-7.5zM18.5 15.5c.3 1.9 1.1 2.7 3 3-1.9.3-2.7 1.1-3 3-.3-1.9-1.1-2.7-3-3 1.9-.3 2.7-1.1 3-3z"/></svg></button><button type="button" class="mTile m-opus" data-model="opus" title="Claude Opus" aria-label="Claude Opus"><svg viewBox="0 0 24 24"><path d="M7.5 3.5h9l4.5 5.6L12 20.5 3 9.1zm1.1 2-2 3h3.5l1.3-3zm4.6 0 1.3 3h3.5l-2-3zm-1.2.6-1.1 2.4h2.2zM6 10.5l4.7 6-1.6-6zm5.2 0L12 16l.8-5.5zm3.7 0-1.6 6 4.7-6z"/></svg></button><span class="mSep"></span><button type="button" class="mTile m-new" data-model="new" title="New chat with Claude" aria-label="New chat"><svg viewBox="0 0 24 24"><path d="M5 4h8a1 1 0 1 1 0 2H6v12h12v-7a1 1 0 1 1 2 0v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm13.3-.7a1.6 1.6 0 0 1 2.3 2.3l-8.1 8.1-3.2.9.9-3.2z"/></svg></button></div>
     <div id="modelInfo"><b id="modelName"></b><span id="modelDesc"></span></div>
   </div>
   <input id="text" placeholder="Ask anything, like 'how are my investments doing'" autocomplete="off" aria-label="Message to Jarvis">
-  <button id="send" title="Send" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 3.5a1 1 0 0 1 .7.3l6 6a1 1 0 1 1-1.4 1.4L13 6.9V20a1 1 0 1 1-2 0V6.9l-4.3 4.3a1 1 0 0 1-1.4-1.4l6-6a1 1 0 0 1 .7-.3z"/></svg></button>
+  <button id="send" title="Send" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19.5v-15M6 10.5l6-6 6 6"/></svg></button>
 </div>
 
 <script>
@@ -1034,6 +1129,7 @@ body.lite .appScreen::before,body.lite .appScreen::after,body.lite .asGlyph{anim
   setInterval(() => {
     const d = new Date();
     $('clock').textContent = d.toLocaleTimeString();
+    $('clockDate').textContent = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }).toUpperCase();
     const s = Math.floor((Date.now() - start) / 1000);
     const p = n => String(n).padStart(2, '0');
     $('uptime').textContent = `${p(Math.floor(s/3600))}:${p(Math.floor(s%3600/60))}:${p(s%60)}`;
@@ -1093,6 +1189,57 @@ body.lite .appScreen::before,body.lite .appScreen::after,body.lite .asGlyph{anim
     requestAnimationFrame(drawWave);
   }
   drawWave();
+
+  // The core: a slowly turning cloud of light points. It swells and brightens with Jarvis's voice and your mic,
+  // spins faster while thinking, and takes the colour of what Jarvis is doing (or the song's cover).
+  const orb = $('orb'), octx = orb && orb.getContext ? orb.getContext('2d') : null;
+  let orbPts = null, orbLast = 0, orbRot = 0, orbCol = [57, 208, 255], orbColAt = 0;
+  function orbInit(n) {
+    orbPts = [];
+    const ga = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < n; i++) {
+      const y = 1 - (i + .5) / n * 2, r = Math.sqrt(1 - y * y), th = i * ga, d = Math.cbrt(Math.random()) * (.55 + .45 * Math.random());
+      orbPts.push([Math.cos(th) * r * d, y * d, Math.sin(th) * r * d, Math.random() * 6.28]);
+    }
+  }
+  function drawOrb(ts = 0) {
+    if (standby || !octx) return;
+    const lite = document.body.classList.contains('lite');
+    if (document.hidden || document.body.classList.contains('inactive') || ts - orbLast < (lite ? 66 : 33)) { requestAnimationFrame(drawOrb); return; }
+    const dt = Math.min(100, ts - orbLast); orbLast = ts;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5), size = Math.round(orb.clientWidth * dpr);
+    if (size < 10) { requestAnimationFrame(drawOrb); return; }
+    if (orb.width !== size) { orb.width = orb.height = size; }
+    const n = lite ? 380 : 1100; if (!orbPts || orbPts.length !== n) orbInit(n);
+    if (ts - orbColAt > 400) {
+      orbColAt = ts; octx.fillStyle = '#39d0ff';
+      try { octx.fillStyle = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#39d0ff'; } catch {}
+      const m = String(octx.fillStyle).match(/^#(..)(..)(..)$/); if (m) orbCol = [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+    }
+    const st = pageBody.dataset.state, spd = st === 'thinking' ? 3 : st === 'speaking' ? 1.7 : st === 'listening' ? 1.4 : 1;
+    orbRot += dt * .00016 * spd;
+    const L = speaking ? .35 + level * .65 : level * .7, W = size, c = W / 2, R = W * .36 * (1 + L * .14);
+    octx.clearRect(0, 0, W, W);
+    octx.globalCompositeOperation = 'lighter';
+    const [r, g, b] = orbCol;
+    const glow = octx.createRadialGradient(c, c, 0, c, c, R * 1.05);
+    glow.addColorStop(0, `rgba(255,255,255,${.55 + L * .35})`); glow.addColorStop(.18, `rgba(${r},${g},${b},${.5 + L * .3})`); glow.addColorStop(1, `rgba(${r},${g},${b},0)`);
+    octx.fillStyle = glow; octx.beginPath(); octx.arc(c, c, R * 1.05, 0, 6.29); octx.fill();
+    octx.fillStyle = `rgb(${Math.min(255, r + 70)},${Math.min(255, g + 40)},${Math.min(255, b + 20)})`;
+    const cs = Math.cos(orbRot), sn = Math.sin(orbRot), tc = Math.cos(.38), tsn = Math.sin(.38), t = ts * .004, dot = (lite ? 2 : 1.6) * dpr;
+    for (const p of orbPts) {
+      const wob = 1 + L * .18 * Math.sin(p[3] + t);
+      let x = p[0] * cs + p[2] * sn, z = -p[0] * sn + p[2] * cs, y = p[1];
+      const y2 = y * tc - z * tsn; z = y * tsn + z * tc;
+      const s = (z + 1) / 2;
+      octx.globalAlpha = .12 + .7 * s * s;
+      const d = dot * (.6 + s);
+      octx.fillRect(c + x * R * wob - d / 2, c + y2 * R * wob - d / 2, d, d);
+    }
+    octx.globalAlpha = 1; octx.globalCompositeOperation = 'source-over';
+    requestAnimationFrame(drawOrb);
+  }
+  drawOrb();
 
   // A British voice that lives on this computer starts talking right away. Google's online voice sounds similar
   // but waits on the internet first. "Use the Google voice" switches back, "use the fast voice" undoes that.
