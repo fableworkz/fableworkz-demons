@@ -29,7 +29,9 @@ test('everyday trading questions get plain answers', () => {
   assert.match(answer('what are the bots holding', s), /^My top bot is holding nothing right now, it is waiting\. Right now 2 of my 3 bots own some stock\./);
   assert.match(answer('how much money did they make', s), /The best one has \$10,040\.00 now\. All 3 together are about even\./);
   assert.match(answer('what is paper trading', s), /^Paper trading means practice/);
-  assert.match(answer('what can you do', s), /how is paper trading going/);
+  assert.match(answer('what can you do', s), /how are the practice bots doing/);
+  assert.equal(answer('help me write an essay about dogs', s), null, 'a real question is not the help list');
+  assert.match(answer("what's new", s), /New lately/);
   assert.equal(answer('tell me about dinosaurs', s), null);
   assert.match(answer('how is paper trading going', null), /isn't running/);
   assert.match(answer('how is paper trading going', { ...s, marketOpen: false }), /market is closed, so there are no live practice trades/);

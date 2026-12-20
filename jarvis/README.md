@@ -304,8 +304,12 @@ Jarvis can have Claude Code make chess-style scene breakdown videos on this PC.
 
 1. Say "make a breakdown video". The first time, Jarvis makes a Breakdowns folder in your Documents, with a CLAUDE.md that describes the format (change it to change the style).
 2. Make a folder inside Breakdowns for each video and put the clip in it. Notes for that video can go in notes.txt.
-3. Say "make a breakdown video" (or "make a breakdown of dexter and keep it under a minute"). Jarvis asks first, with Yes and No in the corner. After your Yes, Claude Code builds it in that folder and saves it as <folder>_FINAL.mp4. The bar at the top shows it's working, and Jarvis tells you when it's done.
+3. Say "make a breakdown video" (or "make a breakdown of dexter and keep it under a minute"). Jarvis asks first, with Yes and No in the corner. After your Yes, Claude Code builds it in that folder and saves it as <folder>_FINAL.mp4. The bar at the top shows which step Claude Code is on (like "Timing the words" or "Mixing the audio"), and Jarvis tells you when it's done.
 4. "Play my breakdown" opens it. "Change the breakdown for dexter so the narration is faster" picks up the same Claude Code conversation in that folder.
 
 While it works, Claude Code may read and write files in that folder, run ffmpeg and Python, and download its narration voice. It's told not to install software, delete files or post anything; posting is yours. The video tools need to be on this PC first: ffmpeg (`winget install Gyan.FFmpeg`), Python, and `py -m pip install pillow numpy piper-tts faster-whisper`. Before asking you, Jarvis checks these are installed and names anything missing. Tools you install while Jarvis is running are found without restarting it. Jarvis's own keys (like the practice trading account) are kept out of Claude Code's work in your folders. If Claude Code is in the middle of a video or a project task, "update yourself" waits and tells you; "update anyway" updates now. Set BREAKDOWN_DIR to use another folder and BREAKDOWN_MODEL to pick the Claude model (sonnet by default).
+
+## Help
+
+"What can you do" gives a short tour of things to try, and "what's new" tells you the latest additions.
 

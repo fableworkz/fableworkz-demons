@@ -29,17 +29,21 @@ function holdingWords(h = {}) {
   return parts.length ? parts.join(' and ') : 'nothing right now, it is waiting';
 }
 
-export const HELP = 'You can ask me things like: how is paper trading going, what is NVDA at, which bot is winning, what are the bots holding, ' +
-  'how much money did they make, how are my investments doing, or read today\'s report. I can also do the lights, like "make my room blue", ' +
-  'set timers, like "remind me in 10 minutes to check the oven", price alerts, like "tell me when NVDA goes above 200",  quick math, and remembering things, like "remember that my favorite color is blue". Say "status check" to hear what\'s working.';
+export const HELP = 'Here are some things to try. Your room: "brighten my lights", "make my room blue", "clap test". Music: "play Blinding Lights". ' +
+  'Stocks: "how are the practice bots doing", "should I hold Anthropic", "add Apple to my watchlist". Your work: "list my projects", "how\'s my jarvis project going", "make a breakdown video". ' +
+  'Every day stuff: "remind me in 10 minutes to check the oven", "tell me when NVDA goes above 200", "remember that my favorite color is blue". ' +
+  'While I talk you can cut in with "Jarvis" or "wait", and "thanks" ends the chat. Say "what\'s new" to hear the latest, or "status check" to hear what\'s working.';
+export const WHATS_NEW = 'New lately: I give you a heads up when my read on your stocks changes, and you can keep a watchlist. I can work with your Claude Code projects and make breakdown videos, after your Yes. ' +
+  'You can cut me off mid-sentence, I notice when you\'re done talking, claps are more reliable, "brighten my lights" works, and the practice bots keep practicing all weekend.';
 
 // Returns a reply, or null when the question is not about trading or stocks.
 export function answer(text, s) {
   const t = tidy(text);
   if (!t) return null;
-  if (has(t, /\b(what can you (do|say)|help me|help|what do i say|what can i (ask|say))\b/)) return HELP;
+  if (has(t, /^(?:(?:hey )?jarvis )?(?:help|help me|what can you (?:do|say|help with)|what do i say|what can i (?:ask|say)(?: you)?|what are your commands|show me what you can do)(?: jarvis)?$/)) return HELP; // "help me write an essay" is a real question, not this
+  if (has(t, /^(?:what'?s|what is|anything) new(?: with you| in jarvis| lately)?$|^what did you (?:add|change|learn)(?: lately| today)?$/)) return WHATS_NEW;
   if (has(t, /\bwhat (is|does) (a |the )?(paper trading|practice money|practice bots?)\b|\bpaper trading mean\b/))
-    return 'Paper trading means practice. I have 8 practice bots. Each one gets $10,000 of pretend money and buys and sells on real prices, ' +
+    return `Paper trading means practice. I have ${s && s.leaderboard && s.leaderboard.length ? s.leaderboard.length : 'a team of'} practice bots. Each one` + ' gets $10,000 of pretend money and buys and sells on real prices, ' +
       'so we can see what works without risking anything. No real money moves unless you click yes on a trade idea.';
 
   // Long-term practice investing, separate from the day-trading bots

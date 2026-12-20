@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { parseBreakdown, breakdownManager, listVideos, breakdownArgs } from '../breakdowns.js';
+import { parseBreakdown, breakdownManager, listVideos, breakdownArgs, readStep } from '../breakdowns.js';
 
 test('parses what you say about breakdown videos', () => {
   assert.deepEqual(parseBreakdown('make a breakdown video'), { act: 'make', name: null, notes: '' });
@@ -21,7 +21,7 @@ test('parses what you say about breakdown videos', () => {
 function fakeSpawn(calls, { reply = 'Made a 70 second video.', makeFile = null } = {}) {
   return (cmd, args, opts) => {
     const c = new EventEmitter(); c.stdout = new EventEmitter(); c.stdin = new EventEmitter(); c.kill = () => {}; c.unref = () => {};
-    c.stdin.end = s => { calls.push({ cmd, args, opts, input: s }); setTimeout(() => { if (makeFile) fs.writeFileSync(makeFile(opts.cwd), 'x'); c.stdout.emit('data', reply); c.emit('close', 0); }, 5); };
+    c.stdin.end = s => { calls.push({ cmd, args, opts, input: s }); setTimeout(() => { if (makeFile) fs.writeFileSync(makeFile(opts.cwd), 'x'); c.stdout.emit('data', JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'TodoWrite', input: { todos: [{ content: 'Time the words', status: 'completed' }, { content: 'Draw the cards', activeForm: 'Drawing the cards', status: 'in_progress' }] } }] } }) + '\n' + JSON.stringify({ type: 'result', result: reply }) + '\n'); c.emit('close', 0); }, 5); };
     if (!String(cmd).startsWith('claude')) calls.push({ cmd, args });
     return c;
   };
@@ -75,4 +75,15 @@ test('missing video tools are named before anything starts', async () => {
   const seen = [];
   const miss = await missingTools({ platform: 'win32', exec: async (cmd, args) => { seen.push([cmd, ...args].join(' ')); return !/faster_whisper|piper/.test(args.join(' ')); } });
   assert.deepEqual(miss, ['faster-whisper', 'piper-tts']);
+});
+
+test('the bar at the top follows what Claude Code is doing', () => {
+  const st = { done: 0, total: 0, what: '', final: '' };
+  readStep(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'ffmpeg -i clip.mp4 x.mkv' } }] } }), st);
+  assert.equal(st.what, 'Cutting and joining the video');
+  readStep(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'TodoWrite', input: { todos: [{ content: 'a', status: 'completed' }, { content: 'b', status: 'completed' }, { content: 'Mix the audio', activeForm: 'Mixing the audio', status: 'in_progress' }, { content: 'd', status: 'pending' }] } }] } }), st);
+  assert.deepEqual([st.done, st.total, st.what], [2, 4, 'Mixing the audio']);
+  readStep('not json', st);
+  readStep(JSON.stringify({ type: 'result', result: 'Made it. 72 seconds.' }), st);
+  assert.equal(st.final, 'Made it. 72 seconds.');
 });

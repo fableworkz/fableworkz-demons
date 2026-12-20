@@ -69,7 +69,7 @@ const q = a => /[\s()&|<>^,*]/.test(a) ? `"${a}"` : a; // fixed words only, quot
 export const BREAKDOWN_ALLOWED = 'Read,Glob,Grep,LS,Edit,Write,MultiEdit,TodoWrite,Bash(ffmpeg:*),Bash(ffprobe:*),Bash(python:*),Bash(py:*),Bash(python3:*),Bash(mkdir:*),Bash(dir:*),Bash(ls:*)';
 export const BREAKDOWN_DENIED = 'WebSearch,WebFetch,Bash(python -m pip:*),Bash(py -m pip:*),Bash(python3 -m pip:*),Bash(pip:*),Bash(pip3:*),Bash(winget:*),Bash(rm:*),Bash(del:*),Bash(rmdir:*),Bash(curl:*),Bash(git push:*)';
 export function breakdownArgs({ model = 'sonnet', resume = false } = {}) {
-  return ['-p', '--model', model, '--output-format', 'text', '--max-turns', '250', '--permission-mode', 'acceptEdits',
+  return ['-p', '--model', model, '--output-format', 'stream-json', '--verbose', '--max-turns', '250', '--permission-mode', 'acceptEdits',
     ...(resume ? ['--continue'] : []), '--allowedTools', ...BREAKDOWN_ALLOWED.split(','), '--disallowedTools', ...BREAKDOWN_DENIED.split(',')]; // one rule per word, so a rule with a space stays whole
 }
 
@@ -83,6 +83,28 @@ export async function missingTools({ platform = process.platform, env = process.
   for (const [mod, name] of [['PIL', 'pillow'], ['numpy', 'numpy'], ['faster_whisper', 'faster-whisper']]) if (!(await exec('py', ['-c', `import ${mod}`]))) miss.push(name);
   if (!(await exec('py', ['-c', 'import importlib.util as u, sys; sys.exit(0 if (u.find_spec("piper_tts") or u.find_spec("piper")) else 1)']))) miss.push('piper-tts');
   return miss;
+}
+
+// Claude Code's live log (one JSON object per line): what step it's on, for the bar at the top, and its last words.
+export function readStep(line, st = { done: 0, total: 0, what: '', final: '' }) {
+  let d; try { d = JSON.parse(line); } catch { return st; }
+  if (d.type === 'result') { if (typeof d.result === 'string') st.final = d.result; return st; }
+  if (d.type !== 'assistant' || !d.message || !Array.isArray(d.message.content)) return st;
+  for (const c of d.message.content) {
+    if (c.type === 'text' && c.text && c.text.trim()) st.lastText = c.text.trim();
+    if (c.type !== 'tool_use' || !c.input) continue;
+    const i = c.input;
+    if (c.name === 'TodoWrite' && Array.isArray(i.todos) && i.todos.length) {
+      st.total = i.todos.length; st.done = i.todos.filter(t => t.status === 'completed').length;
+      const now = i.todos.find(t => t.status === 'in_progress');
+      if (now) st.what = String(now.activeForm || now.content || '').slice(0, 80);
+    } else if (!st.total) {
+      const cmd = String(i.command || '');
+      st.what = c.name === 'Bash' ? (/ffmpeg|ffprobe/.test(cmd) ? 'Cutting and joining the video' : /whisper/i.test(cmd) ? 'Timing the words' : /piper/i.test(cmd) ? 'Recording the narration' : /py|python/.test(cmd) ? 'Running a script' : 'Working')
+        : /^(Write|Edit|MultiEdit)$/.test(c.name) ? `Writing ${path.basename(String(i.file_path || 'a file'))}` : /^(Read|Glob|Grep|LS)$/.test(c.name) ? 'Looking through the folder' : st.what;
+    }
+  }
+  return st;
 }
 
 export function breakdownManager({ env = {}, home = os.homedir(), platform = process.platform, spawnFn = spawn, envFn = () => workEnv(process.env, { platform }), toolsFn = () => missingTools({ platform, env: envFn() }), progress = null, onDone = null, timeoutMs = 3 * 3600000 } = {}) {
@@ -151,15 +173,23 @@ export function breakdownManager({ env = {}, home = os.homedir(), platform = pro
         'End with two or three plain sentences for the user, out loud: what you made, how long it is, and anything you were unsure of. No markdown.',
       ].join('\n');
       const finish = (say, ok) => { job = null; if (progress) progress.end('breakdown', ok ? 'Done' : 'Stopped'); if (onDone) onDone({ project: vid.name, say, ok }); };
-      let out = '', child, ended = false;
+      let out = '', buf = '', child, ended = false; const st = { done: 0, total: 0, what: '', final: '' };
       try { child = run(breakdownArgs({ model: env.BREAKDOWN_MODEL || 'sonnet', resume: change }), { cwd: vid.path, stdio: ['pipe', 'pipe', 'ignore'], env: envFn() }); }
       catch { finish("The breakdown couldn't start: I can't find Claude Code on this computer.", false); return { say: "I can't find Claude Code on this computer." }; }
       const timer = setTimeout(() => { try { child.kill(); } catch {} }, timeoutMs);
       child.on('error', () => { if (ended) return; ended = true; clearTimeout(timer); finish("The breakdown couldn't start: I can't find Claude Code on this computer.", false); });
-      child.stdout.on('data', d => { out += d; });
+      child.stdout.on('data', d => {
+        out = (out + d).slice(-20000); buf += d; let i;
+        while ((i = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, i); buf = buf.slice(i + 1);
+          const before = `${st.done}/${st.total}/${st.what}`; readStep(line, st);
+          if (progress && `${st.done}/${st.total}/${st.what}` !== before) progress.set('breakdown', { label: `Breakdown: ${vid.name}`, done: st.done, total: Math.max(1, st.total), what: st.what || 'Building the video' });
+        }
+      });
       child.on('close', code => {
         if (ended) return; ended = true; clearTimeout(timer);
-        const said = out.replace(/\*\*|__|`/g, '').replace(/^#+\s*/gm, '').trim();
+        if (buf.trim()) readStep(buf, st);
+        const said = String(st.final || st.lastText || '').replace(/\*\*|__|`/g, '').replace(/^#+\s*/gm, '').trim();
         let made = null; try { made = fs.readdirSync(vid.path).find(f => OUTPUT.test(f)); } catch {}
         if (code === 0 && said) finish(`The ${vid.name} breakdown ${made ? 'is ready' : 'stopped'}. ${said.split('\n').filter(Boolean).slice(-4).join(' ')}${made ? ' Say "play my breakdown" to watch it. Posting it is yours.' : ''}`, !!made);
         else finish(`The ${vid.name} breakdown stopped. ${/limit/i.test(out) ? "Your Claude plan's usage limit is reached for now." : 'Claude Code ran into a problem.'}`, false);
