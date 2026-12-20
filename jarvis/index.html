@@ -491,17 +491,52 @@
   @keyframes artFloat { from { transform: translateY(-50%) scale(1); } to { transform: translateY(-51.5%) scale(1.02); } }
   @media (max-width: 1100px) { body.stage-on.has-art:not(.video-on) #stArt { display: none; } body.stage-on.has-art:not(.video-on) #stView { margin-right: 0; } }
   body.lite #stArt { animation: none !important; }
-  /* A new song: a light sweep crosses the stage, the cover flips in, and the title and artist slide up out of a glow. */
-  #stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 3;
-    background: linear-gradient(100deg, transparent 0 42%, color-mix(in srgb, var(--cover, #5ac8fa) 55%, transparent) 49%, rgba(255,255,255,.55) 50%, color-mix(in srgb, var(--cover, #5ac8fa) 55%, transparent) 51%, transparent 58% 100%);
-    transform: translateX(-60%); }
-  #stage.song-in::after { animation: songSweep 1s cubic-bezier(.5,0,.2,1) both; }
-  #stage.song-in #stArt { animation: artFlip .9s cubic-bezier(.2,.9,.25,1) both !important; }
-  #stage.song-in #stTitle, #stage.song-in #stArtist { animation: titleUp .8s cubic-bezier(.2,.9,.25,1) both; }
-  #stage.song-in #stArtist { animation-delay: .12s; }
-  @keyframes songSweep { 0% { opacity: 0; transform: translateX(-60%); } 15% { opacity: 1; } 100% { opacity: 0; transform: translateX(60%); } }
-  @keyframes artFlip { from { opacity: 0; transform: translateY(-50%) perspective(900px) rotateY(-75deg) scale(.85); filter: blur(6px) brightness(1.6); } to { opacity: 1; transform: translateY(-50%) perspective(900px) rotateY(0) scale(1); filter: none; } }
-  @keyframes titleUp { from { opacity: 0; transform: translateY(18px); letter-spacing: .2em; text-shadow: 0 0 24px var(--cover, #5ac8fa); } to { opacity: 1; transform: none; } }
+  /* A new song, in one of three styles (say "transition style particles", "hologram" or "warp"). About 1.1 seconds, and only
+     transforms, opacity and clip-path, so the graphics card does the work. The cover itself switches about 0.38 s in. */
+  #stFx, #stScan { display: none; position: absolute; right: 6px; top: calc(50% + 20px); width: var(--artW); aspect-ratio: 1; transform: translateY(-50%); pointer-events: none; z-index: 4; border-radius: 20px; }
+  body.stage-on.has-art:not(.video-on) #stage.song-in #stFx, body.stage-on.has-art:not(.video-on) #stage.song-in #stScan { display: block; }
+  @media (max-width: 1100px) { #stFx, #stScan { display: none !important; } }
+  /* Particles: the old cover breaks into pieces that fly off, and the new one flies together (drawn on #stFx). */
+  #stage.song-in.tx-particles #stArt { opacity: 0 !important; animation: none !important; }
+  /* Hologram: the old cover glitches with a colour split, then the new one is scanned in from the top under a bright line. */
+  #stage.song-in.tx-hologram #stArt { animation: holoArt 1.1s linear both !important; }
+  #stage.song-in.tx-hologram #stScan { overflow: hidden; }
+  #stage.song-in.tx-hologram #stScan::before { content: ""; position: absolute; left: -4%; right: -4%; height: 3px; top: 0;
+    background: linear-gradient(90deg, transparent, var(--cover, #5ac8fa), #fff, var(--cover, #5ac8fa), transparent); box-shadow: 0 0 18px 4px var(--cover, #5ac8fa);
+    animation: holoLine 1.1s linear both; }
+  #stage.song-in.tx-hologram #stScan::after { content: ""; position: absolute; inset: 0; opacity: 0;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,.10) 0 1px, transparent 1px 4px); animation: holoLines 1.1s linear both; }
+  @keyframes holoArt {
+    0% { transform: translateY(-50%); clip-path: inset(0 0 0 0); filter: none; }
+    8% { transform: translateY(-50%) translateX(-7px) skewX(9deg); filter: drop-shadow(-5px 0 rgba(255,0,90,.8)) drop-shadow(5px 0 rgba(0,230,255,.8)) brightness(1.3); }
+    16% { transform: translateY(-50%) translateX(6px) skewX(-7deg); clip-path: inset(18% 0 34% 0); }
+    24% { transform: translateY(-50%) translateX(-3px); clip-path: inset(0 0 0 0); filter: drop-shadow(-3px 0 rgba(255,0,90,.8)) drop-shadow(3px 0 rgba(0,230,255,.8)) brightness(1.6); }
+    33% { transform: translateY(-50%) scaleY(.02); clip-path: inset(0 0 0 0); filter: brightness(3); }
+    36% { transform: translateY(-50%); clip-path: inset(0 0 100% 0); filter: brightness(1.5); }
+    84% { clip-path: inset(0 0 0 0); filter: brightness(1.35) saturate(1.3); }
+    100% { transform: translateY(-50%); clip-path: inset(0 0 0 0); filter: none; } }
+  @keyframes holoLine { 0%, 35% { transform: translateY(0); opacity: 0; } 37% { opacity: 1; } 84% { transform: translateY(calc(var(--artW) - 3px)); opacity: 1; } 100% { transform: translateY(calc(var(--artW) - 3px)); opacity: 0; } }
+  @keyframes holoLines { 0%, 30% { opacity: 0; } 40%, 80% { opacity: 1; } 100% { opacity: 0; } }
+  /* Warp: the old cover rushes past you into a blur, and the new one punches in from far away through a ring of light. */
+  #stage.song-in.tx-warp #stArt { animation: warpArt 1.1s cubic-bezier(.3,0,.2,1) both !important; }
+  #stage.song-in.tx-warp #stScan::after { content: ""; position: absolute; inset: 8%; border-radius: 50%; border: 3px solid var(--cover, #5ac8fa);
+    box-shadow: 0 0 30px var(--cover, #5ac8fa), inset 0 0 30px var(--cover, #5ac8fa); opacity: 0; animation: warpRing 1.1s cubic-bezier(.2,.8,.2,1) both; }
+  #stage.song-in.tx-warp #stTitle, #stage.song-in.tx-warp #stArtist { animation: warpTitle .75s .35s cubic-bezier(.15,.9,.2,1) both; }
+  #stage.song-in.tx-warp #stArtist { animation-delay: .45s; }
+  @keyframes warpArt {
+    0% { transform: translateY(-50%) scale(1); opacity: 1; filter: none; }
+    30% { transform: translateY(-50%) scale(1.45); opacity: 0; filter: blur(14px) brightness(1.8); }
+    35% { transform: translateY(-50%) scale(.25); opacity: 0; filter: blur(6px) brightness(2); }
+    70% { transform: translateY(-50%) scale(1.07); opacity: 1; filter: brightness(1.25); }
+    100% { transform: translateY(-50%) scale(1); opacity: 1; filter: none; } }
+  @keyframes warpRing { 0%, 32% { opacity: 0; transform: scale(.15); } 40% { opacity: 1; } 100% { opacity: 0; transform: scale(1.9); } }
+  @keyframes warpTitle { from { opacity: 0; transform: translateX(80px) skewX(-25deg); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+  /* The title types in (hologram) or decodes from random characters (particles); that part is done in songChange(). */
+  #stTitle .tcur { display: inline-block; width: .5em; height: 1em; margin-left: 2px; vertical-align: -2px; background: var(--cover, #5ac8fa); box-shadow: 0 0 10px var(--cover, #5ac8fa); animation: tcur .5s steps(1) infinite; }
+  @keyframes tcur { 50% { opacity: 0; } }
+  #stage.song-in.tx-hologram #stArtist, #stage.song-in.tx-particles #stArtist { animation: flickIn .7s .45s steps(1) both; }
+  @keyframes flickIn { 0% { opacity: 0; } 20% { opacity: .8; } 30% { opacity: .1; } 45% { opacity: 1; } 55% { opacity: .3; } 70%, 100% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { #stage.song-in #stArt, #stage.song-in #stTitle, #stage.song-in #stArtist { animation: none !important; } #stFx, #stScan { display: none !important; } }
   /* The cover glows with the beat (a CSS number set a few times a second, so it's cheap). */
   body.music-on.stage-on.has-art:not(.video-on) #stArt { box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 calc(50px + var(--beat, 0) * 60px) color-mix(in srgb, var(--cover, #5ac8fa) calc(30% + var(--beat, 0) * 40%), transparent), inset 0 0 0 1px rgba(255,255,255,.08); }
   /* HUD corner brackets around the lyrics, in the song's colour. */
@@ -1359,7 +1394,7 @@ body.music-min #player{display:none!important}
   <div id="status">STANDBY</div>
   <div id="statusNice" aria-live="polite">Ready</div>
   <div id="heard" aria-live="polite"></div>
-  <div id="stage"><button type="button" id="stClose" title="Hide the player. The music keeps playing.">Hide player</button><img id="stArt" alt="" aria-hidden="true"><div id="stSong"><b id="stTitle"></b><span id="stArtist"></span></div><div id="stStatus"></div><div id="stView"><div id="stLines"></div></div><div id="stVideo" hidden><div id="stVideoBox"><div id="ytPlayerEl"></div></div><div id="stVideoBar"><span id="ytMsg" hidden></span><a id="ytOpen" target="_blank" rel="noopener noreferrer">Open on YouTube</a><button id="stVideoLights" type="button" title="Your lights follow the colors on screen. Chrome asks once to share this tab.">Lights: match video</button><button id="stVideoClose" type="button">Close video</button></div></div></div>
+  <div id="stage"><canvas id="stFx" aria-hidden="true"></canvas><div id="stScan" aria-hidden="true"></div><button type="button" id="stClose" title="Hide the player. The music keeps playing.">Hide player</button><img id="stArt" alt="" aria-hidden="true"><div id="stSong"><b id="stTitle"></b><span id="stArtist"></span></div><div id="stStatus"></div><div id="stView"><div id="stLines"></div></div><div id="stVideo" hidden><div id="stVideoBox"><div id="ytPlayerEl"></div></div><div id="stVideoBar"><span id="ytMsg" hidden></span><a id="ytOpen" target="_blank" rel="noopener noreferrer">Open on YouTube</a><button id="stVideoLights" type="button" title="Your lights follow the colors on screen. Chrome asks once to share this tab.">Lights: match video</button><button id="stVideoClose" type="button">Close video</button></div></div></div>
   <section id="player" class="panel" aria-label="Music player">
     <div id="pArtWrap"><img id="pArt" alt="" hidden><span id="pArtBlank" aria-hidden="true"></span></div>
     <div id="pInfo">
@@ -2115,6 +2150,14 @@ body.music-min #player{display:none!important}
     if (/\b(test|try)\b.*\bprojector\b|\bprojector (test|tests)\b(?! \d)/.test(q) && !/\b(test|number) \d/.test(q)) return projectorTest();
     if (/\b(test|number) \d{1,2}\b/.test(q) && /\b(work(ed|s)?|it was|use|right one|that one)\b/.test(q) && await lights(raw)) return;
     if (/\bnone of (them|the tests)\b/.test(q) && await lights(raw)) return;
+    const tx = q.match(/\b(?:transition|song change|song transition)s?(?: style| animation)?(?: to)? (particles?|hologram|holo|glitch|warp|zoom|next|another|different)\b|\b(?:use|switch to|try) (?:the )?(particles?|hologram|holo|glitch|warp|zoom) (?:transition|style|animation)s?\b/);
+    const txNext = /\b(next|another|different|new|change (the |my )?) ?(transition|song change|song transition)( style| animation)?\b/.test(q);
+    if ((tx || txNext) && window.jarvisTransition) {
+      const w = tx ? tx[1] || tx[2] : 'next', st = /^partic/.test(w) ? 'particles' : /^(holo|glitch)/.test(w) ? 'hologram' : /^(warp|zoom)/.test(w) ? 'warp' : 'next';
+      const got = window.jarvisTransition(st) || 'particles';
+      return say({ particles: 'Particles: the old cover breaks apart and the new one flies together, and the title decodes in.', hologram: 'Hologram: the old cover glitches out, the new one scans in from the top, and the title types itself in.', warp: 'Warp: the old cover rushes past into a blur, and the new one punches in through a ring of light.' }[got] + ' Say "next transition style" to try another.');
+    }
+    if (/\b(what|which) (transition|song change) (styles?|animations?)\b/.test(q)) return say('There are three: particles, hologram and warp. Say "transition style warp", for example.');
     if (/\b(chill|calm|soft|slow|relaxed?) (lights?|mode for (the )?lights|light style|vibes?)\b|\bmake (the )?lights? (chill|calm|softer|slow)( for this song)?\b/.test(q)) { if (window.jarvisSongStyle) window.jarvisSongStyle('chill'); if (/\b(always|every song|all songs)\b/.test(q)) localStorage.setItem('jarvis_light_style_all', 'chill'); return say(/\b(always|every song|all songs)\b/.test(q) ? 'Okay, chill lights for every song: a slow glow instead of beats.' : "Okay, chill lights for this song: a slow glow that drifts, no beat hits. I'll remember it for this song."); }
     if (/\b(hype|party|strong|punchy|beat) (lights?|light style|vibes?)\b|\bmake (the )?lights? (hype|hit harder|pulse to the beat)( for this song)?\b/.test(q)) { if (window.jarvisSongStyle) window.jarvisSongStyle('hype'); if (/\b(always|every song|all songs)\b/.test(q)) localStorage.setItem('jarvis_light_style_all', 'hype'); return say('Okay, hype lights: they hit on the beat.'); }
     if (/\b(auto|automatic|normal) (song|music) lights?\b|\bpick (chill or hype|the light style)( lights)?( yourself| for me)?\b/.test(q)) { if (window.jarvisSongStyle) window.jarvisSongStyle('auto'); return say("Okay, I'll pick chill or hype lights for each song by how it sounds."); }
@@ -2833,12 +2876,88 @@ body.music-min #player{display:none!important}
     } catch { if (pulse) pulse.denied = true; }
   }
   let lastPulseSent = 0, lastPulseBright = -1, lastPulseFlash = false;
-  // The song change animation (see #stage.song-in).
-  function songChange() {
-    const st = $('stage'); if (!st || liteOn()) return;
-    st.classList.remove('song-in'); void st.offsetWidth; st.classList.add('song-in');
-    setTimeout(() => st.classList.remove('song-in'), 1100);
+  // The song change animation (see #stage.song-in): particles (the default), hologram or warp. "Transition style ..." picks one.
+  const TX_STYLES = ['particles', 'hologram', 'warp'];
+  const txStyle = () => { const v = localStorage.getItem('jarvis_transition'); return TX_STYLES.includes(v) ? v : 'particles'; };
+  let txTimer = 0, txRun = 0;
+  function songChange(oldArt = null) {
+    const st = $('stage'); if (!st || liteOn() || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    // While the PC is busy, the canvas one gives way to the hologram, which the graphics card does alone.
+    const style = txStyle() === 'particles' && pageBody.classList.contains('busy') ? 'hologram' : txStyle();
+    const run = ++txRun;
+    st.classList.remove('song-in', ...TX_STYLES.map(x => 'tx-' + x)); void st.offsetWidth; st.classList.add('song-in', 'tx-' + style);
+    clearTimeout(txTimer); txTimer = setTimeout(() => { if (run === txRun) st.classList.remove('song-in', 'tx-' + style); }, 1150);
+    const title = $('stTitle'), text = title.textContent;
+    if (style === 'hologram') typeIn(title, text, run);
+    if (style === 'particles') { decode(title, text, run); shatter(oldArt, music && music.item && music.item.art, run); }
   }
+  function typeIn(el, text, run) { // letter by letter behind a glowing block cursor
+    const t0 = performance.now() + 380, per = Math.min(45, 600 / Math.max(1, text.length));
+    el.textContent = '';
+    const step = () => {
+      if (run !== txRun) { el.textContent = text; return; }
+      const n = Math.max(0, Math.floor((performance.now() - t0) / per));
+      el.innerHTML = ''; el.append(text.slice(0, n));
+      if (n < text.length) { const c = document.createElement('span'); c.className = 'tcur'; el.append(c); requestAnimationFrame(step); }
+    };
+    requestAnimationFrame(step);
+  }
+  function decode(el, text, run) { // random characters that settle into the title from left to right
+    const glyphs = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&*+<>/\\=', t0 = performance.now() + 300, dur = 650;
+    const step = () => {
+      if (run !== txRun) { el.textContent = text; return; }
+      const k = Math.min(1, (performance.now() - t0) / dur), fixed = Math.floor(k * text.length);
+      el.textContent = text.slice(0, fixed) + [...text.slice(fixed)].map(c => c === ' ' ? ' ' : glyphs[(Math.random() * glyphs.length) | 0]).join('');
+      if (k < 1) requestAnimationFrame(step); else el.textContent = text;
+    };
+    requestAnimationFrame(step);
+  }
+  // Particles: about 200 square pieces on one small canvas, only for these 1.1 seconds.
+  function shatter(oldSrc, newSrc, run) {
+    const cv = $('stFx'), r = $('stArt') && $('stArt').getBoundingClientRect();
+    if (!cv || !r || !r.width || !cv.getContext) return;
+    const dpr = Math.min(1.5, window.devicePixelRatio || 1), W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d'); if (!ctx || !ctx.drawImage) return;
+    const load = src => new Promise(ok => { if (!src) return ok(null); const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; });
+    const N = 14, tw = W / N, th = H / N, pieces = [];
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const a = Math.random() * Math.PI * 2, d = (0.5 + Math.random()) * W * 0.7;
+      pieces.push({ x, y, dx: Math.cos(a) * d, dy: Math.sin(a) * d, rot: (Math.random() - 0.5) * 3, delay: Math.random() * 0.25 + ((x + y) / (2 * N)) * 0.2 });
+    }
+    const ease = t => 1 - Math.pow(1 - t, 3);
+    Promise.all([load(oldSrc), load(newSrc)]).then(([oldIm, newIm]) => {
+      const t0 = performance.now();
+      const draw = (im, k, out) => { // k: 0..1 through this half
+        for (const p of pieces) {
+          let t = Math.max(0, Math.min(1, (k - p.delay) / (1 - p.delay)));
+          t = out ? ease(t) : 1 - ease(t);
+          const sx = im.naturalWidth / N, sy = im.naturalHeight / N;
+          ctx.save(); ctx.globalAlpha = 1 - t * 0.95;
+          ctx.translate(p.x * tw + tw / 2 + p.dx * t, p.y * th + th / 2 + p.dy * t); ctx.rotate(p.rot * t); ctx.scale(1 - t * 0.6, 1 - t * 0.6);
+          ctx.drawImage(im, p.x * sx, p.y * sy, sx, sy, -tw / 2, -th / 2, tw + 0.6, th + 0.6);
+          ctx.restore();
+        }
+      };
+      const frame = () => {
+        if (run !== txRun) { ctx.clearRect(0, 0, W, H); return; }
+        const e = (performance.now() - t0) / 1000;
+        ctx.clearRect(0, 0, W, H);
+        if (e < 0.45) { if (oldIm) draw(oldIm, e / 0.45, true); }
+        else if (e < 1.1) { if (newIm) draw(newIm, (e - 0.45) / 0.65, false); }
+        else { ctx.clearRect(0, 0, W, H); return; }
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    });
+  }
+  window.jarvisTransition = style => {
+    if (style === 'next') style = TX_STYLES[(TX_STYLES.indexOf(txStyle()) + 1) % TX_STYLES.length];
+    if (!TX_STYLES.includes(style)) return null;
+    localStorage.setItem('jarvis_transition', style);
+    const a = $('stArt'); if (pageBody.classList.contains('stage-on')) songChange(a && a.src); // show it right away
+    return style;
+  };
   // Chill or hype: calm songs get a slow breathing glow and a soft colour drift instead of hits on every beat.
   // Jarvis picks by itself from how the song sounds in its first 20 seconds (few, soft beats = chill), and remembers
   // what you say for each song: "chill lights" or "hype lights". "Auto song lights" goes back to picking by itself.
@@ -2947,7 +3066,7 @@ body.music-min #player{display:none!important}
     const want = has && (m.playing || Date.now() - lastPlaying < 20000) && !reduceStage() && !musicMin;
     if (want !== stageOn) { stageOn = want; flip($('hud'), () => pageBody.classList.toggle('stage-on', want)); stageSong = null; }
     if (!stageOn) return;
-    if (stageSong !== m.item.id) { const first = !stageSong; stageSong = m.item.id; $('stTitle').textContent = m.item.name; $('stArtist').textContent = m.item.artists; renderStage(); if (!first) songChange(); }
+    if (stageSong !== m.item.id) { const first = !stageSong, oldArt = $('stArt') && $('stArt').getAttribute('src'); stageSong = m.item.id; $('stTitle').textContent = m.item.name; $('stArtist').textContent = m.item.artists; renderStage(); if (!first) songChange(oldArt); }
     loadLyrics(false);
   }
   // Close the music player and keep listening: a small now-playing pill stays in the corner.
