@@ -308,7 +308,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
         if (stop) return send(res, 200, await lights.musicStop());
         const c = Array.isArray(rgb) && rgb.length === 3 ? rgb.map(v => Math.max(0, Math.min(255, Math.round(Number(v) || 0)))) : null;
         if (!c) return send(res, 400, { error: 'Bad colour.' });
-        return send(res, 200, await lights.music({ rgb: c, brightness: Math.max(1, Math.min(100, Math.round(Number(brightness) || 80))), fadeMs: Math.max(0, Math.min(5000, Math.round(Number(fadeMs) || 900))) }));
+        return send(res, 200, await lights.music({ rgb: c, brightness: Math.max(1, Math.min(100, Math.round(Number(brightness) || 80))), fadeMs: Math.max(0, Math.min(5000, Math.round(fadeMs === undefined || fadeMs === null || isNaN(Number(fadeMs)) ? 900 : Number(fadeMs)))) }));
       }
       if (req.method === 'POST' && url.pathname === '/api/lights/idle') { // inactive mode dims the room, a double clap brings it back
         let body = '';

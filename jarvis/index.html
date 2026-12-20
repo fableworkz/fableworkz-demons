@@ -1634,6 +1634,9 @@ body:not(.music-on) #player{display:none!important}
     if (new RegExp(`^${VOICE_OPEN}( me)?( the| a)? (chess|chessboard|chess board)( app| game)?$`).test(q) || /^(let'?s |i wanna |i want to )?(play|start)( a| some)?( game of)? chess( with me)?$|^chess( time)?$/.test(q)) return { action: 'open_chess' };
     if (new RegExp(`^${VOICE_OPEN}( me)?( the| my)? (stocks?|trading|day trading|investing|investments?|portfolio|bots|practice bots|trading bots|money|trades)( panels?| screen| page| stuff)?$`).test(q)) return { action: 'open_trading' };
     if (/^(open |start |turn on |show )?(the )?mini jarvis( on)?$/.test(q)) return { action: 'mini' };
+    if (/\b(stronger|bigger|more|harder) (light )?(pulse|pulsing|flashing)\b|\b(make|have) the lights? (pulse|flash|move) (more|harder|stronger|bigger)\b|\blights? (are )?(barely|hardly|not really) (moving|pulsing)\b/.test(q)) return { action: 'pulse', arg: 'stronger' };
+    if (/\b(softer|smaller|less|gentler) (light )?(pulse|pulsing|flashing)\b|\b(make|have) the lights? (pulse|flash|move) (less|softer|gentler)\b/.test(q)) return { action: 'pulse', arg: 'softer' };
+    if (/\b(normal|reset( the)?) (light )?pulse\b/.test(q)) return { action: 'pulse', arg: 'reset' };
     return null;
   }
   const looksLikeCommand = q => /^(open|show|pull|bring|put|play|turn|switch|start|launch|close|hide|stop|pause|skip|dim|brighten|make|set|go|take|give|let'?s|search|find|look up|change|throw on|queue|i (want|wanna|need|feel like)|i'?m in the mood|can i|gimme)\b/.test(q) || /\b(lights?|music|song|playlist|weather|chess|youtube|video|chart|calendar|bots?|watch(ing)?|listen(ing)?|feel like|in the mood)\b/.test(q);
@@ -1673,6 +1676,7 @@ body:not(.music-on) #player{display:none!important}
     if (a === 'open_chart') { const syms = tstate ? tstate.symbols : ['ANT', 'NVDA']; const sym = syms.find(x => x.toLowerCase() === arg.toLowerCase()) || /^[A-Z]{1,5}$/i.test(arg) && arg.toUpperCase() || syms[0]; openChart(sym); voiceOpened(() => $('chartPanel').classList.remove('open')); say(`Here is the live ${sym} chart, sir.`); return true; }
     if (a === 'song_quiz') { startQuiz(); return true; }
     if (a === 'bots_status') { say(botsReply()); return true; }
+    if (a === 'pulse') { const v = arg === 'stronger' ? Math.max(30, pulseLow() - 20) : arg === 'softer' ? Math.min(95, pulseLow() + 10) : 80; localStorage.setItem('jarvis_pulse_low', String(v)); say(arg === 'reset' ? 'The pulse is back to normal.' : `Okay, the lights now dip to ${v} percent between beats.`); return true; }
     if (a === 'open_trading') { document.body.classList.add('show-left'); voiceOpened(() => document.body.classList.remove('show-left')); say(pickLine(["Here's the trading floor, sir.", 'Your stocks and bots are up.', 'On screen.'])); return true; }
     if (a === 'mini') { $('miniBtn').click(); say('Mini Jarvis is on.'); return true; }
     if (a === 'music_play' || a === 'music_pause' || a === 'music_next') {
@@ -2021,40 +2025,63 @@ body:not(.music-on) #player{display:none!important}
     } catch { if (!body.stop) { lightFailUntil = Date.now() + 60000; lastLightKey = ''; } }
   }
   let coverReady = false, lastRgb = '';
-  function lightsFollow(bright, fadeMs) {
+  function lightsFollow(bright, fadeMs, whiten = 0) {
     if (!lightSync || !coverRgb || !coverReady || !music || !music.playing) return;
     const newColour = coverRgb.join(',') !== lastRgb; lastRgb = coverRgb.join(',');
     // The lights get the colour at full strength (brightest channel at the top), so the room isn't dim even for a dark cover.
-    const top = Math.max(1, ...coverRgb), vivid = coverRgb.map(v => Math.round(v * 255 / top));
-    lightActive = true; lightsMusic({ rgb: vivid, brightness: bright, fadeMs: fadeMs || (newColour ? 1600 : 700) }); // a new song fades in slowly, lyric pulses quicker
+    const top = Math.max(1, ...coverRgb), vivid = coverRgb.map(v => Math.round(v * 255 / top)).map(v => Math.round(v + (255 - v) * whiten));
+    // Eyes barely see the step from 80% to 100% LED power, so "80" is turned into the power that looks 80% as bright.
+    const power = Math.max(1, Math.round(100 * Math.pow(Math.max(1, Math.min(100, bright)) / 100, 2.4)));
+    lightActive = true; lightsMusic({ rgb: vivid, brightness: power, fadeMs: fadeMs === 0 ? 0 : fadeMs || (newColour ? 1600 : 700) }); // a new song fades in slowly
   }
-  // Pulse: while a song plays, the lights breathe between 80% and 100% with how loud the music is in the room.
-  // The mic hears the speakers (only a loudness number, nothing is recorded or sent anywhere). With headphones
-  // or no mic, it falls back to the lyrics: each new line is a pulse, or a slow, even breathing without lyrics.
+  // Pulse: while a song plays, the lights hit on every beat and settle back between beats, from 80% up to 100%.
+  // The mic hears the speakers (only a loudness number, nothing is recorded or sent anywhere). It listens to the
+  // bass, where the kick drum is, and compares each moment with the song's own quiet and loud parts, so a quiet
+  // song pulses as clearly as a loud one. Big beats also flash the colour toward white for a moment.
+  // With headphones or no mic, it falls back to the lyrics: each new line is a pulse, or a slow breath without lyrics.
   let pulse = null;
   async function startPulse() {
     if (pulse || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
-    pulse = { level: 0, heardAt: 0, stop: false };
+    pulse = { level: 0, heardAt: 0, stop: false, beats: 0 };
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       if (!pulse || pulse.stop) { stream.getTracks().forEach(t => t.stop()); return; }
       const ctx = new (window.AudioContext || window.webkitAudioContext)(), an = ctx.createAnalyser();
-      an.fftSize = 1024; an.smoothingTimeConstant = 0; ctx.createMediaStreamSource(stream).connect(an);
-      const buf = new Float32Array(an.fftSize);
-      let fast = 0, slow = 0.01, peak = 0.02;
+      an.fftSize = 1024; an.smoothingTimeConstant = 0.15; ctx.createMediaStreamSource(stream).connect(an);
+      const freq = new Uint8Array(an.frequencyBinCount), wave = new Float32Array(an.fftSize);
+      const hz = ctx.sampleRate / an.fftSize, b0 = Math.max(1, Math.floor(40 / hz)), b1 = Math.max(b0 + 1, Math.ceil(160 / hz));
+      const st = { avg: 0, lo: 1, hi: 0.05, prev: 0, env: 0, lastBeat: 0, flashUntil: 0 };
       Object.assign(pulse, { stream, ctx, timer: setInterval(() => {
-        an.getFloatTimeDomainData(buf);
-        let sum = 0; for (let k = 0; k < buf.length; k++) sum += buf[k] * buf[k];
-        const rms = Math.sqrt(sum / buf.length);
-        fast += (rms - fast) * 0.5; slow += (rms - slow) * 0.02; peak = Math.max(peak * 0.997, fast, 0.005);
-        // How loud it is now next to the song's loud parts, plus a kick when it jumps above the running level (a beat).
-        const loud = Math.min(1, fast / peak), kick = Math.max(0, Math.min(1, (fast - slow * 1.35) / (peak * 0.5)));
-        const v = Math.min(1, 0.55 * loud + 0.65 * kick);
-        pulse.level += (v - pulse.level) * (v > pulse.level ? 0.6 : 0.14); // rises fast on a beat, settles back smoothly
-        if (rms > 0.004) pulse.heardAt = Date.now();
-      }, 50) });
+        an.getByteFrequencyData(freq); an.getFloatTimeDomainData(wave);
+        let e = 0; for (let k = b0; k <= b1; k++) e += freq[k]; e /= (b1 - b0 + 1) * 255; // bass energy, 0 to 1
+        let sum = 0; for (let k = 0; k < wave.length; k++) sum += wave[k] * wave[k];
+        const rms = Math.sqrt(sum / wave.length), now = Date.now();
+        if (rms > 0.004) pulse.heardAt = now;
+        st.avg += (e - st.avg) * 0.06;                                   // the song's running level (about a second)
+        st.hi = Math.max(st.hi * 0.996, e); st.lo = Math.min(st.lo + 0.0015, e); // its own loud and quiet parts
+        const span = Math.max(0.04, st.hi - st.lo), rise = e - st.prev; st.prev = e;
+        const strength = Math.max(0, Math.min(1, (e - st.avg) / Math.max(0.02, st.hi - st.avg)));
+        const beat = e > st.avg * 1.18 + 0.01 && rise > span * 0.08 && now - st.lastBeat > 200;
+        if (beat) { st.lastBeat = now; pulse.beats++; st.env = Math.max(st.env, 0.65 + 0.35 * strength); if (strength > 0.7) st.flashUntil = now + 110; }
+        else st.env *= 0.8;                                              // falls back to the low point in about a quarter second
+        const base = Math.max(0, Math.min(1, (e - st.lo) / span)) * 0.3;   // a little lift from the overall loudness
+        pulse.level = Math.max(st.env, base);
+        pulse.flash = now < st.flashUntil;
+        if (now - pulse.heardAt < 4000) pulseToLights(beat);
+      }, 40) });
     } catch { if (pulse) pulse.denied = true; }
   }
+  let lastPulseSent = 0, lastPulseBright = -1, lastPulseFlash = false;
+  function pulseToLights(beat) {
+    if (!lightSync || !music || !music.playing || standby || videoOn) return;
+    const lo = pulseLow(), b = Math.round(lo + (100 - lo) * pulse.level), now = Date.now();
+    const changed = Math.abs(b - lastPulseBright) >= 3 || pulse.flash !== lastPulseFlash;
+    if (!beat && (!changed || now - lastPulseSent < 90)) return;
+    lastPulseSent = now; lastPulseBright = b; lastPulseFlash = pulse.flash;
+    lightsFollow(b, beat ? 0 : 160, pulse.flash ? 0.45 : 0); // hits land at once, the fall back is smooth
+  }
+  // How low the lights go between beats (out of 100): 80 unless you've asked for a stronger or softer pulse.
+  const pulseLow = () => { const v = Number(localStorage.getItem('jarvis_pulse_low')); return v >= 30 && v <= 95 ? v : 80; };
   function stopPulse() {
     if (!pulse) return;
     pulse.stop = true; clearInterval(pulse.timer);
@@ -2062,20 +2089,15 @@ body:not(.music-on) #player{display:none!important}
     pulse = null;
   }
   window.jarvisPulse = () => pulse && { level: pulse.level, hearing: Date.now() - pulse.heardAt < 4000 };
-  let lastPulseBright = -1;
   function lightsTick() {
     if (standby || videoOn) { stopPulse(); return; } // while a video plays, the video decides the light colors
     const m = music;
     if (lightActive && (!m || !m.item || (!m.playing && Date.now() - lastPlaying > 20000))) { lightActive = false; stopPulse(); lightsMusic({ stop: true }); return; }
     if (!lightSync || !m || !m.playing || !m.item) { stopPulse(); return; }
     startPulse();
-    if (pulse && !pulse.denied && Date.now() - pulse.heardAt < 4000) {
-      const b = Math.round(80 + 20 * pulse.level);
-      if (Math.abs(b - lastPulseBright) >= 2 || (b >= 99 && lastPulseBright < 99)) { lastPulseBright = b; lightsFollow(b, 140); }
-      return;
-    }
+    if (pulse && !pulse.denied && Date.now() - pulse.heardAt < 4000) return; // the beat follower is driving the lights
     if (lyr.kind !== 'synced' || lyr.id !== m.item.id) { // no lyrics to go by: a slow, even breath
-      const b = Math.round(90 + 10 * Math.sin(Date.now() / 1100));
+      const lo = pulseLow(), b = Math.round((lo + 100) / 2 + (100 - lo) / 2 * Math.sin(Date.now() / 1100));
       if (Math.abs(b - lastPulseBright) >= 3) { lastPulseBright = b; lightsFollow(b, 450); }
       return;
     }
@@ -2085,7 +2107,7 @@ body:not(.music-on) #player{display:none!important}
     if (i === lightIdx) return;
     lightIdx = i;
     const line = lyr.lines[i];
-    lightsFollow(!line || !line.text ? 80 : i % 2 ? 90 : 100); // bright throughout: breaks a little softer, lines gently alternate
+    lightsFollow(!line || !line.text ? pulseLow() : i % 2 ? Math.round((pulseLow() + 100) / 2) : 100); // bright throughout: breaks a little softer, lines gently alternate
   }
   setInterval(lightsTick, 150);
   function setLightSync(on) {
