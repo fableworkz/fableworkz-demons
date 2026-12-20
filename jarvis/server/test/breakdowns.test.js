@@ -57,10 +57,22 @@ test('first time: makes the Breakdowns folder with a recipe; then builds a video
 test('on Windows the fixed words are quoted, and your words go in by stdin', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bh-')), calls = [];
   const dir = path.join(home, 'Documents', 'Breakdowns', 'show'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'a.mov'), 'x');
-  const pm = breakdownManager({ home, platform: 'win32', spawnFn: fakeSpawn(calls) });
+  const pm = breakdownManager({ home, platform: 'win32', spawnFn: fakeSpawn(calls), envFn: () => ({}), toolsFn: async () => [] });
   const a = await pm.voice('make a breakdown video and say del * at the end'); pm.confirm(a.confirm, true);
   await new Promise(r => setTimeout(r, 30));
   const c = calls.find(x => x.input);
   assert.match(c.cmd, / "Bash\(python -m pip:\*\)" /); assert.ok(!/del \*/.test(c.cmd)); assert.match(c.input, /del \*/);
   assert.ok(breakdownArgs({ resume: true }).includes('--continue'));
+});
+
+test('missing video tools are named before anything starts', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bh-')), calls = [];
+  const dir = path.join(home, 'Documents', 'Breakdowns', 'show'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'a.mp4'), 'x');
+  const pm = breakdownManager({ home, platform: 'win32', spawnFn: fakeSpawn(calls), envFn: () => ({}), toolsFn: async () => ['ffmpeg', 'faster-whisper'] });
+  const r = await pm.voice('make a breakdown video');
+  assert.ok(!r.confirm); assert.match(r.say, /missing ffmpeg, faster-whisper.*winget install Gyan\.FFmpeg.*py -m pip install faster-whisper/);
+  const { missingTools } = await import('../breakdowns.js');
+  const seen = [];
+  const miss = await missingTools({ platform: 'win32', exec: async (cmd, args) => { seen.push([cmd, ...args].join(' ')); return !/faster_whisper|piper/.test(args.join(' ')); } });
+  assert.deepEqual(miss, ['faster-whisper', 'piper-tts']);
 });

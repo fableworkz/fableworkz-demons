@@ -2021,8 +2021,8 @@ body.music-min #player{display:none!important}
     if (model() === 'jarvis' && /joke/.test(q)) return say(jokes[Math.floor(Math.random()*jokes.length)]);
     if (model() === 'jarvis' && /^\W*(ok(ay)?\W+)?(thank|thanks|thx|ty)\b/.test(q)) return say('Always a pleasure, sir.');
     if (model() === 'jarvis' && /^\W*(((hey|hi|hello|ok(ay)?|yo)\s*)?(jarvis)?)?\W*((what'?s up|you there|sup|good (afternoon|evening))\W*)?$/.test(q)) return say('Good to hear from you. How may I help?');
-    if (/^\W*(hey\s+)?(jarvis\W+)?(please\s+)?(update yourself|update jarvis|check for (an )?updates?|get (the )?(newest|latest) version|install (the )?update)\W*$/.test(q)) {
-      try { const r = await fetch('/api/update', { method: 'POST' }); const j = await r.json(); return say(j.say); } catch { return say("I couldn't reach the black window."); }
+    if (/^\W*(hey\s+)?(jarvis\W+)?(please\s+)?(update yourself|update jarvis|check for (an )?updates?|get (the )?(newest|latest) version|install (the )?update|update (yourself )?anyway)\W*$/.test(q)) {
+      try { const r = await fetch('/api/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ force: /anyway/.test(q) }) }); const j = await r.json(); return say(j.say); } catch { return say("I couldn't reach the black window."); }
     }
     if (/^\W*(hey\s+)?(jarvis\W+)?(show|open|turn on|put up)?\s*(the |me the )?lyrics( on| please)?\W*$|\bwhat are the (lyrics|words)\b/.test(q) && !/\b(hide|close|off)\b/.test(q)) { setLyrics(true); return say(music && music.item ? `Here are the lyrics for ${music.item.name}.` : 'Here are the lyrics. Play a song and they will show up.'); }
     if (/\b(stop|turn off|hide|no more) (the )?(lyrics on the (main )?(page|screen)|stage|lyrics in the middle)\b/.test(q)) { try { localStorage.setItem('jarvis_stage', 'off'); } catch {} updateStage(music); return say("Okay, I'll stay in the middle while music plays."); }
@@ -3242,7 +3242,8 @@ body.music-min #player{display:none!important}
       const m = t.match(STOP_WORDS);
       if (m && w.length <= 4 && !words(m[1]).every(x => said.has(x))) { cutOff(true); return true; }
       // Several words in a row that Jarvis isn't saying: you're talking over it.
-      if (final && w.length >= 3 && w.filter(x => !said.has(x)).length / w.length >= 0.8) { cutOff(false); return 'over'; }
+      // (Four or more, nearly all new, so a garbled copy of its own voice doesn't make it stop itself.)
+      if (final && w.length >= 4 && w.filter(x => !said.has(x)).length / w.length >= 0.9) { cutOff(false); return 'over'; }
       return false;
     }
     rec.onresult = e => {

@@ -441,6 +441,10 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
       // "Update yourself": the black window gets the newest version and starts again. The page reloads by itself after.
       if (req.method === 'POST' && url.pathname === '/api/update') {
         if (!onUpdate) return send(res, 200, { say: 'I can only update myself when I was started with npm start. Close the black window and run npm start.' });
+        // Claude Code working on a video or a project would be stopped by the restart, so Jarvis checks first.
+        let force = false; try { force = !!(await readJson(req)).force; } catch {}
+        const working = [breakdowns && breakdowns.busy() && breakdowns.busy().name, ...(projects ? projects.jobs().map(j => j.name) : [])].filter(Boolean);
+        if (working.length && !force) return send(res, 200, { say: `Claude Code is still working on ${working.join(' and ')}, and updating now would stop it. I'll tell you when it's done, or say "update anyway".` });
         send(res, 200, { say: "Getting the newest version. I'll be back in a few seconds." });
         setTimeout(onUpdate, 300); return;
       }

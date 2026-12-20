@@ -38,3 +38,4 @@ Commands Jarvis understands (examples): "play Blinding Lights by The Weeknd", "p
 - Claps: AudioWorklet 'jarvis-clap' from a Blob (CLAP_CODE), analyser fallback; 'clap test' via window.jarvisClapCheck; /api/lights/idle {on, clap}; lights.idle(false) restores stuck-dim (<=8) to 100 and sets manualAt on clap.
 - Practice cap per closed period: cfg.maxPracticeSessions || 72.
 - Breakdowns: server/breakdowns.js; root Documents/Breakdowns (BREAKDOWN_DIR), RECIPE written to CLAUDE.md once; tokens 'brk-' via /api/computer; claude args: acceptEdits, one rule per arg, ffmpeg/python allowed, pip/rm/del/winget/curl/web denied, --continue for changes (.jarvis-breakdown.json marker). /api/projects/voice tries breakdowns first.
+- winpath.js: freshEnv (registry PATH merge) and workEnv (also strips KEY/SECRET/TOKEN/ALPACA/SPOTIFY... vars) for project/breakdown spawns. missingTools() preflight in breakdowns.voice. /api/update {force}: refuses while breakdown/project jobs run.

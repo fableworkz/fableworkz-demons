@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { workEnv } from './winpath.js';
 
 export const ASK_ARGS = ['-p', '--model', 'sonnet', '--output-format', 'text', '--max-turns', '12',
   '--permission-mode', 'plan', '--allowedTools', 'Read,Glob,Grep,LS',
@@ -120,7 +121,7 @@ export function projectsManager({ home = os.homedir(), skip = [os.tmpdir()], pla
     return new Promise(resolve => {
       let out = '', done = false, child;
       const finish = v => { if (done) return; done = true; clearTimeout(timer); resolve(v); };
-      try { child = run(args, { cwd: p.path, stdio: ['pipe', 'pipe', 'ignore'], env: { ...process.env, ...env } }); } catch { return finish({ error: 'missing' }); }
+      try { child = run(args, { cwd: p.path, stdio: ['pipe', 'pipe', 'ignore'], env: workEnv(process.env, { platform }) }); } catch { return finish({ error: 'missing' }); }
       const timer = setTimeout(() => { try { child.kill(); } catch {} finish({ error: 'slow', out }); }, ms);
       child.on('error', e => finish({ error: e.code === 'ENOENT' ? 'missing' : 'failed' }));
       child.stdout.on('data', d => { out += d; });

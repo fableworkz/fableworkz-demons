@@ -8,8 +8,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
 import { findProject } from './projects.js';
+import { workEnv } from './winpath.js';
 
 const VIDEO = /\.(mp4|mov|mkv|webm|m4v|avi)$/i;
 const OUTPUT = /_FINAL[^\\/]*\.mp4$/i;
@@ -29,6 +30,7 @@ Notes from the user for a video go in notes.txt in its folder. The user can chan
 
 ## How to build it
 - Tools: ffmpeg, Python with Pillow and numpy, faster-whisper for word timings (load the audio as a numpy array; check medium.en against small.en), Piper for the narration voice (en_GB-alan-medium, a little faster than normal). If one is missing, stop and say which, because you can't install software here.
+- On this Windows PC, run Python as \`py\` and its tools as \`py -m <tool>\` (pip's Scripts folder isn't on PATH). Newer piper-tts versions are imported as piper_tts; if \`import piper\` warns that it's old, use piper_tts. Check a tool's \`--help\` before guessing its options.
 - Work in two passes: cut, pause and join the footage with ffmpeg into an intermediate file (one ffmpeg run per piece, then concat; big filter graphs run out of memory), then draw the UI per frame in Python and pipe raw frames into ffmpeg.
 - Check each pause frame has no dialogue subtitle and the right card before finishing. Watch the result's timing against the words.
 - Keep your scripts in a scripts folder inside the video's folder so a later change can reuse them. Never delete the user's files.
@@ -71,7 +73,19 @@ export function breakdownArgs({ model = 'sonnet', resume = false } = {}) {
     ...(resume ? ['--continue'] : []), '--allowedTools', ...BREAKDOWN_ALLOWED.split(','), '--disallowedTools', ...BREAKDOWN_DENIED.split(',')]; // one rule per word, so a rule with a space stays whole
 }
 
-export function breakdownManager({ env = {}, home = os.homedir(), platform = process.platform, spawnFn = spawn, progress = null, onDone = null, timeoutMs = 3 * 3600000 } = {}) {
+// Before asking you, Jarvis checks the video tools are on this PC, so it doesn't spend your Claude plan on a run
+// that can't finish. Returns the names of what's missing.
+export async function missingTools({ platform = process.platform, env = process.env, exec = (cmd, args) => new Promise(res => execFile(cmd, args, { env, windowsHide: true, timeout: 20000 }, e => res(!e))) } = {}) {
+  if (platform !== 'win32') return [];
+  const miss = [];
+  if (!(await exec('ffmpeg', ['-version']))) miss.push('ffmpeg');
+  if (!(await exec('py', ['--version']))) return [...miss, 'Python'];
+  for (const [mod, name] of [['PIL', 'pillow'], ['numpy', 'numpy'], ['faster_whisper', 'faster-whisper']]) if (!(await exec('py', ['-c', `import ${mod}`]))) miss.push(name);
+  if (!(await exec('py', ['-c', 'import importlib.util as u, sys; sys.exit(0 if (u.find_spec("piper_tts") or u.find_spec("piper")) else 1)']))) miss.push('piper-tts');
+  return miss;
+}
+
+export function breakdownManager({ env = {}, home = os.homedir(), platform = process.platform, spawnFn = spawn, envFn = () => workEnv(process.env, { platform }), toolsFn = () => missingTools({ platform, env: envFn() }), progress = null, onDone = null, timeoutMs = 3 * 3600000 } = {}) {
   const root = breakdownRoot({ env, home });
   const waiting = new Map(); let job = null;
   const run = (args, opts) => platform === 'win32'
@@ -94,7 +108,7 @@ export function breakdownManager({ env = {}, home = os.homedir(), platform = pro
       const r = ensureRoot(); if (!r.ok) return { say: "I couldn't make the Breakdowns folder in your Documents." };
       const list = listVideos(root) || [];
       const howTo = `Make a folder in Documents, Breakdowns for each video, put the clip in it, then say "make a breakdown video".`;
-      if (r.made) { launch('explorer.exe', [root]); return { say: `I made a Breakdowns folder in your Documents and opened it. ${howTo}` }; }
+      if (r.made) { const opened = launch('explorer.exe', [root]); return { say: `I made a Breakdowns folder in your Documents${opened ? ' and opened it' : ''}. ${howTo}` }; }
       if (v.act === 'folder') { launch('explorer.exe', [root]); return { say: 'Opening your Breakdowns folder.' }; }
       if (v.act === 'list') {
         if (!list.length) return { say: `Your Breakdowns folder is empty. ${howTo}` };
@@ -108,6 +122,8 @@ export function breakdownManager({ env = {}, home = os.homedir(), platform = pro
       }
       if (!vid.clip) return { say: `The ${vid.name} folder has no video clip in it yet.` };
       if (job) return { say: `I'm still working on ${job.name}. I'll tell you when it's done.` };
+      let miss = []; try { miss = await toolsFn(); } catch {}
+      if (miss.length) return { say: `I can't make breakdown videos yet: this PC is missing ${miss.join(', ')}. ${miss.includes('ffmpeg') ? 'For ffmpeg, type winget install Gyan.FFmpeg in the black window. ' : ''}${miss.some(m => m !== 'ffmpeg' && m !== 'Python') ? `For the rest, type py -m pip install ${miss.filter(m => m !== 'ffmpeg' && m !== 'Python').join(' ')}. ` : ''}Then ask me again.` };
       const token = `brk-${crypto.randomUUID()}`;
       const change = !!(v.change && vid.ran);
       waiting.set(token, { vid, notes: v.notes || '', change, at: Date.now() });
@@ -136,7 +152,7 @@ export function breakdownManager({ env = {}, home = os.homedir(), platform = pro
       ].join('\n');
       const finish = (say, ok) => { job = null; if (progress) progress.end('breakdown', ok ? 'Done' : 'Stopped'); if (onDone) onDone({ project: vid.name, say, ok }); };
       let out = '', child, ended = false;
-      try { child = run(breakdownArgs({ model: env.BREAKDOWN_MODEL || 'sonnet', resume: change }), { cwd: vid.path, stdio: ['pipe', 'pipe', 'ignore'] }); }
+      try { child = run(breakdownArgs({ model: env.BREAKDOWN_MODEL || 'sonnet', resume: change }), { cwd: vid.path, stdio: ['pipe', 'pipe', 'ignore'], env: envFn() }); }
       catch { finish("The breakdown couldn't start: I can't find Claude Code on this computer.", false); return { say: "I can't find Claude Code on this computer." }; }
       const timer = setTimeout(() => { try { child.kill(); } catch {} }, timeoutMs);
       child.on('error', () => { if (ended) return; ended = true; clearTimeout(timer); finish("The breakdown couldn't start: I can't find Claude Code on this computer.", false); });
