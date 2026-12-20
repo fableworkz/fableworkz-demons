@@ -50,7 +50,7 @@ export function isLongChat(q) {
   return t.split(/\s+/).length >= 16 || /^(explain|describe|write|plan|compare|summari[sz]e|help me (with|write|plan|figure|understand)|teach me|walk me through|break down|give me (a|some) (plan|list|ideas|tips|breakdown))\b|\b(step by step|in detail|pros and cons|what do you think about|tell me (all )?about|how does .+ work|why (does|do|is|are|did) )/.test(t);
 }
 
-export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null, desktop = null, wish = null, jbrowser = null, opps = null, inb = null, agent = null, money = null, ambient = null }) {
+export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null, desktop = null, wish = null, jbrowser = null, opps = null, inb = null, agent = null, money = null, ambient = null, projects = null }) {
   const intent = intentParser({ env: process.env, fetchFn, brain, claude });
   async function readJson(req) {
     let body = '';
@@ -339,8 +339,16 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
       }
       if (req.method === 'POST' && url.pathname === '/api/spotify/disconnect') { if (music) music.disconnect(); return send(res, 200, { ok: true }); }
       // Computer control and music by voice or typing. Things that could close unsaved work come back with a question first.
+      // Your Claude Code projects: list, ask, open, and work after your Yes (see projects.js).
+      if (req.method === 'GET' && url.pathname === '/api/projects') return send(res, 200, { projects: projects ? projects.summary() : [], jobs: projects ? projects.jobs() : [] });
+      if (req.method === 'POST' && url.pathname === '/api/projects/voice') {
+        const { text } = await readJson(req);
+        const r = projects ? await projects.voice(String(text || '')) : null;
+        return send(res, 200, r || { say: null });
+      }
       if (req.method === 'POST' && url.pathname === '/api/computer') {
         const { text, token, yes } = await readJson(req);
+        if (token && projects && projects.owns(token)) return send(res, 200, projects.confirm(String(token), !!yes));
         if (token) return send(res, 200, computer ? await computer.confirm(String(token), !!yes) : { say: 'That expired.' });
         const q = String(text || ''), m = parseMusic(q);
         if (computer && computer.openNote && /^\W*(open|edit|show|change)( my| the)? about me( file| note)?\W*$/i.test(q)) return send(res, 200, await computer.openNote(path.join(root, 'data', 'about-me.md')));

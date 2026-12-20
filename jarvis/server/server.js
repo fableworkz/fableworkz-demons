@@ -1,6 +1,8 @@
 // Local Jarvis trading server. Run from the jarvis folder: node server/server.js
 // Listens on 127.0.0.1 only: the approve endpoint places orders, so it must not be reachable from other machines.
 import { createApp } from './app.js';
+import { projectsManager } from './projects.js';
+import { progress } from './progress.js';
 import { warmup } from './warmup.js';
 import { alpaca } from './broker.js';
 import { Engine, initialState } from './engine.js';
@@ -127,9 +129,11 @@ const ambient = ambientLights({ root, lights, env, extras: async () => {
 setInterval(() => ambient.tick().catch(() => {}), 5 * 60000);
 desktop.music = async step => { const m = parseMusic(step); return m ? await music.act(m) : ''; }; // "play" steps in your modes
 const wish = wishList({ root, claude, desktop, hw, env });
+// Your Claude Code projects. When a task you said yes to finishes, it shows up (and is read out) like the other updates.
+const projects = projectsManager({ env, progress, onDone: r => { engine.update('project', r.say, { project: r.project, ok: r.ok }); save(state); } });
 setInterval(() => wish.tick().catch(e => console.error('Wish list:', e.message)), 10 * 60000);
 setTimeout(() => wish.tick().catch(() => {}), 60000);
-createApp({ engine, root, hw, rec, lights, routines, analysts, chess: null /* Chess.com app retired for the Chess app; chesscom.js stays for later */, calendar, gmail, youtube: youtube({ env }), brain, claude, notes, music, computer: computerControl({ desktop }), desktop, wish, jbrowser, opps, inb, agent, money, ambient, lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
+createApp({ engine, root, hw, rec, lights, routines, analysts, chess: null /* Chess.com app retired for the Chess app; chesscom.js stays for later */, calendar, gmail, youtube: youtube({ env }), brain, claude, notes, music, computer: computerControl({ desktop }), desktop, wish, jbrowser, opps, inb, agent, money, ambient, projects, lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
   if (e.code === 'EADDRINUSE') { console.log(`Something else is already using port ${port}, most likely another Jarvis window. Close the other one, then run npm start again.`); process.exit(2); }
   throw e;
 }).listen(port, '127.0.0.1', async () => {

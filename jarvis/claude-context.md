@@ -32,3 +32,5 @@ Commands Jarvis understands (examples): "play Blinding Lights by The Weeknd", "p
 
 - Advice nudges: engine.adviceCheck(now) after each analysts refresh (open and closed market). Triggers read change/first clear read (conf>=55)/upgrade-downgrade headline/|day|>=5%; one per symbol per 6h; quiet 22-08; update kind 'advice' with sym,name,lean,confidence -> frontend toast + spoken line. Advice only, never trades.
 - Watchlist: parseWatch(text) in engine.js; engine.watch(sym,on) keeps state.watchlist (max 15), adds to universe() and analysts.setSymbols, not to cfg.symbols (same rules as the daily picks).
+- Projects: server/projects.js reads ~/.claude/projects/*/*.jsonl (cwd, summary, last ask). /api/projects, /api/projects/voice; work tokens 'proj-' confirmed via /api/computer {token,yes} (frontend toast + pendingYes). ASK_ARGS plan mode read-only, WORK_ARGS acceptEdits with Bash disallowed. Prompt via stdin; done -> engine.update('project').
+- Conversation end: convoEnds() in index.html (closers + fillers), 'anything else?' isn't needsAnswer.

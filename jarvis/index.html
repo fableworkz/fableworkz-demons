@@ -1918,6 +1918,18 @@ body.music-min #player{display:none!important}
       return say(r && r.say ? r.say : "I couldn't reach the black window.");
     }
     pendingYes = null;
+    // Your Claude Code projects: "list my projects", "how's my fable workz project going", "have my jarvis project fix the typo".
+    if (/\bprojects?\b/.test(q)) {
+      let pr = null; try { pr = await (await fetch('/api/projects/voice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw }) })).json(); } catch {}
+      if (pr && pr.say) {
+        if (pr.confirm) {
+          const token = pr.confirm; pendingYes = { token, at: Date.now() };
+          const answer = async yes => { if (!pendingYes || pendingYes.token !== token) return; pendingYes = null; const r = await computerCall({ token, yes }); say(r && r.say ? r.say : 'Okay.'); };
+          toast({ kicker: 'Claude Code', title: `${pr.project}: ${pr.task}`, text: 'It can read and edit files in that folder only. No commands, installs, deleting or going online.', yes: 'Yes, do it', no: 'No', onYes: () => answer(true), onNo: () => answer(false) });
+        }
+        return say(pr.say);
+      }
+    }
     if (/\b(stop|turn off|end) (matching|following|syncing( to)?) (my |the )?screen\b|\bscreen (lights|sync|match) off\b/.test(q)) { stopScreenLights(); return; }
     if (/\b(match|follow|sync( to| with)?) (my |the )?(screen|game|games|monitor|pc)\b|\bscreen (lights|sync|match)( on)?\b|\b(game|gaming) lights\b|\bambilight\b/.test(q)) {
       say('Tap Share my screen in the corner, then pick Entire screen.');
@@ -3132,13 +3144,30 @@ body.music-min #player{display:none!important}
     // "No follow-ups" turns this off, "keep the conversation going" turns it back on.
     let inConvo = false, convoAt = 0;
     const convoOn = () => localStorage.getItem('jarvis_convo') !== 'off';
-    const CONVO_END = /^\W*(?:(?:ok(?:ay)?|alright|cool|great|perfect|nice)\W+)?(?:that'?s (?:all|it|everything)|thanks?(?: you)?(?: so much)?|thank you(?: jarvis)?|no thanks|nothing(?: else)?|never ?mind|i'?m (?:good|done|all set)|we'?re (?:good|done)|that'?ll be all|bye|goodbye|see (?:you|ya)|later|done|no|nope|nah)(?:\W+(?:jarvis|buddy|man|bro))?\W*$/i;
+    // Knowing when you're done: "thanks", "that's all I needed", "nah I'm good", "alright bye Jarvis", "good night".
+    // Small words around them (okay, cool, Jarvis, for now) are fine; anything else in the sentence means you're still talking.
+    const CLOSERS = [/^that'?s (?:all|it|everything)(?: i (?:needed|wanted|got))?/, /^that'?ll be all/, /^thanks?(?: (?:you|a lot|a ton|so much|again|man|bro))*/, /^thank you(?: (?:so much|very much|again))?/, /^(?:i )?appreciate (?:it|you|that)/, /^cheers/,
+      /^no thanks?(?: you)?/, /^nothing(?: else)?(?: for now)?/, /^never ?mind/, /^(?:i'?m|i am|we'?re|we are) (?:all )?(?:good|done|all set|set|finished|ok(?:ay)?|fine)(?: here| now)?/, /^all (?:good|set|done)/,
+      /^(?:good ?)?bye(?: bye)?/, /^see (?:you|ya)(?: later| tomorrow| soon)?/, /^(?:talk|catch) (?:to )?(?:you )?later/, /^later/, /^good ?night/, /^night night/, /^peace(?: out)?/, /^(?:i'?m )?(?:out|off)/, /^done/, /^(?:we'?re|i'?m) (?:all )?(?:good|done) here/, /^that (?:helps|works|was it)/];
+    const FILLERS = /^(?:ok(?:ay)?|alright|all right|cool|great|perfect|nice|awesome|sweet|got it|sounds good|good|yeah|yep|yes|so|well|um+|uh+|and|then|but|jarvis|buddy|man|bro|dude|sir|for now|for today|for tonight|that'?s cool|really)\b/;
+    function convoEnds(text) {
+      let t = String(text || '').toLowerCase().replace(/[^a-z' ]+/g, ' ').replace(/\s+/g, ' ').trim(), closed = false;
+      for (let guard = 0; t && guard < 12; guard++) {
+        const c = CLOSERS.map(r => t.match(r)).find(Boolean);
+        if (c) { closed = true; t = t.slice(c[0].length).trim(); continue; }
+        const f = t.match(FILLERS); if (f) { t = t.slice(f[0].length).trim(); continue; }
+        if (/^(?:no|nope|nah)\b/.test(t)) { closed = closed || 'no'; t = t.replace(/^(?:no|nope|nah)\b/, '').trim(); continue; }
+        return false;
+      }
+      return !t && closed;
+    }
+    window.jarvisConvoEnds = convoEnds;
     // It only keeps the mic open when it needs your answer: it asked you something, it's waiting on a yes or no,
     // or the song game is on. Otherwise it goes back to waiting for "Hey Jarvis". "Keep the conversation going" listens after every answer.
     const needsAnswer = () => localStorage.getItem('jarvis_convo') === 'always'
       || (pendingYes && Date.now() - pendingYes.at < 30000)
       || (window.jarvisQuiz && window.jarvisQuiz.active())
-      || /\?["'\u201d)\s]*$/.test(lastSaid.trim())
+      || (/\?["'\u201d)\s]*$/.test(lastSaid.trim()) && !/\b(anything else|what else|something else|need anything|can i help|help with anything|let me know)\b[^.!?]*\?["'\u201d)\s]*$/i.test(lastSaid.trim()))
       || /\b(yes or no|say yes|which one|pick one|or should i)\b/i.test(lastSaid);
     function followUp() {
       if (!inConvo || !wakeOn || blocked || !convoOn() || Date.now() - convoAt > 90000) return;
@@ -3166,7 +3195,14 @@ body.music-min #player{display:none!important}
     function wakeIn(r) { for (const t of alts(r)) { const m = findWake(t); if (m) return { text: t, m }; } return null; }
     function heardCommand(text) {
       commandUntil = 0; show();
-      if (inConvo && CONVO_END.test(text)) { inConvo = false; return say(/thank/i.test(text) ? 'Anytime.' : 'Okay. Say "Hey Jarvis" when you need me.'); }
+      const ends = inConvo && convoEnds(text);
+      // A plain "no" to a yes-or-no question or in the song game is an answer, not a goodbye.
+      if (ends && !(ends === 'no' && ((pendingYes && Date.now() - pendingYes.at < 30000) || (window.jarvisQuiz && window.jarvisQuiz.active())))) {
+        inConvo = false; convoAt = 0;
+        if (window.jarvisConvoEnded) window.jarvisConvoEnded();
+        const lt = text.toLowerCase();
+        return say(/night/.test(lt) ? 'Good night, sir.' : /thank|appreciate|cheers/.test(lt) ? 'Anytime, sir.' : /bye|later|see you|see ya|peace|out/.test(lt) ? 'Later, sir.' : "Okay. I'm here when you need me.");
+      }
       if (/\b(only (listen|keep listening) when you (ask|need)|listen only when you (ask|need))\b/i.test(text)) { localStorage.removeItem('jarvis_convo'); inConvo = false; return say("Okay. I'll only keep listening when I ask you something."); }
       if (/\b(no|stop|turn off|disable) (more )?follow[- ]?ups?\b|\bstop (the )?conversation mode\b/i.test(text)) { localStorage.setItem('jarvis_convo', 'off'); inConvo = false; return say('Okay. I\'ll wait for "Hey Jarvis" each time.'); }
       if (/\b(keep the conversation going|follow[- ]?ups? on|turn on follow[- ]?ups?|conversation mode on)\b/i.test(text)) { localStorage.setItem('jarvis_convo', 'always'); inConvo = true; convoAt = Date.now(); return say("Okay. After I answer, I'll keep listening for a follow-up."); }
@@ -3214,7 +3250,8 @@ body.music-min #player{display:none!important}
         }
         if (isEcho(heard)) continue;
         if (found) {
-          if (found.m.rest) heardCommand(found.m.rest); else wake();
+          if (listening() && inConvo && convoEnds(heard)) heardCommand(heard); // "thanks Jarvis" ends it, it doesn't wake it again
+          else if (found.m.rest) heardCommand(found.m.rest); else wake();
         } else if (listening()) heardCommand(heard);
         retry = 250;
       }
@@ -4061,13 +4098,14 @@ body.music-min #player{display:none!important}
     const fresh = list.filter(u => u.t > Number(seen));
     if (!fresh.length) return;
     try { localStorage.setItem('jarvis_bot_seen', String(latest)); } catch {}
-    for (const u of fresh.slice(-5)) if (u.kind !== 'advice') addLog(u.text, 'ai');
+    for (const u of fresh.slice(-5)) if (u.kind !== 'advice' && !(u.kind === 'project' && !document.hidden)) addLog(u.text, 'ai');
     // A heads up about your own stocks: a corner card and one short spoken line. Advice only.
     const adv = fresh.filter(u => u.kind === 'advice').slice(-2);
     for (const u of adv) {
       const lean = { buy: 'leaning buy', sell: 'leaning sell', hold: 'leaning hold' }[u.lean] || 'new read';
       toast({ kicker: 'Your stocks', title: `${u.name || u.sym || 'Your stock'}: ${lean}`, text: u.text });
     }
+    for (const u of fresh.filter(u => u.kind === 'project').slice(-2)) { toast({ kicker: 'Claude Code', title: u.ok ? `${u.project || 'Project'}: done` : `${u.project || 'Project'}: stopped`, text: u.text }); if (!document.hidden) try { say(u.text); } catch {} }
     adv.forEach((u, i) => { if (i < adv.length - 1 || document.hidden) addLog(u.text, 'ai'); });
     if (adv.length && !document.hidden) { const u = adv[adv.length - 1]; try { say(u.text, 'ai', `Heads up, sir. My read on ${u.name || u.sym} is ${({ buy: 'leaning buy', sell: 'leaning sell', hold: 'leaning hold' })[u.lean] || 'new'}. It's a guess, not a sure thing. The details are on screen.`); } catch {} }
   }

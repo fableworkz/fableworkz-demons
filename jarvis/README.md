@@ -273,3 +273,19 @@ Paper results are not a promise. Strategies that do well on recent minutes often
 ## Tests
 
 `npm test`
+
+## Your Claude Code projects
+
+Jarvis can see the folders on this PC where you've used Claude Code (it reads Claude Code's own logs in your user folder).
+
+- **"List my projects"**: the names, and when you last worked in each.
+- **"How's my fable workz project going?"** or **"ask my jarvis project what's left to do"**: Claude Code reads that folder and answers out loud. Read only: it can't change anything.
+- **"Open my jarvis project in Claude Code"** opens a Claude Code window in that folder. **"Open my jarvis project folder"** opens it in File Explorer.
+- **"Tell my jarvis project to add a dark mode"**: Jarvis asks first, with Yes and No in the corner. After your Yes, Claude Code works in that folder and may read and edit files there only. It can't run commands, install anything, delete files or go online. Jarvis tells you when it's done, and you can carry on in that folder with `claude --continue`.
+- **"Open my Claude projects online"** opens claude.ai in your browser. Jarvis can't read or change projects on claude.ai, because the site has no way in for an app.
+
+It uses your Claude plan, like the rest of Jarvis's Claude features.
+
+## Knowing when you're done
+
+When Jarvis is waiting for your answer, a goodbye ends the conversation and the mic goes back to waiting for "Hey Jarvis": "thanks", "that's all I needed", "nah I'm good", "alright bye Jarvis", "good night". If you say more in the same breath, like "thanks, now play some music", it keeps going. A "no" to a yes-or-no question is still an answer. Questions like "anything else?" at the end of an answer don't keep the mic open.
