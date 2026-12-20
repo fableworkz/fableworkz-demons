@@ -37,7 +37,7 @@ export function intentParser({ env = {}, fetchFn = globalThis.fetch, brain = nul
     if (!brain || !(await brain.available())) return null;
     try {
       const r = await fetchFn(`${base}/api/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(timeoutMs),
-        body: JSON.stringify({ model: brain.model(), stream: false, think: false, format: 'json', options: { temperature: 0 }, keep_alive: keepAlive(), messages: [{ role: 'user', content: intentPrompt(text) }] }) });
+        body: JSON.stringify({ model: brain.model(), stream: false, think: false, format: 'json', options: { temperature: 0 }, keep_alive: brain.keep ? brain.keep() : keepAlive(), messages: [{ role: 'user', content: intentPrompt(text) }] }) });
       const j = await r.json();
       return parseIntent(j && j.message && j.message.content);
     } catch { return null; }

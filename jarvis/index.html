@@ -467,10 +467,14 @@
   /* Stage header spacing: song name and artist next to the small reactor, the status line underneath with room to breathe. */
   body.stage-on #statusNice { left: 146px; top: 106px; font: 500 13px var(--read); color: var(--muted); }
   body.stage-on #statusNice::before { width: 7px; height: 7px; }
+  /* While music plays, the status line gets its own row under the song name and artist, so they never overlap at any window size. */
+  #stStatus { margin-left: 146px; min-height: 0; }
+  body.stage-on #stStatus #statusNice { position: static; left: auto; top: auto; margin: 8px 0 0; min-height: 18px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.stage-on #stArtist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #stSong { margin-left: 146px; margin-top: 30px; gap: 3px; }
   #stTitle { font: 700 19px/1.2 var(--read); }
   #stArtist { font-size: 14px; }
-  #stView { margin-top: 46px; }
+  #stView { margin-top: 30px; }
   /* The song's cover, big, in the space beside the lyrics. Hidden while a video plays or when there's no room. */
   body.stage-on #stage { position: relative; --artW: clamp(170px, min(40vh, 34%), 440px); }
   #stArt { display: none; }
@@ -1355,7 +1359,7 @@ body.music-min #player{display:none!important}
   <div id="status">STANDBY</div>
   <div id="statusNice" aria-live="polite">Ready</div>
   <div id="heard" aria-live="polite"></div>
-  <div id="stage"><button type="button" id="stClose" title="Hide the player. The music keeps playing.">Hide player</button><img id="stArt" alt="" aria-hidden="true"><div id="stSong"><b id="stTitle"></b><span id="stArtist"></span></div><div id="stView"><div id="stLines"></div></div><div id="stVideo" hidden><div id="stVideoBox"><div id="ytPlayerEl"></div></div><div id="stVideoBar"><span id="ytMsg" hidden></span><a id="ytOpen" target="_blank" rel="noopener noreferrer">Open on YouTube</a><button id="stVideoLights" type="button" title="Your lights follow the colors on screen. Chrome asks once to share this tab.">Lights: match video</button><button id="stVideoClose" type="button">Close video</button></div></div></div>
+  <div id="stage"><button type="button" id="stClose" title="Hide the player. The music keeps playing.">Hide player</button><img id="stArt" alt="" aria-hidden="true"><div id="stSong"><b id="stTitle"></b><span id="stArtist"></span></div><div id="stStatus"></div><div id="stView"><div id="stLines"></div></div><div id="stVideo" hidden><div id="stVideoBox"><div id="ytPlayerEl"></div></div><div id="stVideoBar"><span id="ytMsg" hidden></span><a id="ytOpen" target="_blank" rel="noopener noreferrer">Open on YouTube</a><button id="stVideoLights" type="button" title="Your lights follow the colors on screen. Chrome asks once to share this tab.">Lights: match video</button><button id="stVideoClose" type="button">Close video</button></div></div></div>
   <section id="player" class="panel" aria-label="Music player">
     <div id="pArtWrap"><img id="pArt" alt="" hidden><span id="pArtBlank" aria-hidden="true"></span></div>
     <div id="pInfo">
@@ -2052,6 +2056,8 @@ body.music-min #player{display:none!important}
     if (/\b(more|extra) sensitive\b|\bhear (me )?better\b/.test(q) && /\b(wake|jarvis|name|hear)\b/.test(q)) { localStorage.setItem('jarvis_wake_sens', 'high'); return say("Okay, I'll be quicker to answer to my name. If I start waking up by mistake, say \"make the wake word less sensitive\"."); }
     if (/\bless sensitive\b/.test(q) && /\b(wake|jarvis|name)\b/.test(q)) { localStorage.setItem('jarvis_wake_sens', 'low'); return say("Okay, I'll only wake when I'm sure I heard my name."); }
     if (/\bnormal sensitivity\b/.test(q)) { localStorage.removeItem('jarvis_wake_sens'); return say('Okay, back to normal.'); }
+    if (/\b(turn off|disable|stop) (the |my )?voice detector\b|\bvoice detector off\b/.test(q)) { localStorage.setItem('jarvis_vad', 'off'); return say("Okay, the voice detector is off after the page reloads. I'll wait for Chrome to be sure you're done talking, which is a little slower."); }
+    if (/\b(turn on|enable|start) (the |my )?voice detector\b|\bvoice detector on\b/.test(q)) { localStorage.removeItem('jarvis_vad'); return say('Okay, the voice detector is on after the page reloads.'); }
     if (/\b(turn off|disable|stop) (the )?(wake word detector|hey jarvis detector)\b/.test(q)) { localStorage.setItem('jarvis_ear', 'off'); return say('Okay. It turns off when the page reloads. Chrome speech will listen on its own.'); }
     if (/\b(turn on|enable|start) (the )?(wake word detector|hey jarvis detector)\b/.test(q)) { localStorage.removeItem('jarvis_ear'); if (window.jarvisStartEar) window.jarvisStartEar(); return say('Okay, the Hey Jarvis detector is on.'); }
     const memoryAsk = /^\W*(hey\s+)?(jarvis\W+)?(please\s+)?(remember|don'?t forget|keep in mind|forget|what do you (remember|know))\b/.test(q) && !/\bremind\b/.test(q);
@@ -2918,6 +2924,15 @@ body.music-min #player{display:none!important}
   // Stage: when music starts, the reactor glides into the corner, smaller, and the lyrics come in where it was.
   // It stays for a little while after a pause so the screen doesn't jump around.
   let stageOn = false, lastPlaying = 0, stageSong = null, stIdx = -2;
+  // The status line ("Say Hey Jarvis") moves to its own row under the song while the stage is up, and back under the core after.
+  function placeStatus() {
+    const s = $('statusNice'), slot = $('stStatus'), heard = $('heard');
+    if (!s || !slot || !heard) return;
+    const on = pageBody.classList.contains('stage-on');
+    if (on && s.parentNode !== slot) slot.append(s);
+    else if (!on && s.parentNode === slot) heard.before(s);
+  }
+  new MutationObserver(placeStatus).observe(pageBody, { attributes: true, attributeFilter: ['class'] });
   function flip(el, change) {
     const a = el.getBoundingClientRect(); change(); const b = el.getBoundingClientRect();
     if (!el.animate || !a.width || !b.width) return;
@@ -3486,12 +3501,17 @@ body.music-min #player{display:none!important}
           // haven't changed for 0.8 seconds, Jarvis goes ahead with them, and ignores Chrome's late copy.
           if (listening() && (early.i !== i || early.text !== part)) {
             clearTimeout(early.timer); early.i = i; early.text = part;
-            early.timer = setTimeout(() => {
+            // With the voice detector (vad.js) it goes after half a second once you've actually gone quiet, and waits a bit
+            // longer while you're still talking, so a pause in the middle of a sentence isn't taken as the end.
+            const v = window.jarvisVoice && window.jarvisVoice.ready ? window.jarvisVoice : null, t0 = Date.now();
+            const go = () => {
               if (early.done === i || early.cut === i || !listening() || speaking) return;
+              if (v && v.quietFor() < 300 && Date.now() - t0 < (pageBody.classList.contains('music-on') ? 300 : 1500)) { early.timer = setTimeout(go, 150); return; }
               const f = findWake(part), cmd = f ? f.rest : part;
               if (words(cmd).length < 2) return; // one word could still be the start of something
               early.done = i; heardCommand(cmd);
-            }, 800);
+            };
+            early.timer = setTimeout(go, v && v.quietFor() !== Infinity ? 500 : 800);
           }
           continue;
         }
@@ -3554,6 +3574,13 @@ body.music-min #player{display:none!important}
         const get = n => fetch('/models/' + n).then(r => { if (!r.ok) throw new Error("couldn't download the wake word model"); return r.arrayBuffer(); }).then(b => new Uint8Array(b));
         const [mel, embedding, model] = await Promise.all(['melspectrogram.onnx', 'embedding_model.onnx', 'hey_jarvis_v0.1.onnx'].map(get));
         const det = await createWakeWord(ort, { mel, embedding, model });
+        // The voice detector (vad.js): knows when you've stopped talking. Optional: if it can't load, everything works as before.
+        let vad = null, vs = null, vadOn = false;
+        if (localStorage.getItem('jarvis_vad') !== 'off') try {
+          const { createVad, voiceState } = await import('/vad.js');
+          vad = await createVad(ort, await get('silero_vad_v5.onnx')); vs = voiceState();
+          window.jarvisVoice = { ready: true, talking: () => vs.talking(), quietFor: () => vs.quietFor() };
+        } catch (e) { ear.vadWhy = e.message || String(e); }
         // Your voice, once you've said "train my voice": lets a fainter match count when it sounds like you.
         let vm = null; try { vm = JSON.parse(localStorage.getItem('jarvis_voice') || 'null'); } catch {}
         ear.setVoice = m => { vm = m; }; ear.hasVoice = () => !!vm;
@@ -3575,6 +3602,8 @@ body.music-min #player{display:none!important}
               ear.level = Math.sqrt(sum / (chunk.length / 4)) / 32767;
               const sc = await det.feed(chunk); ear.score = Math.max(sc, ear.score * 0.9);
               if (ear.collect) { ear.collect.push({ s: sc, lv: ear.level, x: det.features() }); continue; } // learning your voice: just listen
+              // Only while Jarvis is listening for what you want, so it costs nothing the rest of the time.
+              if (vad) { if (listening()) { vadOn = true; vs.push(await vad.feed(chunk)); } else if (vadOn) { vadOn = false; vad.reset(); vs.reset(); } }
               let hit = sc >= sens();
               if (!hit && vm && sc >= vm.gate) hit = voiceScore(vm, det.features()) >= 0.8;
               if (hit && Date.now() - lastFire > 2000 && wakeOn && !speaking && Date.now() - talkEnd > 800) {

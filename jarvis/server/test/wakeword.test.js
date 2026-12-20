@@ -28,6 +28,22 @@ test('wake word models download once, then come from data/models; other names ar
   } finally { server.close(); }
 });
 
+test('the voice detector model downloads from its pinned copy and is refused if it does not match the fingerprint', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jv-'));
+  fs.writeFileSync(path.join(root, 'vad.js'), '// x');
+  const body = new Uint8Array(200000).fill(3), asked = [];
+  const fetchFn = async u => { asked.push(u); return { ok: true, arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength) }; };
+  const app = createApp({ engine, root, fetchFn });
+  const server = app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    assert.equal((await fetch(`${base}/models/silero_vad_v5.onnx`)).status, 502); // wrong file: not kept
+    assert.match(asked[0], /^https:\/\/cdn\.jsdelivr\.net\/npm\/@ricky0123\/vad-web@0\.0\.31\/dist\/silero_vad_v5\.onnx$/);
+    assert.ok(!fs.existsSync(path.join(root, 'data', 'models', 'silero_vad_v5.onnx')));
+    assert.equal((await fetch(`${base}/vad.js`)).status, 200);
+  } finally { server.close(); }
+});
+
 test('the detector runs the three models in order and scores each 80 ms chunk', async () => {
   // A stand-in for onnxruntime that checks the shapes Jarvis sends.
   const seen = { mel: [], emb: [], ww: [] };

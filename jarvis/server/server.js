@@ -7,6 +7,7 @@ import { breakdownManager } from './breakdowns.js';
 import { displayWatch } from './displays.js';
 import { loadGuard } from './load.js';
 import { perfMode } from './perf.js';
+import { freeModel } from './freemodel.js';
 import { progress } from './progress.js';
 import { warmup } from './warmup.js';
 import { alpaca } from './broker.js';
@@ -89,7 +90,9 @@ setInterval(loop, cfg.tickMs);
 
 const port = Number(env.PORT || 8787);
 const hw = await hardware(), rec = recommend(hw);
-const brain = chatBrain({ env, prefer: rec.model, ctx: Number(env.OLLAMA_CTX) || rec.ctx }), claude = claudeFallback({ env, chatFile: path.join(root, 'data', 'claude-chat.json') });
+// The free AI model only loads when it's allowed to (see freemodel.js): on a PC with 12 GB or less, only when Claude can't answer.
+const free = freeModel({ root, env });
+const brain = chatBrain({ env, prefer: rec.model, ctx: Number(env.OLLAMA_CTX) || rec.ctx, mode: free.mode }), claude = claudeFallback({ env, chatFile: path.join(root, 'data', 'claude-chat.json') });
 // Opens the Spotify app quietly (minimised) when music is asked for and nothing is playing anywhere. Windows only.
 function launchSpotify() {
   if (process.platform !== 'win32') return false;
@@ -147,13 +150,14 @@ const breakdowns = breakdownManager({ env, progress, onDone: r => { engine.updat
 const projects = projectsManager({ env, progress, onDone: r => { engine.update('project', r.say, { project: r.project, ok: r.ok }); save(state); } });
 setInterval(() => { if (!load.busy() && !(perf && perf.on())) wish.tick().catch(e => console.error('Wish list:', e.message)); }, 10 * 60000);
 setTimeout(() => wish.tick().catch(() => {}), 60000);
-createApp({ engine, root, hw, rec, lights, routines, analysts, chess: null /* Chess.com app retired for the Chess app; chesscom.js stays for later */, calendar, gmail, youtube: youtube({ env }), brain, claude, notes, music, computer: computerControl({ desktop }), desktop, wish, jbrowser, opps, inb, agent, money, ambient, projects, breakdowns, displays: displayWatch(), load, perf, lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
+createApp({ engine, root, hw, rec, lights, routines, analysts, chess: null /* Chess.com app retired for the Chess app; chesscom.js stays for later */, calendar, gmail, youtube: youtube({ env }), brain, claude, notes, music, computer: computerControl({ desktop }), desktop, wish, jbrowser, opps, inb, agent, money, ambient, projects, breakdowns, displays: displayWatch(), load, perf, free, lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
   if (e.code === 'EADDRINUSE') { console.log(`Something else is already using port ${port}, most likely another Jarvis window. Close the other one, then run npm start again.`); process.exit(2); }
   throw e;
 }).listen(port, '127.0.0.1', async () => {
   console.log(`Jarvis on http://127.0.0.1:${port}  (${live ? 'LIVE MONEY' : 'paper account'}, tracking ${cfg.symbols.join(', ')})`);
-  const smallPc = (os.totalmem() <= 12 * 1024 ** 3 || perf.on()) && !/^local$/i.test(env.CHAT_BRAIN || '');
-  if (await brain.available() && smallPc && !claude.off()) console.log(`Free AI model: on (${brain.model()}) as the backup. Chat goes to Claude's quick model first on this PC, so the free model only loads when it's needed (CHAT_BRAIN=local in .env changes that).`);
+  const smallPc = (free.mode() !== 'on' || perf.on()) && !/^local$/i.test(env.CHAT_BRAIN || '');
+  if (free.mode() === 'off') console.log('Free AI model: off, so it takes no memory. Say "free model as backup" to use it when Claude can\'t answer.');
+  else if (await brain.available() && smallPc && !claude.off()) { brain.unload(true).catch(() => {}); /* in case an older Jarvis left it loaded */ console.log(`Free AI model: backup only (${brain.model()}). It loads only when Claude can't answer and lets go of its memory right after. Say "turn off the free model" to never use it.`); }
   else if (await brain.available()) {
     console.log(`Free AI model: on (${brain.model()}), getting it ready...`);
     brain.warm().then(ok => console.log(ok ? 'Free AI model: ready' : 'Free AI model: slow to start, it will load on the first question'));

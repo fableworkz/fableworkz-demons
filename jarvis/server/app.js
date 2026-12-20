@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 // HTTP routes for the Jarvis page. Kept separate from server.js so tests can run it with a fake broker.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -13,6 +14,7 @@ import { adviceText } from './modelpick.js';
 import { answer, smallTalk } from './ask.js';
 import { parseMusic } from './spotify.js';
 import { progress } from './progress.js';
+import { parseFreeModel, freeModelSay } from './freemodel.js';
 
 const send = (res, code, body, type = 'application/json') => {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
@@ -30,6 +32,9 @@ const HEALTH = /\b(status check|system'?s? check|are you working|is everything w
 
 const WAKE_MODEL_URL = 'https://github.com/dscripka/openWakeWord/releases/download/v0.5.1';
 const WAKE_MODELS = ['melspectrogram.onnx', 'embedding_model.onnx', 'hey_jarvis_v0.1.onnx'];
+// The voice detector (Silero VAD, github.com/snakers4/silero-vad, as packaged by github.com/ricky0123/vad): tells when you've
+// stopped talking, so Jarvis answers sooner. About 2.3 MB, downloaded once, and checked against this fingerprint.
+const VAD_MODEL = { name: 'silero_vad_v5.onnx', url: 'https://cdn.jsdelivr.net/npm/@ricky0123/vad-web@0.0.31/dist/silero_vad_v5.onnx', sha256: '2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f' };
 
 // Questions that need the internet. Returns what to look up, or null. "look it up" right after a question looks up that question.
 let lastAsked = '';
@@ -51,13 +56,13 @@ export function isLongChat(q) {
   return t.split(/\s+/).length >= 16 || /^(explain|describe|write|plan|compare|summari[sz]e|help me (with|write|plan|figure|understand)|teach me|walk me through|break down|give me (a|some) (plan|list|ideas|tips|breakdown))\b|\b(step by step|in detail|pros and cons|what do you think about|tell me (all )?about|how does .+ work|why (does|do|is|are|did) )/.test(t);
 }
 
-export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null, desktop = null, wish = null, jbrowser = null, opps = null, inb = null, agent = null, money = null, ambient = null, projects = null, breakdowns = null, displays = null, load = null, perf = null }) {
+export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null, desktop = null, wish = null, jbrowser = null, opps = null, inb = null, agent = null, money = null, ambient = null, projects = null, breakdowns = null, displays = null, load = null, perf = null, free = null }) {
   const intentFull = intentParser({ env: process.env, fetchFn, brain, claude });
   // Claude first: on a PC like this one (12 GB of memory or less, or a local model that writes slowly), everyday chat goes
   // to Claude's quick model, which starts talking in a second or two, and the free local model is only the backup
   // (when Claude isn't set up or your plan's limit is reached). CHAT_BRAIN=local in .env keeps the old way.
   const claudeFirst = () => !/^local$/i.test(process.env.CHAT_BRAIN || '') && !!claude && !(claude.off && claude.off()) && !(claude.limited && claude.limited())
-    && (/^claude$/i.test(process.env.CHAT_BRAIN || '') || !!(perf && perf.on()) || os.totalmem() <= 12 * 1024 ** 3 || !!(brain && brain.speed && brain.speed() > 0 && brain.speed() < Number(process.env.LOCAL_FAST_TPS || 12)));
+    && (/^claude$/i.test(process.env.CHAT_BRAIN || '') || !!(free && free.mode() !== 'on') || !!(perf && perf.on()) || os.totalmem() <= 12 * 1024 ** 3 || !!(brain && brain.speed && brain.speed() > 0 && brain.speed() < Number(process.env.LOCAL_FAST_TPS || 12)));
   // In that mode the extra "what did they mean" step is skipped (Claude's answer does it), so nothing waits on it.
   const intent = async text => claudeFirst() ? { action: 'none', arg: '' } : intentFull(text);
   // Your note about yourself, kept short so every chat stays light on your Claude plan.
@@ -107,7 +112,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     if (!claude || !claude.usage) return "Claude isn't set up in Jarvis.";
     const u = claude.usage(), n = (u.chat || 0) + (u.web || 0) + (u.background || 0);
     const bits = [u.chat ? `${u.chat} chat${u.chat === 1 ? '' : 's'}` : '', u.web ? `${u.web} web lookup${u.web === 1 ? '' : 's'}` : '', u.background ? `${u.background} for background work like money ideas` : ''].filter(Boolean);
-    return `${n ? `Today I asked Claude ${n} time${n === 1 ? '' : 's'}: ${bits.join(', ')}.` : "I haven't asked Claude anything today."} ${u.limitedMin ? `Your plan's limit is reached for now, so I'm using my free model for about ${u.limitedMin} more minutes.` : "Quick chats use Claude's smallest model, so they're light."} I can't see your plan's own meter; the Claude app shows it in Settings, under Usage.`;
+    return `${n ? `Today I asked Claude ${n} time${n === 1 ? '' : 's'}: ${bits.join(', ')}.` : "I haven't asked Claude anything today."} ${u.limitedMin ? `Your plan's limit is reached for now, so for about ${u.limitedMin} more minutes I'm ${free && free.mode() === 'off' ? 'using my own short replies' : 'using my free model'}.` : "Quick chats use Claude's smallest model, so they're light."} I can't see your plan's own meter; the Claude app shows it in Settings, under Usage.`;
   }
   function lagReport() {
     const parts = [];
@@ -125,8 +130,9 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
   async function health(st) {
     const bots = (st.leaderboard || []).length, open = st.market && st.market.open;
     const parts = [bots ? `Practice trading is running with ${bots} bots, and the market is ${open ? 'open' : 'closed'}.` : `Practice trading is running, and the market is ${open ? 'open' : 'closed'}.`];
-    const local = brain && await brain.available();
-    parts.push(local ? 'My free AI model is on, so I can chat about anything.' : "The free AI model isn't installed yet, so I chat with my own replies.");
+    const local = brain && await brain.available(), fmode = free ? free.mode() : 'on';
+    parts.push(fmode === 'off' ? 'My free AI model is turned off to save memory.' : !local ? "The free AI model isn't installed, so when Claude can't answer I use my own replies."
+      : fmode === 'backup' ? "My free AI model is only the backup, for when Claude can't answer, so it isn't taking memory now." : 'My free AI model is on, so I can chat about anything.');
     if (claude && !claude.off()) parts.push(await claude.check() ? 'Claude is ready as my last-resort backup.' : "I can't find Claude Code on this computer, so I can't ask Claude for help.");
     else parts.push('Asking Claude is turned off.');
     return `All good, sir. ${parts.join(' ')}`;
@@ -147,6 +153,8 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     const noted = notes ? notes.handle(q) : null;
     if (noted) { lastSay = noted; return { say: noted, from: 'jarvis' }; }
     if (HEALTH.test(q)) return { say: await health(st), from: 'jarvis' };
+    const fm = free ? parseFreeModel(q) : null;
+    if (fm) { free.set(fm); if (fm !== 'on' && brain) brain.unload(true).catch(() => {}); const t = freeModelSay(fm); lastSay = t; return { say: t, from: 'jarvis' }; }
     if (LAG.test(q)) { const t = lagReport(); lastSay = t; return { say: t, from: 'jarvis' }; }
     if (USAGE.test(q)) { const t = usageReport(); lastSay = t; return { say: t, from: 'jarvis' }; }
     if (TOOK.test(q)) { const t = took(); lastSay = t; return { say: t, from: 'jarvis' }; }
@@ -234,7 +242,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
         return send(res, 200, fs.readFileSync(path.join(root, 'index.html')), 'text/html; charset=utf-8');
       }
       // The Chess app and its engine (Jarvis's own code, nothing downloaded).
-      if (req.method === 'GET' && (url.pathname === '/chess-app.js' || url.pathname === '/chess-engine.js' || url.pathname === '/wakeword.js')) {
+      if (req.method === 'GET' && (url.pathname === '/chess-app.js' || url.pathname === '/chess-engine.js' || url.pathname === '/wakeword.js' || url.pathname === '/vad.js')) {
         return send(res, 200, fs.readFileSync(path.join(root, url.pathname.slice(1))), 'text/javascript; charset=utf-8');
       }
       // A YouTube video's picture, so the page can read its colors for the lights (the browser won't let it read YouTube's copy directly).
@@ -252,14 +260,15 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
       // Downloaded once on first use into data/models, then served from there.
       if (req.method === 'GET' && url.pathname.startsWith('/models/')) {
         const name = url.pathname.slice('/models/'.length);
-        if (!WAKE_MODELS.includes(name)) return send(res, 404, { error: 'Not found.' });
+        if (!WAKE_MODELS.includes(name) && name !== VAD_MODEL.name) return send(res, 404, { error: 'Not found.' });
         const file = path.join(root, 'data', 'models', name);
         if (!fs.existsSync(file)) {
           try {
-            const r = await fetchFn(`${WAKE_MODEL_URL}/${name}`, { signal: AbortSignal.timeout(60000) });
+            const r = await fetchFn(name === VAD_MODEL.name ? VAD_MODEL.url : `${WAKE_MODEL_URL}/${name}`, { signal: AbortSignal.timeout(60000) });
             if (!r.ok) throw new Error(String(r.status));
             const buf = Buffer.from(await r.arrayBuffer());
             if (buf.length < 100000) throw new Error('too small');
+            if (name === VAD_MODEL.name && crypto.createHash('sha256').update(buf).digest('hex') !== VAD_MODEL.sha256) throw new Error("the file didn't match");
             fs.mkdirSync(path.dirname(file), { recursive: true });
             fs.writeFileSync(file + '.part', buf); fs.renameSync(file + '.part', file);
           } catch (e) { return send(res, 502, { error: `Couldn't download the wake word model (${e.message}).` }); }

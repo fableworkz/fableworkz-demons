@@ -321,6 +321,10 @@ For when your monitor is off or unplugged. Say "my screen is off" (or "voice onl
 
 On a PC with 12 GB of memory or less (or a free AI model that writes slowly), everyday chat goes to Claude's quickest model first: it starts talking in a second or two and can also run room commands like "make it feel like the ocean". The free AI model is the backup, used when Claude isn't set up or your plan's limit is reached, and it's no longer loaded at start. Set `CHAT_BRAIN=local` in .env for the old way, or `CHAT_BRAIN=claude` to always use Claude first.
 
+**The free model barely uses memory now.** On a PC with 12 GB or less it's only the backup: it loads when Claude can't answer (your plan's limit is reached or you're offline) and lets go of its memory about 15 seconds later. Say "turn off the free model" to never load it (Jarvis then uses its own short replies when Claude can't answer), "free model as backup" for the backup way, or "turn on the free model" for the old way. `FREE_MODEL=off|backup|on` in .env sets where it starts.
+
+**Answers start sooner.** A small voice detector ([Silero VAD](https://github.com/snakers4/silero-vad), the copy packaged by [ricky0123/vad](https://github.com/ricky0123/vad)) runs only while Jarvis is listening for what you want. When you stop talking it goes ahead in about half a second instead of waiting for Chrome, and while you're still talking it waits, so a pause mid-sentence isn't taken as the end. The model (about 2.3 MB) downloads once and is checked against a fingerprint. "Turn off the voice detector" goes back to the old way.
+
 Quick chats use Claude's smallest model with a short prompt, so they're light on your plan. The money idea hunt waits while you're chatting. "How much Claude have I used" tells you what Jarvis asked Claude for today; your plan's own meter is in the Claude app under Settings, Usage.
 
 When you pick a Claude model, Claude can search the web and read files on this PC, but it can't run commands, change files, send or buy anything. Your note in data/about-me.md (say "edit about me") goes with every chat, the quick ones too. Developer notes moved to DEVNOTES.md.

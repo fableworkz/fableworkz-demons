@@ -48,11 +48,14 @@ export function keepAlive({ env = process.env, free = os.freemem(), total = os.t
   return total <= 12 * 1024 ** 3 ? '5m' : '2h';
 }
 
-export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 7000, maxMs = 45000, prefer = null, ctx = 0 } = {}) {
+// mode (see freemodel.js): 'on' as before, 'backup' lets go of the model's memory about 15 seconds after each answer, 'off' never loads it.
+export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 7000, maxMs = 45000, prefer = null, ctx = 0, mode = () => 'on' } = {}) {
   const base = (env.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/+$/, '');
   const history = [];
   let model = null, ok = false, checkedAt = 0, tuned = false, skipped = false, tps = 0, thinkOff = true;
-  const KEEP = keepAlive; // how long the model stays loaded between messages (shorter when the PC is low on memory)
+  // How long the model stays loaded between messages: shorter when the PC is low on memory, and only seconds when it's just the backup.
+  const KEEP = () => mode() === 'backup' ? String(env.OLLAMA_KEEP_BACKUP || '15s') : keepAlive({ env });
+  const keepMs = () => { const m = String(KEEP()).match(/^(\d+(?:\.\d+)?)(ms|s|m|h)?$/); if (!m) return 5 * 60000; return Number(m[1]) * ({ ms: 1, s: 1000, m: 60000, h: 3600000 }[m[2] || 's']); };
 
   function note(user, assistant) {
     history.push({ role: 'user', content: user }, { role: 'assistant', content: assistant });
@@ -61,7 +64,7 @@ export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 
   }
 
   async function available() {
-    if (/^off$/i.test(env.AI || '')) return false;
+    if (/^off$/i.test(env.AI || '') || mode() === 'off') return false;
     if (Date.now() - checkedAt < 60000) return ok;
     checkedAt = Date.now();
     try {
@@ -106,8 +109,9 @@ export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 
   // onPart gets each sentence as soon as it's ready. Returns the whole answer, or null so Jarvis can try Claude.
   let usedAt = 0;
   // Lets go of the model's memory now (Ollama loads it again on the next question).
-  async function unload() {
-    if (!model || Date.now() - usedAt < 90000) return false;
+  async function unload(force = false) {
+    if (!model || (!force && Date.now() - usedAt < 90000)) return false;
+    usedAt = 0;
     try { await fetchFn(`${base}/api/generate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, keep_alive: 0 }), signal: AbortSignal.timeout(5000) }); return true; } catch { return false; }
   }
   async function reply(text, facts, notes = '', onPart = null) {
@@ -143,6 +147,7 @@ export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 
     } catch { if (!out) checkedAt = 0; }
     clearTimeout(firstTimer); clearTimeout(allTimer);
     split.end();
+    usedAt = Date.now(); // the keep time counts from the end of the answer
     out = out.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').replace(/[*_#`]/g, '').trim(); // thinking models: keep only the answer
     if (!out) return null;
     note(text, out);
@@ -150,5 +155,7 @@ export function chatBrain({ env = {}, fetchFn = globalThis.fetch, firstWordMs = 
   }
 
   async function installed() { try { const r = await fetchFn(`${base}/api/tags`, { signal: AbortSignal.timeout(1500) }); return ((await r.json()).models || []).map(m => m.name); } catch { return []; } }
-  return { available, warm, reply, unload, note, installed, history: () => history.slice(), model: () => model, tuned: () => tuned, skippedMyAi: () => skipped, speed: () => tps };
+  // Whether the model is most likely still in memory (it was used within its keep time).
+  const loaded = () => !!(usedAt && mode() !== 'off' && Date.now() - usedAt < keepMs());
+  return { available, warm, reply, unload, note, keep: KEEP, loaded, mode, installed, history: () => history.slice(), model: () => model, tuned: () => tuned, skippedMyAi: () => skipped, speed: () => tps };
 }
