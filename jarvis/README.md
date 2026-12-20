@@ -298,3 +298,14 @@ While Jarvis is talking you can cut in: say "Jarvis" and what you want, or just 
 
 A double clap wakes Jarvis from inactive mode and puts your lights back. Every bit of sound is checked on the audio thread now, so a quick clap can't slip through, even when Jarvis isn't the window in front. Say "clap test" to check that your mic hears your claps. If Jarvis was restarted while you were away, a clap brings lights stuck at the dim away level back to full, and after a clap the time-of-day lighting leaves them alone for a while. "Brighten my lights" turns them all the way up.
 
+## Breakdown videos
+
+Jarvis can have Claude Code make chess-style scene breakdown videos on this PC.
+
+1. Say "make a breakdown video". The first time, Jarvis makes a Breakdowns folder in your Documents, with a CLAUDE.md that describes the format (change it to change the style).
+2. Make a folder inside Breakdowns for each video and put the clip in it. Notes for that video can go in notes.txt.
+3. Say "make a breakdown video" (or "make a breakdown of dexter and keep it under a minute"). Jarvis asks first, with Yes and No in the corner. After your Yes, Claude Code builds it in that folder and saves it as <folder>_FINAL.mp4. The bar at the top shows it's working, and Jarvis tells you when it's done.
+4. "Play my breakdown" opens it. "Change the breakdown for dexter so the narration is faster" picks up the same Claude Code conversation in that folder.
+
+While it works, Claude Code may read and write files in that folder, run ffmpeg and Python, and download its narration voice. It's told not to install software, delete files or post anything; posting is yours. The video tools need to be on this PC first: ffmpeg (`winget install Gyan.FFmpeg`), Python, and `py -m pip install pillow numpy piper-tts faster-whisper`. If one is missing, Claude Code stops and says which. Set BREAKDOWN_DIR to use another folder and BREAKDOWN_MODEL to pick the Claude model (sonnet by default).
+

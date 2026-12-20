@@ -1,0 +1,66 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { EventEmitter } from 'node:events';
+import { parseBreakdown, breakdownManager, listVideos, breakdownArgs } from '../breakdowns.js';
+
+test('parses what you say about breakdown videos', () => {
+  assert.deepEqual(parseBreakdown('make a breakdown video'), { act: 'make', name: null, notes: '' });
+  assert.deepEqual(parseBreakdown('work on my blunder breakdown'), { act: 'make', name: null, notes: '' });
+  assert.deepEqual(parseBreakdown('make a breakdown of breaking bad'), { act: 'make', name: 'breaking bad', notes: '' });
+  assert.deepEqual(parseBreakdown('make the breakdown for dexter and make it shorter'), { act: 'make', name: 'dexter', notes: 'make it shorter' });
+  assert.deepEqual(parseBreakdown('change the breakdown for dexter so the narration is faster'), { act: 'make', name: 'dexter', notes: 'the narration is faster', change: true });
+  assert.deepEqual(parseBreakdown('play my breakdown'), { act: 'open', name: null });
+  assert.deepEqual(parseBreakdown('list my breakdowns'), { act: 'list' });
+  assert.deepEqual(parseBreakdown('open my breakdown folder'), { act: 'folder' });
+  assert.equal(parseBreakdown('my car broke down'), null);
+});
+
+function fakeSpawn(calls, { reply = 'Made a 70 second video.', makeFile = null } = {}) {
+  return (cmd, args, opts) => {
+    const c = new EventEmitter(); c.stdout = new EventEmitter(); c.stdin = new EventEmitter(); c.kill = () => {}; c.unref = () => {};
+    c.stdin.end = s => { calls.push({ cmd, args, opts, input: s }); setTimeout(() => { if (makeFile) fs.writeFileSync(makeFile(opts.cwd), 'x'); c.stdout.emit('data', reply); c.emit('close', 0); }, 5); };
+    if (!String(cmd).startsWith('claude')) calls.push({ cmd, args });
+    return c;
+  };
+}
+
+test('first time: makes the Breakdowns folder with a recipe; then builds a video after your Yes', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bh-')), calls = [], done = [];
+  const pm = breakdownManager({ home, platform: 'linux', spawnFn: fakeSpawn(calls, { makeFile: cwd => path.join(cwd, `${path.basename(cwd)}_FINAL.mp4`) }), onDone: r => done.push(r) });
+  const first = await pm.voice('make a breakdown video');
+  assert.match(first.say, /made a Breakdowns folder/);
+  assert.ok(fs.existsSync(path.join(home, 'Documents', 'Breakdowns', 'CLAUDE.md')));
+  assert.match((await pm.voice('make a breakdown video')).say, /don't see a clip/);
+  const dir = path.join(home, 'Documents', 'Breakdowns', 'dexter'); fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, 'clip.mp4'), 'x');
+  const ask = await pm.voice('make a breakdown video and keep it under a minute');
+  assert.match(ask.confirm, /^brk-/); assert.match(ask.say, /Tap Yes/);
+  assert.equal(calls.length, 0, 'nothing runs before your Yes');
+  assert.match(pm.confirm(ask.confirm, true).say, /On it/);
+  assert.match(pm.confirm(ask.confirm, true).say, /expired/);
+  await new Promise(r => setTimeout(r, 30));
+  const c = calls.find(x => x.input);
+  assert.equal(c.opts.cwd, dir);
+  assert.match(c.input, /clip clip\.mp4/); assert.match(c.input, /keep it under a minute/); assert.match(c.input, /Don't post or upload/);
+  assert.ok(c.args.includes('acceptEdits') && !c.args.includes('--continue'));
+  assert.ok(c.args.includes('Bash(pip:*)') && c.args.includes('Bash(rm:*)') && c.args.indexOf('Bash(rm:*)') > c.args.indexOf('--disallowedTools'));
+  assert.equal(done[0].ok, true); assert.match(done[0].say, /is ready.*Posting it is yours/);
+  assert.equal(listVideos(path.join(home, 'Documents', 'Breakdowns'))[0].done, 'dexter_FINAL.mp4');
+  // A change continues the same Claude Code conversation in that folder.
+  const ch = await pm.voice('change the breakdown for dexter so the narration is faster');
+  pm.confirm(ch.confirm, true); await new Promise(r => setTimeout(r, 30));
+  assert.ok(calls.filter(x => x.input).at(-1).args.includes('--continue'));
+});
+
+test('on Windows the fixed words are quoted, and your words go in by stdin', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bh-')), calls = [];
+  const dir = path.join(home, 'Documents', 'Breakdowns', 'show'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'a.mov'), 'x');
+  const pm = breakdownManager({ home, platform: 'win32', spawnFn: fakeSpawn(calls) });
+  const a = await pm.voice('make a breakdown video and say del * at the end'); pm.confirm(a.confirm, true);
+  await new Promise(r => setTimeout(r, 30));
+  const c = calls.find(x => x.input);
+  assert.match(c.cmd, / "Bash\(python -m pip:\*\)" /); assert.ok(!/del \*/.test(c.cmd)); assert.match(c.input, /del \*/);
+  assert.ok(breakdownArgs({ resume: true }).includes('--continue'));
+});

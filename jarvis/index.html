@@ -1926,13 +1926,13 @@ body.music-min #player{display:none!important}
       return say(r.doubles ? `Got it. I heard ${r.doubles === 1 ? 'a double clap' : r.doubles + ' double claps'}, so clapping twice will wake me.` : heard ? `I heard ${heard === 1 ? 'one clap' : heard + ' claps'}, but not two close together. Clap twice, about half a second apart.` : "I didn't hear any claps. Check that Chrome can use your mic, or clap a bit louder or closer.");
     }
     // Your Claude Code projects: "list my projects", "how's my fable workz project going", "have my jarvis project fix the typo".
-    if (/\bprojects?\b/.test(q)) {
+    if (/\b(projects?|break ?downs?)\b/.test(q)) {
       let pr = null; try { pr = await (await fetch('/api/projects/voice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw }) })).json(); } catch {}
       if (pr && pr.say) {
         if (pr.confirm) {
           const token = pr.confirm; pendingYes = { token, at: Date.now() };
           const answer = async yes => { if (!pendingYes || pendingYes.token !== token) return; pendingYes = null; const r = await computerCall({ token, yes }); say(r && r.say ? r.say : 'Okay.'); };
-          toast({ kicker: 'Claude Code', title: `${pr.project}: ${pr.task}`, text: 'It can read and edit files in that folder only. No commands, installs, deleting or going online.', yes: 'Yes, do it', no: 'No', onYes: () => answer(true), onNo: () => answer(false) });
+          toast({ kicker: pr.kicker || 'Claude Code', title: pr.title || `${pr.project}: ${pr.task}`, text: pr.text || 'It can read and edit files in that folder only. No commands, installs, deleting or going online.', yes: 'Yes, do it', no: 'No', onYes: () => answer(true), onNo: () => answer(false) });
         }
         return say(pr.say);
       }
