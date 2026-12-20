@@ -69,5 +69,8 @@ test('app: "should I hold Anthropic?" gets a read; lights questions do not', asy
     assert.match((await post('/api/advice', 'should I hold my Anthropic stock?')).say, /^Leaning hold on Anthropic/);
     assert.match((await post('/api/ask', 'buy, sell or hold ANT?')).say, /^Leaning hold on Anthropic/);
     assert.deepEqual(await post('/api/advice', 'should I keep the lights on'), { notAdvice: true });
+    assert.match((await post('/api/ask', 'what do you think of nvidia stock')).say, /^Leaning hold on Anthropic|^Leaning|couldn't get analyst news/);
+    assert.match((await post('/api/ask', 'how risky is ANT')).say, /^Leaning hold on Anthropic/);
+    assert.deepEqual(await post('/api/advice', 'what do you think of the new song'), { notAdvice: true });
   } finally { server.close(); }
 });

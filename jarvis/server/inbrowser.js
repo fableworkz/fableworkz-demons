@@ -39,7 +39,15 @@ export function inBrowser({ root, home = os.homedir(), env = process.env, platfo
   const times = { start: 0, load: 0, loadAt: 0 };
   let navAt = 0;
   const idleMin = Number(env.BROWSER_IDLE_MIN || 20);
-  const quality = Number(env.BROWSER_QUALITY || 55);
+  const quality = Number(env.BROWSER_QUALITY || 55), frameGapMs = Number(env.BROWSER_FRAME_MS || 80);
+  let casting = false;
+  // The live picture only runs while the panel is open, so a job in the background costs no picture-making.
+  async function cast(on) {
+    if (!session || on === casting) return;
+    casting = on;
+    if (on) await send('Page.startScreencast', { format: 'jpeg', quality, maxWidth: size.w, maxHeight: size.h, everyNthFrame: 1 }).catch(() => {});
+    else await send('Page.stopScreencast').catch(() => {});
+  }
 
   const send = (method, params = {}, sid = session) => new Promise((resolve, reject) => {
     if (!ws || ws.readyState !== 1) return reject(new Error('not connected'));
@@ -61,7 +69,7 @@ export function inBrowser({ root, home = os.homedir(), env = process.env, platfo
     try { const t = await send('Page.getFrameTree'); mainFrame = t.frameTree && t.frameTree.frame && t.frameTree.frame.id; } catch { mainFrame = null; }
     if (env.BROWSER_BLOCK_ADS !== 'off') { await send('Network.enable').catch(() => {}); await send('Network.setBlockedURLs', { urls: BLOCKED }).catch(() => {}); }
     await send('Emulation.setDeviceMetricsOverride', { width: size.w, height: size.h, deviceScaleFactor: 1, mobile: false });
-    await send('Page.startScreencast', { format: 'jpeg', quality, maxWidth: size.w, maxHeight: size.h, everyNthFrame: 1 });
+    casting = false; await cast(viewers.size > 0 || !lastFrame);
     await refreshHistory();
   }
   // If the live picture stalls (it can on a busy PC), take a plain screenshot now and then so the panel never sits empty.
@@ -93,7 +101,8 @@ export function inBrowser({ root, home = os.homedir(), env = process.env, platfo
     if (m.method === 'Page.screencastFrame' && m.sessionId === session) {
       lastFrame = m.params.data; lastFrameAt = Date.now();
       push({ frame: m.params.data });
-      send('Page.screencastFrameAck', { sessionId: m.params.sessionId }).catch(() => {});
+      // Chrome sends the next picture only after this answer, so waiting a moment caps it at about 12 a second: plenty to watch, much less work for a slow PC.
+      const sid = m.params.sessionId, t = setTimeout(() => send('Page.screencastFrameAck', { sessionId: sid }).catch(() => {}), frameGapMs); t.unref && t.unref();
     } else if (m.method === 'Target.targetInfoChanged' && m.params.targetInfo.targetId === target) {
       state.url = m.params.targetInfo.url; state.title = m.params.targetInfo.title; push({ state });
     } else if (m.method === 'Target.targetCreated' && m.params.targetInfo.type === 'page' && m.params.targetInfo.openerId === target) {
@@ -186,13 +195,12 @@ export function inBrowser({ root, home = os.homedir(), env = process.env, platfo
       size = { w: Math.max(320, Math.min(2560, Math.round(w) || 1280)), h: Math.max(240, Math.min(1600, Math.round(h) || 800)) };
       if (!session) return;
       await send('Emulation.setDeviceMetricsOverride', { width: size.w, height: size.h, deviceScaleFactor: 1, mobile: false }).catch(() => {});
-      await send('Page.stopScreencast').catch(() => {});
-      await send('Page.startScreencast', { format: 'jpeg', quality, maxWidth: size.w, maxHeight: size.h, everyNthFrame: 1 }).catch(() => {});
+      if (casting) { casting = false; await send('Page.stopScreencast').catch(() => {}); await cast(true); }
     },
     // The live picture for the panel (Server-Sent Events).
     watch(res) {
-      viewers.add(res);
-      res.on && res.on('close', () => viewers.delete(res));
+      viewers.add(res); cast(true);
+      res.on && res.on('close', () => { viewers.delete(res); if (!viewers.size) cast(false); });
       res.write(`data: ${JSON.stringify({ state, frame: lastFrame })}\n\n`);
     },
     // Closing the panel parks the browser on a blank page and keeps it running for a while, so it opens instantly next time.

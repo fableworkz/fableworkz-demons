@@ -96,7 +96,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     return `All good, sir. ${parts.join(' ')}`;
   }
   // "Should I hold Anthropic?": a read of analysts, news and the price trend. Advice only; Jarvis can't touch your real shares.
-  const ADVICE = /\b(should i|do i|would you|is it (a )?good (time|idea) to|worth|time to)\b.*\b(buy|sell|hold|keep|get rid|get more|add)\b|\b(buy|sell|hold),? (or|and) (buy|sell|hold)\b|\bwhat do (the )?analysts (say|think)\b|\banalysts?'? (rating|opinion|view|take)s?\b/i;
+  const ADVICE = /\bwhat do you think (of|about)\b|\bwhat('?s| is) your (read|take|view|opinion) on\b|\bhow risky is\b|\bis (it|\w+) a good (buy|stock|investment)\b|\b(should i|do i|would you|is it (a )?good (time|idea) to|worth|time to)\b.*\b(buy|sell|hold|keep|get rid|get more|add)\b|\b(buy|sell|hold),? (or|and) (buy|sell|hold)\b|\bwhat do (the )?analysts (say|think)\b|\banalysts?'? (rating|opinion|view|take)s?\b/i;
   async function advice(q) {
     const syms = engine.summary().symbols || [];
     if (!analysts || !ADVICE.test(q)) return null;

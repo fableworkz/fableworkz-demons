@@ -43,7 +43,7 @@ test('opens pages in the panel, streams the picture, and passes clicks and typin
   assert.deepEqual(log[0], ['connect', 'ws://127.0.0.1:9333/devtools/browser/abc']);
   assert.ok(log.some(([m, p]) => m === 'Browser.setDownloadBehavior' && p.downloadPath === path.join(home, 'Downloads', 'Jarvis')));
   assert.ok(log.some(([m, p]) => m === 'Page.navigate' && p.url === 'https://www.roblox.com/'));
-  await new Promise(r => setTimeout(r, 20));
+  await new Promise(r => setTimeout(r, 120));
   assert.ok(seen.some(x => x.frame === 'AAAA'), 'the picture reaches the panel');
   assert.ok(log.some(([m]) => m === 'Page.screencastFrameAck'));
   await b.input({ type: 'mouse', event: 'down', x: 100, y: 50, clicks: 1 });
@@ -92,4 +92,20 @@ test('uses a browser left over from last time instead of starting a second one',
   assert.deepEqual(log[0], ['connect', 'ws://127.0.0.1:9444/devtools/browser/old']);
   await b.quit();
   assert.ok(log.some(([m]) => m === 'Browser.close'), 'quitting closes it too');
+});
+
+test('the live picture only runs while someone is watching the panel', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'inb-')), home = fs.mkdtempSync(path.join(os.tmpdir(), 'inbh-')), log = [];
+  const spawnFn = (exe, a) => { const dir = a.find(x => x.startsWith('--user-data-dir=')).slice(16); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'DevToolsActivePort'), '9333\n/devtools/browser/abc'); return { on() {}, kill() {} }; };
+  const b = inBrowser({ root, home, env: { JARVIS_BROWSER: process.execPath }, platform: 'win32', spawnFn, WS: fakeChrome(log), wait: () => new Promise(r => setTimeout(r, 1)) });
+  let closeViewer;
+  b.watch({ write() {}, on: (ev, f) => { if (ev === 'close') closeViewer = f; } });
+  await b.open('https://example.com/');
+  const starts = () => log.filter(([m]) => m === 'Page.startScreencast').length, stops = () => log.filter(([m]) => m === 'Page.stopScreencast').length;
+  assert.equal(starts(), 1);
+  closeViewer(); await new Promise(r => setTimeout(r, 10));
+  assert.equal(stops(), 1, 'nobody watching: the picture stops, the page keeps working');
+  b.watch({ write() {}, on() {} }); await new Promise(r => setTimeout(r, 10));
+  assert.equal(starts(), 2, 'watching again: it starts again');
+  await b.quit();
 });
