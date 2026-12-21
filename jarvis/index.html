@@ -2703,6 +2703,13 @@ body.music-min #player{display:none!important}
       return `<div class="jp${j.finished ? ' done' : ''}${j.id === 'browser' && !j.finished ? ' watch" title="Watch Jarvis work' : ''}" data-id="${esc(j.id)}"><div class="t"><b>${esc(j.label)}</b><i class="w">${esc(j.what || '')}</i><span>${j.finished ? 'Done' : `${j.upTo ? `Step ${Math.min(j.done + 1, j.total)} of up to ${j.total}` : `Part ${Math.min(j.done + 1, j.total)} of ${j.total}`} · <em class="jt" data-s="${Number(j.secs) || 0}" data-at="${Date.now()}">${took(j.secs || 0)}</em>`}</span></div><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${j.pct}" style="--from:${from}%;--seg:${seg}%"><i style="width:${Math.max(2, j.pct)}%"></i></div></div>`; }).join('');
   }
   setInterval(progTick, 1500);
+  // The self-check: once after starting, it checks voice, Spotify, lights and prices, and says in one line what's broken.
+  setTimeout(async () => {
+    const voice = !('speechSynthesis' in window) ? false : (speechSynthesis.getVoices() || []).length > 0;
+    let j = null; try { j = await (await fetch('/api/selfcheck?voice=' + (voice ? 1 : 0))).json(); } catch { return; }
+    if (!j || !j.say) return;
+    if (j.ok) addLog(j.say, 'ai'); else if (!speaking) say(j.say); else addLog(j.say, 'ai');
+  }, 45000);
   // The timer keeps counting between checks, so it always shows how long the job has really been going.
   setInterval(() => {
     for (const e of document.querySelectorAll('#jprog .jt')) {
@@ -5318,7 +5325,7 @@ body.music-min #player{display:none!important}
     const fresh = list.filter(u => u.t > Number(seen));
     if (!fresh.length) return;
     try { localStorage.setItem('jarvis_bot_seen', String(latest)); } catch {}
-    for (const u of fresh.slice(-5)) if (u.kind !== 'advice' && u.kind !== 'research' && u.kind !== 'pricealert' && u.kind !== 'recap' && !(u.kind === 'project' && !document.hidden)) addLog(u.text, 'ai');
+    for (const u of fresh.slice(-5)) if (u.kind !== 'advice' && u.kind !== 'research' && u.kind !== 'pricealert' && u.kind !== 'recap' && u.kind !== 'lab' && u.kind !== 'scoreboard' && !(u.kind === 'project' && !document.hidden)) addLog(u.text, 'ai');
     // A heads up about your own stocks: a corner card and one short spoken line. Advice only.
     const adv = fresh.filter(u => u.kind === 'advice').slice(-2);
     for (const u of adv) {
@@ -5333,6 +5340,7 @@ body.music-min #player{display:none!important}
     if (pa.length && (!document.hidden || screenOff())) try { say(pa[pa.length - 1].text); } catch {}
     for (const u of fresh.filter(u => u.kind === 'earnings').slice(-2)) toast({ quiet: true, kicker: 'Earnings', title: `${u.name || u.sym}: earnings coming up`, text: u.text });
     for (const u of fresh.filter(u => u.kind === 'lab').slice(-1)) { toast({ quiet: true, kicker: 'Big strategy test', title: /stopped/.test(u.text) ? 'The big test stopped' : 'The big test is done', text: u.text, yes: 'Show me', no: 'Later', onYes: () => { tradeOpen(); setTimeout(() => { const el = $('tBig'); if (el) el.scrollIntoView({ block: 'center' }); }, 300); }, onNo: () => {} }); if (!document.hidden || screenOff()) try { say(u.text); } catch {} }
+    for (const u of fresh.filter(u => u.kind === 'scoreboard').slice(-1)) { toast({ quiet: true, kicker: 'Weekly bot scoreboard', title: /Worth trusting: (?!none)/i.test(u.text) ? 'A bot is worth trusting' : 'How the practice bots did', text: u.text.replace(/^Weekly bot scoreboard: /, '') }); if (!document.hidden || screenOff()) try { say(u.text); } catch {} else addLog(u.text, 'ai'); }
     for (const u of fresh.filter(u => u.kind === 'research').slice(-1)) { toast({ quiet: true, kicker: 'Research', title: u.ok ? `${u.name || u.sym}: report ready` : `${u.name || u.sym}: research stopped`, text: u.text, yes: u.ok ? 'Open it' : undefined, no: u.ok ? 'Later' : undefined, onYes: () => { tradeOpen(); setTimeout(() => { const el = document.querySelector(`#tResearch [data-sym="${u.sym}"]`); if (el) { el.open = true; el.scrollIntoView({ block: 'center' }); } }, 300); }, onNo: () => {} }); if (!document.hidden || screenOff()) try { say(u.text); } catch {} }
     for (const u of fresh.filter(u => u.kind === 'project').slice(-2)) { toast({ quiet: true, kicker: 'Claude Code', title: u.ok ? `${u.project || 'Project'}: done` : `${u.project || 'Project'}: stopped`, text: u.text }); if (!document.hidden || screenOff()) try { say(u.text); } catch {} }
     adv.forEach((u, i) => { if (i < adv.length - 1 || document.hidden) addLog(u.text, 'ai'); });
