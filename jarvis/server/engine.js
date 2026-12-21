@@ -68,6 +68,13 @@ export class Engine {
       const added = addMissingKinds(state, newPortfolio, cfg.paperCash, now());
       if (added.length) this.note(`New kinds of practice bots joined: ${added.map(v => describe(v)).join('; ')}.`);
       state.committee ||= { pf: newPortfolio(cfg.paperCash, now()), lessons: {}, votes: {} };
+      if (!state.retuned2) {
+        for (const v of state.variants) if (v.kind === 'rsi2' && v.tf !== 'day') { Object.assign(v, { tf: 'day', fast: 5, slow: 200, threshold: 10, eod: false, stop: undefined, lessons: {} }); state.portfolios[v.id] = newPortfolio(cfg.paperCash, now()); }
+        const moms = rank(state.variants.filter(v => v.kind === 'momentum' && !(v.tf > 1)), state.portfolios, state.prices || {}, now(), 0, 0);
+        const w = moms.length ? moms[moms.length - 1].v : null;
+        if (w) { Object.assign(w, { tf: 5, fast: 6, slow: 24, threshold: 0.003, eod: true, filter: 'daily', lessons: {} }); state.portfolios[w.id] = newPortfolio(cfg.paperCash, now()); }
+        state.retuned2 = now();
+      }
       if (!state.retuned) { // once: no kind takes over, momentum trades less often, old lessons fade
         const joined = rebalance(state, cfg.paperCash, now());
         for (const v of state.variants) for (const l of Object.values(v.lessons || {})) if (!l.t) l.t = 0;
@@ -137,6 +144,7 @@ export class Engine {
     if (bought.includes('lump')) this.note(`Long-term practice: put the whole $${state.invest.pot.toLocaleString('en-US')} in, split across ${cfg.symbols.join(' and ')}, to hold.`);
     if (bought.includes('steady')) this.note(`Long-term practice: put $${state.invest.amount} in, split across ${cfg.symbols.join(' and ')}. Next one in ${state.invest.everyDays} days.`);
 
+    const daily = await this.dailyFor(syms, now);
     // Background paper trading: every variant acts on its own simulated money.
     // With many stocks to choose from, each buy still uses a fair slice of the money (at most 5 slices).
     const slices = Math.max(cfg.symbols.length, Math.min(syms.length, 5));
@@ -144,7 +152,7 @@ export class Engine {
       for (const sym of syms) {
         const c = closes[sym];
         if (!c || !c.length || !(state.prices[sym] >= (this.mine(sym, held) ? 0 : 5))) continue;
-        trade(state.portfolios[v.id], v, sym, signal(v, c, { t: now, sym }), state.prices[sym], c, now, { symbols: slices, costBps: cfg.costBps, gate: (s, side, p, e) => this.gate(s, side, p, e) });
+        trade(state.portfolios[v.id], v, sym, signal(v, c, { t: now, sym, daily: daily[sym] }), state.prices[sym], c, now, { symbols: slices, costBps: cfg.costBps, gate: (s, side, p, e) => this.gate(s, side, p, e) });
       }
       track(state.portfolios[v.id], state.prices);
     }
@@ -157,7 +165,7 @@ export class Engine {
     for (const sym of syms) {
       const c = closes[sym];
       if (!c || !c.length || !(state.prices[sym] >= (this.mine(sym, held) ? 0 : 5))) continue;
-      const vote = committeeVote(panel, c, { ctx: { t: now, sym } });
+      const vote = committeeVote(panel, c, { ctx: { t: now, sym, daily: daily[sym] } });
       state.committee.votes[sym] = vote;
       trade(state.committee.pf, cv, sym, vote.sig, state.prices[sym], c, now, { symbols: slices, costBps: cfg.costBps, gate: (s, side, p, e) => this.gate(s, side, p, e) });
     }
@@ -171,7 +179,7 @@ export class Engine {
       for (const sym of auto ? syms : cfg.symbols) {
         const c = closes[sym];
         if (!c || !c.length) continue;
-        const sig = signal(champ, c, { t: now, sym });
+        const sig = signal(champ, c, { t: now, sym, daily: daily[sym] });
         state.lastSignals[sym] = sig;
         // The leader's lessons apply to you too: no buy in a setup it has learned loses money.
         if (sig === 'buy' && !held[sym]) {
@@ -531,12 +539,25 @@ export class Engine {
     }
   }
 
+  // Earlier days' closes for each stock (for the 20-day trend check and Connors' daily RSI(2)), fetched once a day.
+  async dailyFor(syms, now) {
+    const day = dayKey(now); this.daily ||= {};
+    for (const s of syms) {
+      const c = this.daily[s];
+      if (c && c.day === day && (c.closes.length || now - c.at < 30 * 60000)) continue;
+      try { const bars = this.broker.dailyBars ? await this.broker.dailyBars(s, 420) : []; this.daily[s] = { day, at: now, closes: bars.filter(b => dayKey(b.t) < day).map(b => b.c) }; }
+      catch { this.daily[s] = { day, at: now, closes: c ? c.closes : [] }; }
+    }
+    return Object.fromEntries(syms.map(s => [s, this.daily[s] ? this.daily[s].closes : null]));
+  }
+
   // The strategy lab (lab.js): every published approach and the best bots, head to head on the same past days.
   async lab(days = 20, now = this.now()) {
     const { state, cfg } = this;
     if (!this.broker.history) throw new Error('no price history');
     const history = await this.broker.history(cfg.symbols, days);
-    const r = runLab(history, labLineup(state), { cash: cfg.paperCash || 10000, costBps: cfg.costBps });
+    const daily = {}; for (const s of cfg.symbols) { try { daily[s] = this.broker.dailyBars ? await this.broker.dailyBars(s, 420) : []; } catch { daily[s] = []; } }
+    const r = runLab(history, labLineup(state), { cash: cfg.paperCash || 10000, costBps: cfg.costBps, daily });
     const adopted = this.adopt(r, now);
     const bestKept = r.rows.find(x => (x.published || x.tuned) && x.roundTrips >= 5 && x.vsHold > 0) || null;
     state.lab = { at: now, days: r.days, symbols: r.symbols, hold: r.hold, adopted, best: bestKept ? clean(bestKept.variant) : (state.lab && state.lab.best) || null, rows: r.rows.slice(0, 16).map(x => ({ ...x, variant: undefined })) };
@@ -601,7 +622,7 @@ export class Engine {
       autoPaper: this.autoPaper(),
       updates: (state.updates || []).slice(-15),
       prices: state.prices,
-      priceAt: state.priceAt || {}, prevClose: state.prevClose || {}, lab: state.lab || null,
+      priceAt: state.priceAt || {}, prevClose: state.prevClose || {}, lab: state.lab || null, labBig: state.labBig || null,
       dayOpen: state.day && state.day.key === dayKey(now) ? state.day.open || {} : {},
       signals: state.lastSignals,
       championId: state.championId,

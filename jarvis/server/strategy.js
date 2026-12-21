@@ -13,6 +13,11 @@
 //        in an uptrend (above the `slow`-bar average), buy when the 2-bar RSI drops under `threshold`; sell once
 //        the price is back above the `fast`-bar average. Out before the close.
 // The intraday kinds (orb, rsi2) carry eod: true, so learn.js sells them in the last 5 minutes of the day.
+// Two options any kind can carry:
+//   tf: minutes per bar (5 means it looks at 5-minute prices, so it reacts to real moves, not every wiggle), or
+//       'day' for rsi2: Connors' rule on daily closes, as he wrote it, deciding in the last 20 minutes of the day and
+//       holding for days (ctx.daily has the earlier days' closes).
+//   filter: 'daily': it only buys while the stock is above its 20-day average (trade with the bigger trend).
 // stop and take (fractions, like 0.02 for 2%) are each bot's own stop-loss and take-profit, used in learn.js.
 
 export function sma(values, n) {
@@ -75,8 +80,28 @@ export const minutesIntoSession = t => nyParts(t).min;
 export const nyDay = t => nyParts(t).day;
 
 // Returns 'buy', 'sell' or 'hold'. ctx: { t, sym } (the time and the stock), needed by the intraday kinds.
+// Every tf-th price counting back from the newest: minute prices become tf-minute prices.
+export function resample(closes, tf) {
+  if (!(tf > 1)) return closes;
+  const out = []; for (let i = closes.length - 1; i >= 0; i -= tf) out.push(closes[i]);
+  return out.reverse();
+}
+// Above its 20-day average (from the earlier days' closes and today's price)? Unknown counts as no.
+export function aboveDailyAvg(ctx, price, n = 20) {
+  const d = ctx && ctx.daily; if (!d || d.length < n - 1) return false;
+  return price > sma([...d.slice(-(n - 1)), price], n);
+}
+
 export function signal(variant, closes, ctx = {}) {
+  const sig = rawSignal(variant, closes, ctx);
+  if (sig === 'buy' && variant.filter === 'daily' && !aboveDailyAvg(ctx, closes[closes.length - 1])) return 'hold';
+  return sig;
+}
+
+function rawSignal(variant, closes, ctx) {
   if (variant.kind === 'orb') return orbSignal(variant, closes, ctx);
+  if (variant.kind === 'rsi2' && variant.tf === 'day') return rsi2Daily(variant, closes, ctx);
+  if (variant.tf > 1) closes = resample(closes, variant.tf);
   const slow = sma(closes, variant.slow);
   if (slow === null) return 'hold';
   const last = closes[closes.length - 1];
@@ -143,6 +168,18 @@ export function signal(variant, closes, ctx = {}) {
   return 'hold';
 }
 
+// Connors' RSI(2) on daily closes: today's price stands in for today's close, and it acts only near the close.
+function rsi2Daily(v, closes, ctx) {
+  const d = ctx.daily, last = closes[closes.length - 1];
+  if (!d || d.length < v.slow || !(last > 0)) return 'hold';
+  const m = ctx.t ? minutesIntoSession(ctx.t) : -1;
+  if (m < 370 || m >= 390) return 'hold';
+  const series = [...d, last], trend = sma(series, v.slow), r = rsi(series, 2), exit = sma(series, v.fast);
+  if (last > trend && r !== null && r < v.threshold) return 'buy';
+  if (exit !== null && last > exit) return 'sell';
+  return 'hold';
+}
+
 // Opening range breakout. Builds today's opening range from the prices it sees in the first minutes (so it works
 // whether Jarvis gets every minute or one price a minute), then follows the rule above.
 function orbSignal(v, closes, ctx) {
@@ -165,15 +202,17 @@ function orbSignal(v, closes, ctx) {
 const risk = v => (v.stop || v.take) ? `${v.stop ? `, stop-loss ${(v.stop * 100).toFixed(1)}%` : ''}${v.take ? `, take profit at ${(v.take * 100).toFixed(1)}%` : ''}` : '';
 export function describe(variant) {
   const v = variant;
-  const base = v.kind === 'momentum' ? `momentum ${v.fast}/${v.slow} bars, ${(v.threshold * 100).toFixed(2)}% gap`
+  const bars = v.tf > 1 ? `${v.tf}-minute` : '';
+  const base = v.kind === 'momentum' ? `momentum ${v.fast}/${v.slow}${bars ? ' ' + bars : ''} bars, ${(v.threshold * 100).toFixed(2)}% gap`
     : v.kind === 'meanrev' ? `mean-reversion ${v.slow} bars, ${v.threshold.toFixed(2)} std devs`
     : v.kind === 'rsi' ? `RSI ${v.slow} bars, buys under ${Math.round(50 - v.threshold)}, sells over ${Math.round(50 + v.threshold)}`
     : v.kind === 'breakout' ? `breakout above the ${v.slow}-bar high, out below the ${v.fast}-bar low`
     : v.kind === 'macd' ? `MACD ${v.fast}/${v.slow} bars, ${(v.threshold * 100).toFixed(3)}% edge`
     : v.kind === 'orb' ? `opening range breakout, first ${v.fast} minutes, ${v.mode === 'candle' ? 'buys right after an up start' : 'buys above the range high'}, out below the range low or at the close`
+    : v.kind === 'rsi2' && v.tf === 'day' ? `Connors RSI(2) on daily prices: above the ${v.slow}-day average, buys near the close when RSI(2) is under ${Math.round(v.threshold)}, sells above the ${v.fast}-day average`
     : v.kind === 'rsi2' ? `RSI(2) pullback in an uptrend: above the ${v.slow}-bar average, buys when RSI(2) is under ${Math.round(v.threshold)}, sells above the ${v.fast}-bar average`
     : v.kind || 'strategy';
-  return base + risk(v);
+  return base + (v.filter === 'daily' ? ', only above its 20-day average' : '') + risk(v);
 }
 // The kind in a couple of plain words, for the trading screen.
 export const KIND_NAMES = { momentum: 'Trend', meanrev: 'Bounce', rsi: 'RSI', breakout: 'Breakout', macd: 'MACD', orb: 'Opening range', rsi2: 'RSI(2) dip', committee: 'Committee' };

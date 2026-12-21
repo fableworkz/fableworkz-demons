@@ -9,6 +9,8 @@ import { readVersion } from './update.js';
 import { advise, sizing } from './analysts.js';
 import { holdingsStore, parseHolding, holdAdvice, nameOf } from './holdings.js';
 import { labSay } from './lab.js';
+import { runBig, bigSay, BIG_STOCKS } from './biglab.js';
+import { rank } from './evolve.js';
 import { parseWatch } from './engine.js';
 import { stockFor } from './research.js';
 import { chinaLine } from './wishlist.js';
@@ -189,6 +191,30 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     const ts = Object.values(st.priceAt || {}).filter(t => t > 0);
     return { ...out, asOf: ts.length ? Math.max(...ts) : null };
   }
+  let bigRun = null;
+  function startBig() {
+    if (bigRun) return `The big test is still running: stock ${bigRun.i + 1} of ${bigRun.n}${bigRun.sym ? ` (${bigRun.sym})` : ''}. I'll tell you when it's done.`;
+    const symbols = BIG_STOCKS, st = engine.state;
+    bigRun = { i: 0, n: symbols.length, sym: '' };
+    const liveBest = rank(st.variants || [], st.portfolios || {}, st.prices || {}, Date.now(), 0, 0).map(r => r.v);
+    progress.set('biglab', { label: 'Big strategy test', done: 0, total: symbols.length, what: 'a year of prices, one stock at a time' });
+    runBig({ broker: engine.broker, symbols, days: 252, cash: engine.cfg.paperCash || 10000, costBps: engine.cfg.costBps, liveBest,
+      onProgress: (i, n, sym) => { bigRun = { i, n, sym }; progress.set('biglab', { label: 'Big strategy test', done: i, total: n, what: sym }); } })
+      .then(r => { st.labBig = { ...r, rows: r.rows.slice(0, 24) }; engine.save(st); engine.update('lab', bigSay(r)); progress.end('biglab', 'Done'); })
+      .catch(e => { engine.update('lab', `The big test stopped: ${e.message}`); progress.end('biglab', 'Stopped'); })
+      .finally(() => { bigRun = null; });
+    return `Started the big test: about a year of prices for ${symbols.length} stocks, one at a time. Each kind of strategy picks its best setting on the older two thirds, then I score it on the recent months it never saw, against simply holding. It takes a while, maybe 10 to 30 minutes on this PC. I'll tell you when it's done.`;
+  }
+  // Once a week, after the market closes and while the PC isn't busy, the big test runs by itself, so fresh results
+  // are waiting on the trading floor.
+  setInterval(() => {
+    try {
+      const st = engine.state; if (!st || bigRun || st.marketOpen !== false || !engine.broker || !engine.broker.history) return;
+      if ((load && load.busy && load.busy()) || (perf && perf.on && perf.on())) return;
+      if (st.labBig && Date.now() - st.labBig.at < 7 * 86400000) return;
+      startBig();
+    } catch {}
+  }, 10 * 60000).unref();
   async function holdingsReply(q) {
     const wd = /\bwhat should i do with (?:all )?(?:my )?(.+?)(?: shares| stocks?| stock)?\s*[?.!]*$/i.exec(q);
     if (wd && mine.symbols().length) {
@@ -242,6 +268,11 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     if (USAGE.test(q)) { const t = usageReport(); lastSay = t; return { say: t, from: 'jarvis' }; }
     if (TOOK.test(q)) { const t = took(); lastSay = t; return { say: t, from: 'jarvis' }; }
     if (/\bwhy (are|aren'?t|arent|is|isn'?t|do|don'?t)( most| all| the| my)*( practice| trading)? bots?( not)? (buying|trading|doing anything)\b|\bbots? (aren'?t|are not|not|never) (buying|trading)\b/i.test(q) && engine.whyNoBuys) { const t = engine.whyNoBuys(); lastSay = t; return { say: t, from: 'jarvis' }; }
+    // The big test: a year, about 20 stocks, settings picked on older data and scored on recent months it never saw.
+    if (/\b(big (strategy )?test|walk[- ]?forward|out[- ]of[- ]sample|year[- ]long test|test (it|them|the bots|the strategies|everything) on (more|a year|20|twenty))\b/i.test(q) && engine.broker && engine.broker.history) {
+      if (/\b(results?|how did|what did)\b/i.test(q) && engine.state.labBig && !bigRun) { const t = bigSay(engine.state.labBig); lastSay = t; return { say: t, from: 'jarvis' }; }
+      const t = startBig(); lastSay = t; return { say: t, from: 'jarvis' };
+    }
     // The strategy lab: "find the best trading bot", "test the trading strategies", "strategy lab results".
     const LAB = /\b(strategy lab|test (the |all the |my )?(trading )?(strategies|bots)|find (me )?the best (trading )?(bot|strategy)|which (trading )?(bot|strategy) is (the )?best|best trading (bot|strategy)|backtest)\b/i;
     if (LAB.test(q) && engine.lab) {

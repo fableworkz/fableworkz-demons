@@ -15,7 +15,7 @@ export const NEW_SEEDS = [
   { kind: 'macd', fast: 12, slow: 26, threshold: 0.0002, stop: 0.02, take: 0.03 },
   // Published approaches (see strategy.js): the opening range breakout and Connors' RSI(2) pullback.
   { kind: 'orb', mode: 'break', fast: 15, slow: 90, threshold: 0, eod: true },
-  { kind: 'rsi2', fast: 5, slow: 200, threshold: 10, eod: true, stop: 0.02 },
+  { kind: 'rsi2', tf: 'day', fast: 5, slow: 200, threshold: 10 },
 ];
 export const KIND_CAP = 0.4;
 
@@ -41,14 +41,19 @@ export function rebalance(state, cash, now) {
 }
 
 // For the strategy lab: every published approach, in its common settings.
+// The 15-minute opening range won the first run as it was; the versions that lost were reworked with fixed, common
+// settings (not fitted to one run): the opening range only with the 20-day trend, RSI(2) on daily prices as Connors
+// wrote it, and trend bots on 5- and 15-minute prices with a gap well above what a round trip costs.
 export const LAB_SEEDS = [
-  { kind: 'orb', mode: 'candle', fast: 5, slow: 30, threshold: 0, eod: true },
-  { kind: 'orb', mode: 'break', fast: 5, slow: 90, threshold: 0, eod: true },
   { kind: 'orb', mode: 'break', fast: 15, slow: 90, threshold: 0, eod: true },
-  { kind: 'orb', mode: 'break', fast: 30, slow: 120, threshold: 0, eod: true },
-  { kind: 'rsi2', fast: 5, slow: 200, threshold: 10, eod: true, stop: 0.02 },
-  { kind: 'rsi2', fast: 5, slow: 200, threshold: 5, eod: true, stop: 0.02 },
-  { kind: 'rsi2', fast: 10, slow: 120, threshold: 10, eod: true, stop: 0.015 },
+  { kind: 'orb', mode: 'break', fast: 15, slow: 90, threshold: 0, eod: true, filter: 'daily' },
+  { kind: 'orb', mode: 'break', fast: 5, slow: 90, threshold: 0, eod: true, filter: 'daily' },
+  { kind: 'orb', mode: 'candle', fast: 5, slow: 30, threshold: 0, eod: true, filter: 'daily' },
+  { kind: 'orb', mode: 'break', fast: 30, slow: 120, threshold: 0, eod: true, filter: 'daily' },
+  { kind: 'rsi2', tf: 'day', fast: 5, slow: 200, threshold: 10 },
+  { kind: 'rsi2', tf: 'day', fast: 5, slow: 200, threshold: 5 },
+  { kind: 'momentum', tf: 5, fast: 6, slow: 24, threshold: 0.003, eod: true, filter: 'daily' },
+  { kind: 'momentum', tf: 15, fast: 4, slow: 16, threshold: 0.004, eod: true, filter: 'daily' },
 ];
 // A population from before these kinds existed gets one of each, so they can prove themselves.
 export function addMissingKinds(state, newPortfolio, cash, now) {
@@ -89,12 +94,17 @@ export function mutate(parent, rand = Math.random) {
     child.fast = Math.round(clamp(j(parent.fast, 0.3), 3, 45));
     child.slow = Math.round(clamp(j(parent.slow, 0.3), child.fast + 5, 180));
     child.threshold = clamp(j(parent.threshold || 0.0005, 0.5), 0, 0.005);
+  } else if (child.kind === 'rsi2' && child.tf === 'day') {
+    child.slow = Math.round(clamp(j(parent.slow, 0.2), 100, 250)); // days
+    child.fast = Math.round(clamp(j(parent.fast, 0.3), 3, 10));
+    child.threshold = clamp(j(parent.threshold, 0.3), 2, 20);
   } else if (child.kind === 'rsi2') {
     child.slow = Math.round(clamp(j(parent.slow, 0.3), 60, 240));
     child.fast = Math.round(clamp(j(parent.fast, 0.3), 3, 15));
     child.threshold = clamp(j(parent.threshold, 0.3), 3, 25);
   } else if (child.kind === 'momentum') {
     child.slow = Math.max(20, child.slow); // tiny averages flip back and forth all day, and costs eat every flip
+    if (child.tf > 1) child.slow = Math.min(child.slow, Math.floor(250 / child.tf)); // it only sees about 4 hours of prices
     child.fast = Math.round(clamp(j(parent.fast, 0.3), 3, child.slow - 4));
     child.threshold = clamp(j(parent.threshold, 0.4), 0.001, 0.02);
   } else if (child.kind === 'rsi') {

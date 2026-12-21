@@ -12,7 +12,18 @@ const LOOKBACK = 260;
 const clone = v => ({ ...JSON.parse(JSON.stringify(v)), lessons: {}, orb: {} });
 
 // history: { SYM: [{ t, c }] } oldest first. strategies: variants to test. Returns { days, rows, hold }.
-export function runLab(history, strategies, { cash = 10000, costBps = 5 } = {}) {
+const etDay = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+// daily: { SYM: [{ t, c }] } daily closes (a year or so), for the strategies that look at the bigger trend.
+export function runLab(history, strategies, opts = {}) {
+  const g = labCore(history, strategies, opts); let x; while (!(x = g.next()).done); return x.value;
+}
+// The same, giving the computer a breather every couple of thousand minutes, so Jarvis stays quick during a long test.
+export async function runLabAsync(history, strategies, opts = {}, pause = () => new Promise(r => setImmediate(r))) {
+  const g = labCore(history, strategies, opts); let x; while (!(x = g.next()).done) await pause(); return x.value;
+}
+function* labCore(history, strategies, { cash = 10000, costBps = 5, daily = {} } = {}) {
+  const before = {}; // closes of the days before a given day, worked out once per day
+  const dailyBefore = (s, t) => { const d = etDay(t), k = s + d; if (!before[k]) before[k] = (daily[s] || []).filter(b => etDay(b.t) < d).map(b => b.c); return before[k]; };
   const syms = Object.keys(history).filter(s => (history[s] || []).length);
   const byTime = new Map();
   for (const s of syms) for (const b of history[s]) { if (!byTime.has(b.t)) byTime.set(b.t, {}); byTime.get(b.t)[s] = b.c; }
@@ -20,14 +31,16 @@ export function runLab(history, strategies, { cash = 10000, costBps = 5 } = {}) 
   if (!times.length) return { days: 0, rows: [], hold: null, symbols: syms };
   const runs = strategies.map(v => ({ v: clone(v), pf: newPortfolio(cash, times[0]) }));
   const closes = Object.fromEntries(syms.map(s => [s, []])), prices = {}, first = {};
-  const slices = Math.max(1, syms.length), days = new Set();
+  const slices = Math.max(1, syms.length), days = new Set(); let tick = 0;
   for (const t of times) {
     days.add(new Date(t).toISOString().slice(0, 10));
     for (const [s, c] of Object.entries(byTime.get(t))) {
       closes[s].push(c); if (closes[s].length > LOOKBACK) closes[s].shift(); prices[s] = c; if (first[s] == null) first[s] = c;
-      for (const r of runs) trade(r.pf, r.v, s, signal(r.v, closes[s], { t, sym: s }), c, closes[s], t, { symbols: slices, costBps });
+      const ctx = { t, sym: s, daily: dailyBefore(s, t) };
+      for (const r of runs) trade(r.pf, r.v, s, signal(r.v, closes[s], ctx), c, closes[s], t, { symbols: slices, costBps });
     }
     for (const r of runs) track(r.pf, prices);
+    if (++tick % 2000 === 0) yield;
   }
   // Buying an equal slice of each stock at the start and holding it, with the same costs.
   const cost = costBps / 10000;
