@@ -55,9 +55,74 @@ export function parseHolding(text, known = []) {
   return { act: sell ? 'sell' : set ? 'set' : 'buy', sym, shares, dollars, price };
 }
 
+
+
+// What to do with a stock you hold: Hold, Add, Trim or Look again, with the plain reason. Built from Jarvis's read
+// (analyst moves, news, trend, how jumpy it is), how much of what you own it is, and how far up or down you are.
+// A suggestion only: the call is yours, and Jarvis never trades.
+export function holdAdvice(row, view, count = 1) {
+  const n = row.name, lean = view && view.lean, conf = view ? view.confidence : 0, why0 = view && view.reasons && view.reasons[0] ? view.reasons[0].replace(/\.$/, '') : '';
+  const big = count > 1 && row.alloc >= 60, g = row.gainPct;
+  const read = view ? `My read leans ${lean} (${conf}% confident)${why0 ? `: ${why0}` : ''}.` : "I don't have a read on it yet.";
+  if (lean === 'sell' && conf >= 50) return { action: 'Trim', why: `${read} Selling some would lower what you lose if it keeps sliding.` };
+  if (g != null && g <= -20 && lean !== 'buy') return { action: 'Look again', why: `You're down ${Math.abs(g).toFixed(0)}% on ${n}. ${read} Decide whether the reason you bought still holds.` };
+  if (big && (lean !== 'buy' || (g != null && g >= 25))) return { action: 'Trim', why: `${n} is ${row.alloc.toFixed(0)}% of what you own, so one bad day for it hits you hard. ${read}` };
+  if (g != null && g >= 40 && lean !== 'buy') return { action: 'Trim', why: `You're up ${g.toFixed(0)}% on ${n}. Taking some off locks part of that in. ${read}` };
+  if (lean === 'buy' && conf >= 55 && !big) return { action: 'Add', why: `${read} Ask "how much ${n} should I buy" for an amount that fits your risk.` };
+  if (view && view.risk && view.risk.level === 'high') return { action: 'Hold', why: `${read} It's a jumpy stock (${view.risk.why}), so keep it a size you're fine seeing swing.` };
+  return { action: 'Hold', why: `${read} Nothing strong enough to change course.` };
+}
+
+// ---- Analytics ----
+const etDay = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+// One change to what you own, replayed: shares and what you put in after it. p is that day's price.
+function applyEntry(st, e, p) {
+  const sh = e.shares != null ? e.shares : e.dollars && p ? e.dollars / p : 0, dol = e.dollars != null ? e.dollars : sh && p ? sh * p : 0;
+  if (e.act === 'buy') { st.sh += sh; st.inv += dol; }
+  else if (e.act === 'set') { st.sh = sh; st.inv = dol; }
+  else if (e.act === 'sell') { const left = Math.max(0, st.sh - sh); st.inv = st.sh > 0 ? st.inv * left / st.sh : Math.max(0, st.inv - dol); st.sh = left; }
+  else if (e.act === 'sellAll') { st.sh = 0; st.inv = 0; }
+  return { sh, dol };
+}
+// Value over time from the day of your first buy: each day's closing prices times what you held that day.
+// Also what the same money would be worth in the S&P 500, bought and sold on the same days.
+// journal: [{ t, sym, act, shares, dollars, price }]; bars: { SYM: [{ t, c }] } (daily closes, SPY included); prices: today's.
+export function buildHistory(journal, bars, prices = {}, now = Date.now()) {
+  const js = [...journal].sort((a, b) => a.t - b.t);
+  if (!js.length) return { points: [], spyWorth: null, spyFrom: null };
+  const from = etDay(js[0].t), today = etDay(now);
+  const closes = {}; for (const [sym, bs] of Object.entries(bars || {})) { closes[sym] = {}; for (const b of bs || []) closes[sym][etDay(b.t)] = b.c; }
+  const dates = [...new Set(Object.values(closes).flatMap(m => Object.keys(m)).filter(d => d >= from && d < today).concat(today))].sort();
+  const syms = [...new Set(js.map(e => e.sym))], st = {}, last = {}, spy = { per: {} };
+  for (const s of syms) st[s] = { sh: 0, inv: 0 };
+  let i = 0, spyLast = null; const points = [];
+  for (const d of dates) {
+    for (const s of [...syms, 'SPY']) { const c = d === today && prices[s] > 0 ? prices[s] : closes[s] && closes[s][d]; if (c > 0) last[s] = c; }
+    if (last.SPY) spyLast = last.SPY;
+    for (; i < js.length && etDay(js[i].t) <= d; i++) {
+      const e = js[i], s = e.sym, before = st[s].sh, p = e.price || last[s] || null;
+      const { dol } = applyEntry(st[s], e, p);
+      if (spyLast) { // the same money in the S&P 500
+        const k = spy.per[s] || 0;
+        if (e.act === 'buy') spy.per[s] = k + dol / spyLast;
+        else if (e.act === 'set') spy.per[s] = dol / spyLast;
+        else if (e.act === 'sellAll') spy.per[s] = 0;
+        else if (e.act === 'sell') spy.per[s] = before > 0 ? k * st[s].sh / before : 0;
+      }
+    }
+    let worth = 0, invested = 0;
+    for (const s of syms) { worth += last[s] ? st[s].sh * last[s] : st[s].inv; invested += st[s].inv; }
+    points.push({ d, worth: +worth.toFixed(2), invested: +invested.toFixed(2) });
+  }
+  const spyNow = prices.SPY > 0 ? prices.SPY : spyLast;
+  const spyWorth = spyNow && Object.keys(spy.per).length ? +Object.values(spy.per).reduce((a, b) => a + b * spyNow, 0).toFixed(2) : null;
+  return { points: points.slice(-400), spyWorth, spyFrom: from };
+}
+
 export function holdingsStore(file) {
-  let data = { stocks: {}, last: null };
-  try { data = { stocks: {}, last: null, ...JSON.parse(fs.readFileSync(file, 'utf8')) }; } catch {}
+  let data = { stocks: {}, last: null, journal: [] };
+  try { data = { stocks: {}, last: null, journal: [], ...JSON.parse(fs.readFileSync(file, 'utf8')) }; } catch {}
+  const log = (e) => { data.journal = [...(data.journal || []), e].slice(-2000); };
   const save = () => { try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(data, null, 1)); } catch {} };
   const worth = (h, p) => h.shares != null && p > 0 ? h.shares * p : h.invested;
 
@@ -71,6 +136,30 @@ export function holdingsStore(file) {
 
   return {
     get: sym => data.stocks[sym] || null,
+    journal: () => [...(data.journal || [])],
+    // Everything for the analytics page. dayPct: { SYM: today's move in % }, bars: daily closes (SPY too).
+    analytics(prices = {}, dayPct = {}, bars = {}, now = Date.now()) {
+      const rows = Object.entries(data.stocks).map(([sym, h]) => {
+        const w = +worth(h, prices[sym]) || 0, basis = !h.noBasis && h.shares != null && prices[sym] > 0 && h.invested > 0;
+        const d = dayPct[sym];
+        return { sym, name: nameOf(sym), shares: h.shares, price: prices[sym] || null, worth: +w.toFixed(2), invested: +(+h.invested || 0).toFixed(2),
+          gain: basis ? +(w - h.invested).toFixed(2) : null, gainPct: basis ? +((w / h.invested - 1) * 100).toFixed(2) : null,
+          todayPct: d != null ? +d.toFixed(2) : null, today: d != null ? +(w - w / (1 + d / 100)).toFixed(2) : null };
+      }).sort((a, b) => b.worth - a.worth);
+      const total = rows.reduce((a, r) => a + r.worth, 0);
+      for (const r of rows) r.alloc = total > 0 ? +(r.worth / total * 100).toFixed(1) : 0;
+      const known = rows.filter(r => r.gain != null), kw = known.reduce((a, r) => a + r.worth, 0), ki = known.reduce((a, r) => a + r.invested, 0);
+      const td = rows.filter(r => r.today != null), today = td.reduce((a, r) => a + r.today, 0), tw = td.reduce((a, r) => a + r.worth, 0);
+      const h = buildHistory(data.journal || [], bars, prices, now);
+      const ranked = known.slice().sort((a, b) => b.gainPct - a.gainPct);
+      return {
+        total: { worth: +total.toFixed(2), invested: +ki.toFixed(2), gain: known.length ? +(kw - ki).toFixed(2) : null, gainPct: ki > 0 ? +((kw / ki - 1) * 100).toFixed(2) : null,
+          today: td.length ? +today.toFixed(2) : null, todayPct: td.length && tw - today > 0 ? +(today / (tw - today) * 100).toFixed(2) : null },
+        stocks: rows, history: h.points, spy: h.spyWorth != null ? { worth: h.spyWorth, since: h.spyFrom } : null,
+        best: ranked[0] || null, worst: ranked.length > 1 ? ranked[ranked.length - 1] : null,
+        activity: (data.journal || []).slice(-12).reverse().map(e => ({ ...e, name: nameOf(e.sym) })),
+      };
+    },
     symbols: () => Object.keys(data.stocks),
     worth(sym, prices = {}) { const h = data.stocks[sym]; return h ? worth(h, prices[sym]) : null; },
     // For the AI's facts and the dashboard.
@@ -94,14 +183,15 @@ export function holdingsStore(file) {
       if (p.act === 'undo') {
         if (!data.last || now - data.last.at > 30 * 60000) return "There's nothing recent to undo.";
         const { sym: s, before } = data.last; if (before) data.stocks[s] = before; else delete data.stocks[s];
+        if (data.journal && data.journal.length && data.journal[data.journal.length - 1].sym === s) data.journal.pop();
         data.last = null; save(); return `Undone. ${data.stocks[s] ? `You have ${lineFor(s, prices)}.` : `${nameOf(s)} is off your list.`}`;
       }
-      if (p.act === 'clear') { data = { stocks: {}, last: null }; save(); return "Okay, I've cleared everything you told me you own."; }
+      if (p.act === 'clear') { data = { stocks: {}, last: null, journal: [] }; save(); return "Okay, I've cleared everything you told me you own."; }
       const before = data.stocks[sym] ? JSON.parse(JSON.stringify(data.stocks[sym])) : null;
-      if (p.act === 'forget') { if (!before) return `You haven't told me about any ${nameOf(sym)}.`; delete data.stocks[sym]; data.last = { sym, before, at: now }; save(); return `Okay, ${nameOf(sym)} is off your list.`; }
+      if (p.act === 'forget') { if (!before) return `You haven't told me about any ${nameOf(sym)}.`; delete data.stocks[sym]; data.journal = (data.journal || []).filter(e => e.sym !== sym); data.last = null; save(); return `Okay, ${nameOf(sym)} is off your list.`; }
       if (p.act === 'sellAll') {
         if (!before) return `You haven't told me about any ${nameOf(sym)}, so there's nothing to take off.`;
-        delete data.stocks[sym]; data.last = { sym, before, at: now }; save();
+        delete data.stocks[sym]; data.last = { sym, before, at: now }; log({ t: now, sym, act: 'sellAll' }); save();
         return `Got it, you sold all your ${nameOf(sym)}. It's off your list. Say undo that if I got it wrong.`;
       }
       const price = p.price || (p.dollars && p.shares ? p.dollars / p.shares : null) || cur;
@@ -121,7 +211,7 @@ export function holdingsStore(file) {
       if (h.shares != null) h.shares = +h.shares.toFixed(6);
       h.lots = [...(h.lots || []), { t: now, act: p.act, shares: shares != null ? +shares.toFixed(6) : null, dollars: dollars != null ? +dollars.toFixed(2) : null, price: price || null }].slice(-40);
       if (p.act === 'sell' && !(h.shares > 0) && !(h.invested > 0)) delete data.stocks[sym]; else data.stocks[sym] = h;
-      data.last = { sym, before, at: now }; save();
+      data.last = { sym, before, at: now }; log({ t: now, sym, act: p.act, shares: shares != null ? +shares.toFixed(6) : null, dollars: dollars != null ? +dollars.toFixed(2) : null, price: price || null }); save();
       const what = p.act === 'set' ? 'Got it' : p.act === 'buy' ? `Got it, you bought ${dollars != null ? money(dollars) : sharesTxt(shares)} of ${nameOf(sym)}` : `Got it, you sold ${dollars != null ? money(dollars) : sharesTxt(shares)} of ${nameOf(sym)}`;
       const at = p.act !== 'set' && shares != null && dollars != null && price ? ` (about ${sharesTxt(shares)} at ${money(price)})` : '';
       const now2 = data.stocks[sym] ? ` You now have ${lineFor(sym, prices)}.` : ` That was all of it, so ${nameOf(sym)} is off your list.`;

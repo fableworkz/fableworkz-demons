@@ -7,7 +7,7 @@ import { pickModel } from './claude.js';
 import path from 'node:path';
 import { readVersion } from './update.js';
 import { advise, sizing } from './analysts.js';
-import { holdingsStore, parseHolding } from './holdings.js';
+import { holdingsStore, parseHolding, holdAdvice, nameOf } from './holdings.js';
 import { parseWatch } from './engine.js';
 import { stockFor } from './research.js';
 import { chinaLine } from './wishlist.js';
@@ -167,7 +167,33 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
   let lastAdvice = { sym: '', at: 0, held: null, total: null, waiting: false };
   // What you own, as you tell Jarvis ("I bought $50 of Anthropic"). Kept on this PC only; no account is ever touched.
   const mine = holdingsStore(path.join(root, 'data', 'holdings.json'));
+  // Daily closes for the analytics chart, an hour at a time.
+  const barCache = {};
+  async function barsFor(syms) {
+    const out = {};
+    for (const s of syms) {
+      const c = barCache[s];
+      if (c && Date.now() - c.at < 3600000) { out[s] = c.bars; continue; }
+      try { if (engine.broker && engine.broker.dailyBars) { out[s] = await engine.broker.dailyBars(s, 400); barCache[s] = { at: Date.now(), bars: out[s] }; } } catch { if (c) out[s] = c.bars; }
+    }
+    return out;
+  }
+  async function analytics() {
+    const st = engine.summary(), prices = st.prices || {}, dayPct = {};
+    for (const s of mine.symbols()) { const p = prices[s], o = st.dayOpen && st.dayOpen[s], c = st.prevClose && st.prevClose[s]; if (p > 0 && (o || c)) dayPct[s] = (p / (o || c) - 1) * 100; }
+    const syms = [...new Set([...mine.journal().map(e => e.sym), 'SPY'])];
+    const out = mine.analytics(prices, dayPct, await barsFor(syms));
+    try { await analysts.maybeRefresh(prices); } catch {}
+    for (const r of out.stocks) r.advice = holdAdvice(r, analysts ? analysts.view(r.sym) : null, out.stocks.length);
+    const ts = Object.values(st.priceAt || {}).filter(t => t > 0);
+    return { ...out, asOf: ts.length ? Math.max(...ts) : null };
+  }
   async function holdingsReply(q) {
+    const wd = /\bwhat should i do with (?:all )?(?:my )?(.+?)(?: shares| stocks?| stock)?\s*[?.!]*$/i.exec(q);
+    if (wd && mine.symbols().length) {
+      const a = await analytics(), want = a.stocks.filter(r => /^(shares|stocks?|portfolio|holdings|investments?|money|them|it|everything)$/i.test(wd[1].trim()) || new RegExp(`\\b(${r.sym}|${r.name.replace(/[^\w ]/g, '')})\\b`, 'i').test(wd[1]));
+      if (want.length) return want.map(r => `${r.name}: ${r.advice.action}. ${r.advice.why}`).join(' ') + " These are suggestions, not financial advice. The call is yours, and I never buy or sell anything.";
+    }
     const st = engine.summary(), known = [...new Set([...(st.symbols || []), ...(st.watchlist || []), ...mine.symbols()])];
     const p = parseHolding(q, known); if (!p) return null;
     if (p.act === 'list' && !p.sym && !mine.symbols().length && !/\b(own|have|hold)\b/i.test(q)) return null; // "how are my stocks doing" with nothing recorded: the usual stock answer
@@ -342,6 +368,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
         }
         return send(res, 200, fs.readFileSync(file), 'application/octet-stream');
       }
+      if (req.method === 'GET' && url.pathname === '/api/analytics') return send(res, 200, await analytics()); // the portfolio page
       if (req.method === 'GET' && url.pathname === '/api/state') {
         const sum = engine.summary();
         const room = lights && lights.status ? (() => { try { const r = lights.status(); return { on: !!r.on, rgb: r.rgb, brightness: r.brightness, scene: routines && routines.scene ? routines.scene() : '' }; } catch { return null; } })() : null;
