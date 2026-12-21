@@ -144,16 +144,17 @@
   body.music-on:not(.fx-low):not(.lite) #hud > svg { transform: scale(calc(1 + var(--beat, 0) * .035)); transition: transform .12s ease-out; }
   /* Song progress traced around the album covers, and the live spectrum under the big one. */
   .pRing { position: absolute; inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px); pointer-events: none; overflow: visible; }
-  .pRing rect { fill: none; stroke-width: 2.2; stroke-linecap: round; }
+  .pRing rect { fill: none; stroke-width: 2.2; stroke-linecap: round; vector-effect: non-scaling-stroke; }
   .pRing .bg { stroke: rgba(255,255,255,.1); }
   .pRing .fg { stroke: var(--cover, var(--c)); stroke-dasharray: 100 100; stroke-dashoffset: 100; filter: drop-shadow(0 0 4px var(--cover, var(--c))); transition: stroke-dashoffset .9s linear; }
   #pArtWrap .pRing { display: none; } body.music-on #pArtWrap .pRing, #player.has-song #pArtWrap .pRing { display: block; }
   #stRingBox, #stViz { display: none; position: absolute; right: 6px; width: var(--artW); pointer-events: none; z-index: 2; }
   #stRingBox { top: calc(50% + 20px); aspect-ratio: 1; transform: translateY(-50%); }
-  #stRingBox .pRing rect { stroke-width: 3; }
+  #stRingBox .pRing rect { stroke-width: 2.5; }
+  #stRingBox .pRing .bg { stroke: rgba(255,255,255,.07); }
   #stViz { top: calc(50% + 20px + var(--artW) / 2 + 12px); height: 56px; z-index: 0; }
   body.stage-on.has-art:not(.video-on) #stRingBox, body.stage-on.has-art:not(.video-on) #stViz { display: block; }
-  body.fx-low #stViz, body.lite #stViz { display: none !important; }
+  body.fx-low #stViz { display: none !important; }
   @media (max-width: 1100px) { #stViz { display: none !important; } }
   @media (prefers-reduced-motion: reduce) { #stViz { display: none !important; } body.music-on #hud > svg { transform: none; } .pRing .fg { transition: none; } }
 
@@ -1431,6 +1432,39 @@ body.music-min #player{display:none!important}
 .mp .dr pre{white-space:pre-wrap;max-height:140px;overflow:auto;margin:6px 0;padding:8px 10px;background:rgba(0,8,30,.6);border:1px solid rgba(var(--crgb),.15);font:400 12px/1.5 var(--mono);color:#dfefff}
 .mpBtns{display:flex;gap:6px;flex-wrap:wrap}
 @media (max-width:1000px){#money{left:12px;right:12px}}
+
+/* The big player as one piece: cover, spectrum and controls on the left, the song title and lyrics beside it, centred
+   together, with HUD corner brackets round the cover. The small player moves under the cover instead of sitting on the message box. */
+@media (min-width: 1101px) {
+  body.stage-on.has-art:not(.video-on) #center, body.stage-on.has-art:not(.video-on) #stage {
+    --artW: clamp(170px, min(34vh, 28%), 380px); --artX: max(150px, calc(50% - 540px)); --artY: calc(50% - 64px); }
+  body.stage-on.has-art:not(.video-on) #stage { justify-content: center; }
+  body.stage-on.has-art:not(.video-on) #stArt, body.stage-on.has-art:not(.video-on) #stFx, body.stage-on.has-art:not(.video-on) #stScan,
+  body.stage-on.has-art:not(.video-on) #stRingBox { right: auto !important; left: var(--artX) !important; top: var(--artY) !important; }
+  body.stage-on.has-art:not(.video-on) #stViz { right: auto !important; left: var(--artX) !important; top: calc(var(--artY) + var(--artW) / 2 + 14px) !important; height: 46px; }
+  body.stage-on.has-art:not(.video-on) #stSong, body.stage-on.has-art:not(.video-on) #stStatus, body.stage-on.has-art:not(.video-on) #stView {
+    margin-left: calc(var(--artX) + var(--artW) + 56px) !important; margin-right: max(24px, calc(50% - 540px)) !important; }
+  body.stage-on.has-art:not(.video-on) #stSong { margin-top: 0 !important; gap: 6px; }
+  body.stage-on.has-art:not(.video-on) #stTitle { font: 800 clamp(26px, 2.6vw, 44px)/1.1 var(--read); letter-spacing: -.015em; white-space: normal;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-shadow: 0 0 28px color-mix(in srgb, var(--cover, #5ac8fa) 45%, transparent); }
+  body.stage-on.has-art:not(.video-on) #stArtist { font-size: clamp(15px, 1.2vw, 19px); color: color-mix(in srgb, var(--cover, #9fd8ff) 55%, #fff); }
+  body.stage-on.has-art:not(.video-on) #stView { flex: 0 0 auto; height: min(42vh, 400px); margin-top: 16px !important; }
+  body.stage-on.has-art:not(.video-on) #stView::before, body.stage-on.has-art:not(.video-on) #stView::after { display: none; }
+  /* corner brackets round the cover */
+  body.stage-on.has-art:not(.video-on) #stRingBox::before, body.stage-on.has-art:not(.video-on) #stRingBox::after {
+    content: ""; position: absolute; width: 34px; height: 34px; pointer-events: none; border: 2px solid var(--cover, var(--c)); opacity: .85;
+    filter: drop-shadow(0 0 6px var(--cover, var(--c))); }
+  body.stage-on.has-art:not(.video-on) #stRingBox::before { left: -16px; top: -16px; border-right: 0; border-bottom: 0; }
+  body.stage-on.has-art:not(.video-on) #stRingBox::after { right: -16px; bottom: -16px; border-left: 0; border-top: 0; }
+  /* the small player becomes the cover's control strip */
+  body.stage-on.has-art:not(.video-on) #player { position: absolute !important; left: var(--artX); top: calc(var(--artY) + var(--artW) / 2 + 70px); width: var(--artW) !important;
+    margin: 0 !important; z-index: 3; grid-template-columns: minmax(0, 1fr) auto !important; grid-template-rows: auto auto !important; padding: 8px 12px !important; row-gap: 6px !important; }
+  body.stage-on.has-art:not(.video-on) #player #pArtWrap, body.stage-on.has-art:not(.video-on) #player #pInfo { display: none !important; }
+  body.stage-on.has-art:not(.video-on) #player #pBtns { grid-row: 1 !important; grid-column: 1 !important; justify-content: flex-start; }
+  body.stage-on.has-art:not(.video-on) #player #pMore { grid-row: 1 !important; grid-column: 2 !important; align-items: center; }
+  body.stage-on.has-art:not(.video-on) #player #pSeekRow { grid-row: 2 !important; grid-column: 1 / -1 !important; }
+  body.stage-on.has-art:not(.video-on) #player #pDevices { grid-column: 1 / -1; }
+}
 </style>
 </head>
 <body data-state="idle">
@@ -4997,8 +5031,9 @@ body.music-min #player{display:none!important}
     const frame = ts => {
       requestAnimationFrame(frame);
       const b = document.body.classList;
-      if (!b.contains('stage-on') || !b.contains('has-art') || b.contains('video-on') || calmFx() || document.hidden || standby) { if (last) { ctx.clearRect(0, 0, cv.width, cv.height); last = 0; } return; }
-      if (ts - last < 33) return; last = ts;
+      if (!b.contains('stage-on') || !b.contains('has-art') || b.contains('video-on') || fxLow() || !window.matchMedia || (reduceMq && reduceMq.matches) || document.hidden || standby) { if (last) { ctx.clearRect(0, 0, cv.width, cv.height); last = 0; } return; }
+      const slow = liteOn() || b.contains('busy');
+      if (ts - last < (slow ? 80 : 33)) return; last = ts;
       const W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
       if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
       const playing = !!(music && music.playing), heard = pulse && pulse.freq && Date.now() - pulse.heardAt < 1500;
@@ -5007,7 +5042,7 @@ body.music-min #player{display:none!important}
       const col = (getComputedStyle(document.body).getPropertyValue('--cover').match(/\d+/g) || [90, 200, 250]).slice(0, 3).join(',');
       ctx.clearRect(0, 0, W, H);
       const gap = 2, bw = (W - gap * (n - 1)) / n, mid = H * .62;
-      ctx.shadowColor = `rgb(${col})`; ctx.shadowBlur = 8;
+      ctx.shadowColor = `rgb(${col})`; ctx.shadowBlur = slow ? 0 : 8;
       for (let i = 0; i < n; i++) {
         sm[i] = Math.max(bars[i], (sm[i] || 0) * .82); // fall back smoothly
         const h = Math.max(2, sm[i] * mid), x = i * (bw + gap);
