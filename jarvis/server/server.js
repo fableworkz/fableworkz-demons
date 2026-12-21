@@ -9,6 +9,9 @@ import { loadGuard } from './load.js';
 import { perfMode } from './perf.js';
 import { freeModel } from './freemodel.js';
 import { gigDesk } from './gigs.js';
+import { earningsDesk } from './earnings.js';
+import { researchDesk } from './research.js';
+import { advise } from './analysts.js';
 import { progress } from './progress.js';
 import { warmup } from './warmup.js';
 import { alpaca } from './broker.js';
@@ -140,6 +143,15 @@ if (gigs) {
   setInterval(() => gigs.tick().catch(e => console.error('Gig team:', e.message)), 5 * 60000);
   setTimeout(() => gigs.tick().catch(() => {}), 4 * 60000);
 }
+// Earnings warnings (see earnings.js): dates once a day, and a heads-up a few days before and on the day.
+const nameOf = sym => { const v = analysts.view(sym); return (v && v.name) || sym; };
+const earnings = earningsDesk({ root, claude, env, symbols: () => [...cfg.symbols, ...(state.watchlist || [])], nameOf });
+async function earningsTick() { try { await earnings.refresh(); for (const n of earnings.nudges()) engine.update('earnings', n.text, { sym: n.sym, name: n.name }); } catch {} }
+setInterval(earningsTick, 30 * 60000); setTimeout(earningsTick, 2 * 60000);
+// Research reports on demand (see research.js).
+const research = researchDesk({ root, claude, env, readOf: sym => { const v = analysts.view(sym); return v ? advise(v) : ''; },
+  earningsOf: sym => { const e = earnings.upcoming(45).find(x => x.sym === sym); return e ? `next report ${e.date}${e.when ? `, ${e.when}` : ''}` : ''; },
+  onDone: r => engine.update('research', r.text, { sym: r.sym, name: r.name, ok: r.ok }) });
 // The room follows the time of day, and Jarvis welcomes you back (see ambient.js).
 const ambient = ambientLights({ root, lights, env, extras: async () => {
   const out = [], waiting = opps.open().length, ready = money.list().filter(p => p.status === 'ready').length;
@@ -157,6 +169,7 @@ routines.setWaiting(async () => {
   if (ready) out.push(`${ready === 1 ? 'A money project plan is' : `${ready} money project plans are`} ready.`);
   const done = (engine.summary().updates || []).filter(u => u.kind === 'project' && Date.now() - u.t < 16 * 3600000).length;
   if (done) out.push(`${done === 1 ? 'One Claude Code job' : `${done} Claude Code jobs`} finished since last night.`);
+  { const e = earnings.line(); if (e) out.push(e); }
   if (gigs) out.push(...gigs.waiting(), `Gig money so far: $${gigs.total()} of your $${gigs.view().goal} goal.`);
   return out;
 });
@@ -169,7 +182,7 @@ const breakdowns = breakdownManager({ env, progress, onDone: r => { engine.updat
 const projects = projectsManager({ env, progress, onDone: r => { engine.update('project', r.say, { project: r.project, ok: r.ok }); save(state); } });
 setInterval(() => { if (!load.busy() && !(perf && perf.on())) wish.tick().catch(e => console.error('Wish list:', e.message)); }, 10 * 60000);
 setTimeout(() => wish.tick().catch(() => {}), 60000);
-createApp({ engine, root, hw, rec, lights, routines, analysts, chess: null /* Chess.com app retired for the Chess app; chesscom.js stays for later */, calendar, gmail, youtube: youtube({ env }), brain, claude, notes, music, computer: computerControl({ desktop }), desktop, wish, jbrowser, opps, inb, agent, money, ambient, projects, breakdowns, displays: displayWatch(), load, perf, free, gigs, lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
+createApp({ engine, root, hw, rec, lights, routines, analysts, chess: null /* Chess.com app retired for the Chess app; chesscom.js stays for later */, calendar, gmail, youtube: youtube({ env }), brain, claude, notes, music, computer: computerControl({ desktop }), desktop, wish, jbrowser, opps, inb, agent, money, ambient, projects, breakdowns, displays: displayWatch(), load, perf, free, gigs, earnings, research, lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
   if (e.code === 'EADDRINUSE') { console.log(`Something else is already using port ${port}, most likely another Jarvis window. Close the other one, then run npm start again.`); process.exit(2); }
   throw e;
 }).listen(port, '127.0.0.1', async () => {

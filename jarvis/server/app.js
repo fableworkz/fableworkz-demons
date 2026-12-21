@@ -8,6 +8,7 @@ import path from 'node:path';
 import { readVersion } from './update.js';
 import { advise } from './analysts.js';
 import { parseWatch } from './engine.js';
+import { stockFor } from './research.js';
 import { quizRounds } from './quiz.js';
 import { intentParser } from './intent.js';
 import { adviceText } from './modelpick.js';
@@ -56,7 +57,7 @@ export function isLongChat(q) {
   return t.split(/\s+/).length >= 16 || /^(explain|describe|write|plan|compare|summari[sz]e|help me (with|write|plan|figure|understand)|teach me|walk me through|break down|give me (a|some) (plan|list|ideas|tips|breakdown))\b|\b(step by step|in detail|pros and cons|what do you think about|tell me (all )?about|how does .+ work|why (does|do|is|are|did) )/.test(t);
 }
 
-export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null, desktop = null, wish = null, jbrowser = null, opps = null, inb = null, agent = null, money = null, ambient = null, projects = null, breakdowns = null, displays = null, load = null, perf = null, free = null, gigs = null }) {
+export function createApp({ engine, root, hw = null, rec = null, fetchFn = globalThis.fetch, lights = null, brain = null, claude = null, notes = null, music = null, computer = null, lyrics = null, onUpdate = null, routines = null, youtube = null, analysts = null, chess = null, calendar = null, gmail = null, desktop = null, wish = null, jbrowser = null, opps = null, inb = null, agent = null, money = null, ambient = null, projects = null, breakdowns = null, displays = null, load = null, perf = null, free = null, gigs = null, earnings = null, research = null }) {
   const intentFull = intentParser({ env: process.env, fetchFn, brain, claude });
   // Claude first: on a PC like this one (12 GB of memory or less, or a local model that writes slowly), everyday chat goes
   // to Claude's quick model, which starts talking in a second or two, and the free local model is only the backup
@@ -275,7 +276,19 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
         }
         return send(res, 200, fs.readFileSync(file), 'application/octet-stream');
       }
-      if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...engine.summary(), tradingOffline: !!engine.offline, version, routine: routines ? routines.latest() : null });
+      if (req.method === 'GET' && url.pathname === '/api/state') {
+        const sum = engine.summary();
+        return send(res, 200, { ...sum, scorecard: engine.scorecard ? engine.scorecard(sum) : null, earnings: earnings ? earnings.upcoming(14) : [], research: research ? research.list() : [], researching: research ? research.working() : '',
+          tradingOffline: !!engine.offline, version, routine: routines ? routines.latest() : null });
+      }
+      // The honest scorecard, earnings dates and research reports (scorecard.js, earnings.js, research.js).
+      if (req.method === 'GET' && url.pathname === '/api/scorecard') return send(res, 200, engine.scorecard ? engine.scorecard() : { say: "The trading side isn't running right now." });
+      if (req.method === 'GET' && url.pathname === '/api/earnings') return send(res, 200, earnings ? { say: earnings.say(), upcoming: earnings.upcoming(14) } : { say: "Earnings warnings aren't running right now.", upcoming: [] });
+      if (req.method === 'POST' && url.pathname === '/api/research') {
+        const b = await readJson(req), st = engine.summary(), hit = stockFor(String(b.name || ''), [...(st.symbols || []), ...(st.watchlist || [])]);
+        if (!hit) return send(res, 200, { notStock: true });
+        return send(res, 200, research ? research.start(hit.sym, hit.name) : { say: 'Research reports need Claude.' });
+      }
       // "Upgrade your brain": the strongest free model this PC can run, and the one command to get it.
       if (req.method === 'GET' && url.pathname === '/api/brain') {
         if (!hw || !rec) return send(res, 200, { say: "I can't check this computer right now." });

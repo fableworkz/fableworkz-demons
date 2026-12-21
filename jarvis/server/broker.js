@@ -67,6 +67,13 @@ export function alpaca({ keyId, secret, live }) {
       const res = await call(data, `/v2/stocks/bars?${q}`);
       return ((res.bars || {})[symbol] || []).map(b => b.c);
     },
+    // Daily closes with their dates, for the scorecard's "just holding the S&P 500" line.
+    async dailyBars(symbol, days = 400) {
+      const start = new Date(Date.now() - days * 86400000).toISOString();
+      const q = new URLSearchParams({ symbols: symbol, timeframe: '1Day', start, limit: '1000', feed: 'iex' });
+      const res = await call(data, `/v2/stocks/bars?${q}`);
+      return ((res.bars || {})[symbol] || []).map(b => ({ t: Date.parse(b.t), c: b.c })).filter(b => b.t > 0 && b.c > 0);
+    },
     // Alpaca's free screener: the most traded stocks right now, and the day's biggest movers.
     async mostActive(top = 40) {
       const res = await call(data, `/v1beta1/screener/stocks/most-actives?by=trades&top=${Math.min(100, top)}`);

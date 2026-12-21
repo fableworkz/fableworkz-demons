@@ -6,6 +6,7 @@
 // No order reaches the broker until approve() is called with a proposal id.
 import { signal, describe } from './strategy.js';
 import { newPortfolio, returnPct, value, track } from './paper.js';
+import { scorecard, BENCH } from './scorecard.js';
 import { seedVariants, evolve, champion, rank, addMissingKinds } from './evolve.js';
 import { committeeVote, COMMITTEE } from './committee.js';
 import { KIND_NAMES } from './strategy.js';
@@ -85,6 +86,7 @@ export class Engine {
     const { cfg, state } = this;
     const now = this.now();
     this.expireProposals(now);
+    await this.benchRefresh(now);
     if (!(await this.broker.isOpen())) {
       // News and analyst moves happen after hours too, so your stocks still get a read and a nudge when it changes.
       if (this.analysts) { try { await this.analysts.maybeRefresh(state.prices); } catch {} this.adviceCheck(now); }
@@ -419,6 +421,23 @@ export class Engine {
     this.note(`You said no: ${p.side} ${p.qty} ${p.symbol}.`);
     this.save(this.state);
     return p;
+  }
+
+  // The S&P 500's daily closes for the scorecard, at most every 6 hours (one small request).
+  async benchRefresh(now) {
+    const b = this.state.bench;
+    if (!this.broker.dailyBars || (b && now - b.at < 6 * 3600000)) return;
+    try { const closes = await this.broker.dailyBars(BENCH, 400); if (closes.length) this.state.bench = { at: now, closes: closes.slice(-300) }; }
+    catch { this.state.bench = { ...(b || { closes: [] }), at: now - 5 * 3600000 }; } // try again in an hour
+  }
+
+  // "How are my bots really doing": each bot against just holding the S&P 500.
+  scorecard(sum = this.summary()) {
+    const { state, cfg } = this, now = this.now();
+    const rows = sum.leaderboard.map(r => ({ ...r, startedAt: state.portfolios[r.id] && state.portfolios[r.id].startedAt }));
+    if (state.committee && state.committee.pf) rows.push({ id: 'committee', desc: 'acts when most of the best bots agree', kindName: 'The committee', returnPct: sum.committee.returnPct, trades: sum.committee.trades, startedAt: state.committee.pf.startedAt });
+    const closes = (state.bench && state.bench.closes) || [];
+    return scorecard({ leaderboard: rows, closes, spyNow: state.prices[BENCH] || 0, now, costBps: cfg.costBps });
   }
 
   summary() {
