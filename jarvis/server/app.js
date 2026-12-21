@@ -9,6 +9,7 @@ import { readVersion } from './update.js';
 import { advise, sizing } from './analysts.js';
 import { parseWatch } from './engine.js';
 import { stockFor } from './research.js';
+import { chinaLine } from './wishlist.js';
 import { quizRounds } from './quiz.js';
 import { intentParser } from './intent.js';
 import { adviceText } from './modelpick.js';
@@ -39,12 +40,16 @@ const VAD_MODEL = { name: 'silero_vad_v5.onnx', url: 'https://cdn.jsdelivr.net/n
 
 // Questions that need the internet. Returns what to look up, or null. "look it up" right after a question looks up that question.
 let lastAsked = '';
+// A chat answer that offers to look something up, or says it can't see live information.
+export const LOOKUP_OFFER = /\b(want me to|should i|shall i|i can|i could|would you like me to|let me know if you want me to)\s+(look|check|search|find|pull|google)\b|\bi (don'?t|can'?t|do not|cannot) (have|access|see|get|check|look up) (live|real-?time|current|today'?s|up-to-date|the latest|recent)\b|\bmy (knowledge|training|info(rmation)?) (only goes|cuts? off|stops|ends)\b/i;
 export function needsWeb(q, _lastSay = '') {
   const t = String(q || '').toLowerCase().trim();
   if (/^(look (it|that) up|search (it|that)( up| online)?|google (it|that)|check online|find out)\W*$/.test(t)) return lastAsked || null;
   const m = t.match(/^(look up|search (the web|online|the internet) for|find out|research)\s+(.+)$/);
   if (m) return m[3];
   if (/^(show me|what does .+ look like)\b/.test(t) && !/\b(my|the) (bots?|stocks?|portfolio|chart|calendar|weather|lyrics|playlists?)\b/.test(t)) { lastAsked = t; return t; }
+  if (/\bdid (the )?[a-z0-9 .'-]{2,30} win\b|\bhow did (the )?[a-z0-9 .'-]{2,30} do (last night|today|yesterday|this weekend|on (sunday|saturday|monday))\b|\bwho (plays|is playing|are the [a-z ]+ playing)\b|\bwhat time (is|does) (the )?[a-z0-9 .'-]{2,30} (game|match|fight|race|play)\b|\b(game|match|fight) (tonight|today|last night)\b|\blast night'?s (game|match|fight)\b|\b(nba|nfl|nhl|mlb|ufc|mls|premier league|champions league|f1|formula 1)\b|\bwhat'?s (going on|happening) (in the world|today|right now)\b/.test(t)
+    && !/\b(my (bots?|portfolio|practice|investments?|stocks?)|paper trading|the bots)\b/.test(t)) { lastAsked = t; return t; }
   if (/\b(news|headlines|latest|this week|tonight|right now|currently|score|scores|who won|who is winning|standings|release date|come out|coming out|price of|how much (is|are|does|do) (a |an |the )?\w+|open (now|today|until)|hours (of|for|today)|near me|recipe for|stock price|box office|trending|just (came out|happened)|in the news)\b/.test(t)
     && !/\b(my (bots?|portfolio|practice|investments?)|paper trading|the bots)\b/.test(t)) { lastAsked = t; return t; }
   if (/\?$|^(what|who|when|where|why|how|is|are|does|do|did|can|will)\b/.test(t)) lastAsked = t;
@@ -224,6 +229,14 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     if (longOne) { say = await claude.ask(q, { facts, notes: known, about: aboutMe(), history: brain ? brain.history() : [], onPart, model: cm }); if (say) from = 'claude'; }
     if (!say && brain) { say = await brain.reply(q, facts, known, onPart); from = 'local'; }
     if (!say && claude && !longOne) { say = await claude.ask(q, { facts, notes: known, about: aboutMe(), history: brain ? brain.history() : [], onPart, model: cm }); from = 'claude'; }
+    // "Want me to check?" or "I can't see live scores": look it up now instead of asking you twice.
+    if (say && from !== 'web' && claude && claude.webAsk && !(claude.off && claude.off()) && !(claude.limited && claude.limited()) && LOOKUP_OFFER.test(say) && !/\b(my|the) (bots?|lights?|music|room)\b/.test(q)) {
+      if (onPart) onPart('Looking it up now.');
+      progress.set('web', { label: 'Looking it up online', done: 0, total: 1, what: String(q).slice(0, 70) });
+      const w = await claude.webAsk(q, { model: process.env.WEB_MODEL || 'haiku' }).catch(() => null);
+      progress.end('web', w ? 'Found it' : 'Nothing found');
+      if (w) { if (onPart) onPart(w); say = w; from = 'web'; }
+    }
     if (say && brain && from !== 'local') brain.note(q, say);
     lastSay = say || lastSay; if (say) lastFrom = from;
     return { say, from };
@@ -316,6 +329,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
           tradingOffline: !!engine.offline, version, routine: routines ? routines.latest() : null });
       }
       // The honest scorecard, earnings dates and research reports (scorecard.js, earnings.js, research.js).
+      if (req.method === 'GET' && url.pathname === '/api/recap') { const st = engine.state || {}, r = engine.recap ? engine.recap() : null; return send(res, 200, { say: r || (st.lastRecap ? st.lastRecap.text : "I don't have today's prices yet. The recap comes after the market closes.") }); }
       if (req.method === 'POST' && url.pathname === '/api/autoalerts') { const b = await readJson(req); return send(res, 200, { say: engine.setAutoAlerts ? engine.setAutoAlerts(!!b.on) : "Price alerts aren't running right now." }); }
       if (req.method === 'GET' && url.pathname === '/api/scorecard') return send(res, 200, engine.scorecard ? engine.scorecard() : { say: "The trading side isn't running right now." });
       if (req.method === 'GET' && url.pathname === '/api/earnings') return send(res, 200, earnings ? { say: earnings.say(), upcoming: earnings.upcoming(14) } : { say: "Earnings warnings aren't running right now.", upcoming: [] });
@@ -555,9 +569,9 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
       if (req.method === 'POST' && url.pathname === '/api/opps/hunt') { const { on } = await readJson(req); return send(res, 200, opps && opps.hunt ? opps.hunt(!!on) : { say: 'Money ideas are off.' }); }
       if (req.method === 'POST' && url.pathname === '/api/opps/now') { const item = opps ? await opps.now() : null; return send(res, 200, item ? { item, say: `I found one: ${item.title}.` } : { say: "I couldn't find a good new one right now. I'll keep looking." }); }
       // The wish list: things Jarvis thinks would help. Yes only opens the store; you buy it yourself.
-      if (req.method === 'GET' && url.pathname === '/api/wishlist') return send(res, 200, wish ? { items: wish.open(), say: wish.summary() } : { items: [], say: 'The wish list is off.' });
+      if (req.method === 'GET' && url.pathname === '/api/wishlist') return send(res, 200, wish ? { items: wish.open().map(i => ({ ...i, chinaSay: chinaLine(i) })), say: wish.summary() } : { items: [], say: 'The wish list is off.' });
       if (req.method === 'POST' && url.pathname === '/api/wishlist/answer') { const { id, answer } = await readJson(req); return send(res, 200, wish ? await wish.answer(String(id || ''), ['yes', 'no', 'later'].includes(answer) ? answer : 'no') : { say: 'The wish list is off.' }); }
-      if (req.method === 'POST' && url.pathname === '/api/wishlist/now') { const item = wish ? await wish.now() : null; return send(res, 200, item ? { item, say: `I found something: ${item.title}.` } : { say: "I couldn't come up with anything new right now." }); }
+      if (req.method === 'POST' && url.pathname === '/api/wishlist/now') { const item = wish ? await wish.now() : null; return send(res, 200, item ? { item: { ...item, chinaSay: chinaLine(item) }, say: `I found something: ${item.title}, ${item.price || 'price unknown'}. ${item.why || ''} ${chinaLine(item)}`.replace(/\s+/g, ' ').trim() } : { say: "I couldn't find anything new right now. Try again in a bit." }); }
       // Files and screenshots Jarvis found: opened only by the id Jarvis gave them, never by a path the page sends.
       if (req.method === 'POST' && url.pathname === '/api/desktop/open') {
         const { id, reveal } = await readJson(req);

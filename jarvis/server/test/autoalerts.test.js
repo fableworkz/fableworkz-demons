@@ -36,3 +36,13 @@ test('the engine sends them as heads-ups between 8 AM and 10 PM, at most one per
   assert.match(eng.setAutoAlerts(false), /^Automatic price alerts are off/); state.prices.ANT = 60; assert.deepEqual(eng.autoAlerts(t), []);
   assert.match(eng.setAutoAlerts(true), /^Automatic price alerts are on/);
 });
+
+test('the daily recap: what each stock did from the open, the news behind it, and the S&P 500', () => {
+  const t = new Date(2026, 11, 22, 15, 5).getTime();
+  const state = { prices: { ANT: 420, NVDA: 180, SPY: 600 }, day: { key: new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }), open: { ANT: 400, NVDA: 185, SPY: 594 } }, watchlist: [], updates: [], log: [],
+    autoTold: {} };
+  state.autoTold.ANT = { d: state.day.key, high: true };
+  const views = { ANT: { name: 'Anthropic', news: [{ headline: 'Goldman upgrades Anthropic to Buy', source: 'Benzinga', at: t - 3600000 }] }, NVDA: { name: 'NVIDIA', news: [{ headline: 'old news', at: t - 5 * 86400000 }] } };
+  const eng = new Engine({ broker: {}, cfg: { symbols: ['ANT', 'NVDA'] }, state, now: () => t, analysts: { view: s => views[s] } });
+  assert.equal(eng.recap(), 'Today\'s recap. Anthropic closed at $420.00, up 5.0% from the open. The news today: "Goldman upgrades Anthropic to Buy" (Benzinga). It hit a one-month high. NVIDIA closed at $180.00, down 2.7% from the open. I didn\'t see news on it today, so I can\'t say for sure why. The S&P 500 was up 1.0%. Not financial advice.');
+});

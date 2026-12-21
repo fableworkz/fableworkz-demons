@@ -163,3 +163,26 @@ test('lights: slow fade steps, can end off, and a manual change stops it', async
   await l.fade({ rgb: [255, 110, 30], brightness: 1, ms: 2000, everyMs: 1000, off: true });
   assert.deepEqual(sent.at(-1), { on: false });
 });
+
+test('room scenes drift through their colours and hold the lights; price alerts pulse the lights green or red', async () => {
+  const lights = fakeLights(), music = fakeMusic(); let tick = null, n = 0;
+  const timers = { setTimeout: (f) => { f(); return ++n; }, clearTimeout: () => {}, setInterval: f => { tick = f; return ++n; }, clearInterval: () => { tick = null; } };
+  const r = routines({ file: tmp(), lights, music, timers, now: () => at(20) });
+  assert.match((await r.handle('aurora')).say, /^Aurora\. Greens, teals and violets.*stop the scene/);
+  assert.deepEqual(lights.calls.at(-1).rgb, [0, 255, 170]); assert.equal(r.holdsLights(), true, 'the music lights leave it alone');
+  tick(); tick(); assert.deepEqual(lights.calls.at(-1).rgb, [120, 60, 255]); assert.equal(lights.calls.at(-1).ms, 7000, 'slow fades');
+  assert.equal(music.calls.length, 0, 'no music unless you ask');
+  assert.match((await r.handle('make my room look like a fireplace with music')).say, /^Fireplace\. A warm flicker\. Playing cozy jazz music/);
+  assert.deepEqual(music.calls.at(-1), { act: 'play', type: 'playlist', q: 'cozy jazz' });
+  assert.match((await r.handle('next scene')).say, /^Galaxy/);
+  assert.match((await r.handle('make my room cooler')).say, /^(Aurora|Ocean|Sunset|Cyberpunk|Fireplace)\./);
+  assert.match((await r.handle('what scenes do you have')).say, /aurora, ocean, sunset, cyberpunk, fireplace and galaxy/);
+  assert.match((await r.handle('stop the scene')).say, /^Back to normal/); assert.equal(tick, null);
+  // a stock alert: green pulse, then back to how the lights were
+  lights.status = () => ({ on: true, rgb: [255, 255, 255], brightness: 100 }); const before = lights.calls.length;
+  r.release(); assert.equal(await r.stockFlash(true), true);
+  assert.deepEqual(lights.calls.slice(before).map(c => c.rgb), [[0, 255, 90], [255, 255, 255]]);
+  await r.handle('aurora'); assert.equal(await r.stockFlash(false), false, 'not over a scene');
+  r.release(); assert.match((await r.handle('stop flashing the lights for stocks')).say, /won't flash/); assert.equal(await r.stockFlash(true), false);
+  const night = routines({ file: tmp(), lights, timers, now: () => at(23) }); assert.equal(await night.stockFlash(true), false, 'not at night');
+});

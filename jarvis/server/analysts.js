@@ -99,7 +99,7 @@ export function judge(symbol, { news = [], daily = [], ratings = null, price = n
   const change = lean === 'buy' ? 'a downgrade, a cut price target, or the price falling below its 20-day average'
     : lean === 'sell' ? 'an upgrade, a raised price target, or the price climbing back above its 20-day average'
     : 'a clear upgrade or downgrade, or the price breaking well away from its 20-day average';
-  return { symbol, name, score: +score.toFixed(2), lean, reasons, confidence, risk, change, price: price || daily[daily.length - 1] || null, monthChange: trend ? +trend.change.toFixed(1) : null, stretch: trend ? +trend.vsAvg.toFixed(1) : null, closes: daily.slice(-30).map(x => +Number(x).toFixed(2)), latest: latest ? { headline: latest.headline, source: latest.source } : null, analysts: analyst.length, at: now };
+  return { symbol, name, score: +score.toFixed(2), lean, reasons, confidence, risk, change, price: price || daily[daily.length - 1] || null, monthChange: trend ? +trend.change.toFixed(1) : null, stretch: trend ? +trend.vsAvg.toFixed(1) : null, closes: daily.slice(-30).map(x => +Number(x).toFixed(2)), latest: latest ? { headline: latest.headline, source: latest.source, at: latest.at || null } : null, news: items.slice().sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 3).map(n => ({ headline: n.headline, source: n.source, at: n.at || null })), analysts: analyst.length, at: now };
 }
 
 // Plain words for you, for "should I hold Anthropic?".

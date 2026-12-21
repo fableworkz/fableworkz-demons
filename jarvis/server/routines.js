@@ -238,7 +238,7 @@ export function routines({ file, lights = null, music = null, engine = null, bro
   // Modes: focus (with a break timer), gaming, movie, party, and back to normal. They hold the lights like the routines.
   let modeTimer = null, partyTimer = null, focusEnd = 0;
   const glow = (rgb, brightness, ms = 2500) => { if (lights && lights.fade) lights.fade({ rgb, brightness, ms, everyMs: 250 }).catch(() => {}); };
-  function stopMode() { timers.clearTimeout(modeTimer); timers.clearInterval(partyTimer); modeTimer = partyTimer = null; focusEnd = 0; }
+  function stopMode() { timers.clearTimeout(modeTimer); timers.clearInterval(partyTimer); modeTimer = partyTimer = null; focusEnd = 0; livingName = ''; }
   async function focus(mins) {
     stopMode(); holdUntil('focus', mins + 10); focusEnd = now().getTime() + mins * 60000;
     glow([210, 230, 255], 100);
@@ -267,6 +267,38 @@ export function routines({ file, lights = null, music = null, engine = null, bro
       return `Welcome home, sir. ${s.place ? await weather() : ''}`.trim();
     }
     return null;
+  }
+  // Living scenes: the room slowly moves through a set of colours, like an aurora or a fireplace. They hold the lights
+  // (music doesn't take them over) until you say "normal mode" or "stop the scene". "With music" also starts matching music.
+  const LIVING = {
+    aurora: { colours: [[0, 255, 170], [0, 200, 255], [120, 60, 255], [40, 255, 120]], every: 9000, fade: 7000, bright: [85], music: 'chill lofi', say: 'Aurora. Greens, teals and violets drifting slowly across the room.' },
+    ocean: { colours: [[0, 90, 255], [0, 200, 255], [0, 255, 220], [20, 60, 200]], every: 7000, fade: 6000, bright: [75, 90], music: 'ocean ambient', say: 'Ocean. Blues rolling in like waves.' },
+    sunset: { colours: [[255, 90, 20], [255, 40, 90], [200, 40, 180], [255, 140, 40]], every: 10000, fade: 8000, bright: [85], music: 'chill r&b', say: 'Sunset. Orange, pink and purple, slowly.' },
+    cyberpunk: { colours: [[255, 0, 170], [0, 230, 255], [150, 0, 255], [0, 255, 200]], every: 4000, fade: 2500, bright: [100], music: 'synthwave', say: 'Cyberpunk. Neon pink and cyan.' },
+    fireplace: { colours: [[255, 90, 10], [255, 130, 20], [255, 70, 0], [255, 110, 30]], every: 1300, fade: 900, bright: [60, 80, 70, 75], music: 'cozy jazz', say: 'Fireplace. A warm flicker.' },
+    galaxy: { colours: [[60, 0, 255], [140, 0, 255], [0, 40, 200], [200, 0, 180]], every: 8000, fade: 6000, bright: [70, 85], music: 'space ambient', say: 'Galaxy. Deep purples and blues.' },
+  };
+  let livingName = '';
+  async function living(name, withMusic = false) {
+    const sc = LIVING[name]; if (!sc) return null;
+    stopMode(); holdUntil(name, 6 * 60); livingName = name;
+    let i = 0; glow(sc.colours[0], sc.bright[0], 1500);
+    partyTimer = timers.setInterval(() => { i++; glow(sc.colours[i % sc.colours.length], sc.bright[i % sc.bright.length], sc.fade); }, sc.every);
+    let tail = ' Say "stop the scene" or "next scene" any time.';
+    if (withMusic && music && music.ready && music.ready()) { await music.act({ act: 'play', type: 'playlist', q: sc.music }).catch(() => {}); tail = ` Playing ${sc.music} music.${tail}`; }
+    return sc.say + tail;
+  }
+  const livingNames = Object.keys(LIVING);
+  // Stock moves on the lights: a quick green or red pulse when an automatic price alert fires, then back to how they were.
+  // Not at night, not while a routine or scene holds the lights, and "stop flashing the lights for stocks" turns it off.
+  async function stockFlash(up) {
+    if (s.stockFlash === false || !lights || !lights.fade || !lights.status) return false;
+    const h = now().getHours(); if (h >= 22 || h < 8 || (hold && now().getTime() < hold.until)) return false;
+    const was = lights.status(); if (!was.on) return false;
+    await lights.fade({ rgb: up ? [0, 255, 90] : [255, 30, 20], brightness: 100, ms: 400, everyMs: 100 }).catch(() => {});
+    await new Promise(r => timers.setTimeout(r, 1500));
+    await lights.fade({ rgb: was.rgb, brightness: was.brightness, ms: 800, everyMs: 200 }).catch(() => {});
+    return true;
   }
   // Sleep timer: the music stops by itself after a while.
   let sleepTimer = null, sleepEnd = 0;
@@ -362,6 +394,16 @@ export function routines({ file, lights = null, music = null, engine = null, bro
     if (/^(how long|how much time)( is)? left on( the| my)? sleep timer$/.test(t)) return { say: sleepEnd ? `The music stops in ${Math.max(1, Math.round((sleepEnd - now().getTime()) / 60000))} minutes.` : "There's no sleep timer on." };
     const sc = t.match(/^(?:start |turn on |begin |go to |switch to )?(gaming|game|movie|film|party) (mode|time)( now)?$|^(i'?m home|i'?m back home|welcome me home)$|^(let'?s party|movie night|time to game)$/);
     if (sc) return { say: await scene(sc[4] ? 'home' : /party/.test(sc[1] || sc[5]) ? 'party' : /movie|film/.test(sc[1] || sc[5]) ? 'movie' : 'gaming') };
+    { const lv = t.match(/^(?:start |turn on |set |put on |switch to |go to |make it |make (?:my |the )?room (?:look )?like )?(?:an? |the )?(aurora|northern lights|ocean|sea|waves|sunset|cyberpunk|neon|fireplace|fire|cozy fire|galaxy|space)(?: lights| mode| scene| vibes?| room| theme)?( with music| and music| vibes?)?$/);
+      if (lv) { const key = { 'northern lights': 'aurora', sea: 'ocean', waves: 'ocean', neon: 'cyberpunk', fire: 'fireplace', 'cozy fire': 'fireplace', space: 'galaxy' }[lv[1]] || lv[1]; return { say: await living(key, !!lv[2]) }; } }
+    if (/^(next|another|different|change the) scene$|^(surprise me|random scene|make my room (look )?(cool|cooler|sick|fire)|room scenes?)$/.test(t)) {
+      const pick = /^next|another|different|change/.test(t) && livingName ? livingNames[(livingNames.indexOf(livingName) + 1) % livingNames.length] : livingNames.filter(n => n !== livingName)[Math.floor(Math.random() * (livingNames.length - 1))];
+      return { say: await living(pick) };
+    }
+    if (/^(what|which) scenes?( do you have| can you do)?$|^list (the |your )?scenes$/.test(t)) return { say: `Room scenes: aurora, ocean, sunset, cyberpunk, fireplace and galaxy. Say "aurora with music" to add matching music, "next scene" to change, and "stop the scene" to stop.` };
+    if (/^(stop|turn off|no more) (flashing|pulsing) (the )?lights (for|with|on) (stocks?|price alerts?)$/.test(t)) { s.stockFlash = false; save(); return { say: "Okay, price alerts won't flash the lights anymore." }; }
+    if (/^(flash|pulse) (the )?lights (for|with|on) (stocks?|price alerts?)$/.test(t)) { s.stockFlash = true; save(); return { say: 'Okay, the lights pulse green when a stock jumps and red when it drops, for a second, then go back.' }; }
+    if (/^(stop|end|turn off) (the )?(scene|room scene|aurora|ocean|sunset|cyberpunk|fireplace|galaxy)( mode| lights)?$/.test(t)) return { say: normal() };
     if (/^(normal mode|stop (focus|focusing|studying|party|gaming|movie) mode|stop (focusing|studying)|end (the )?(focus|party|movie|gaming)( mode)?|(party|movie|focus)'?s over|mode off|exit .* mode)$/.test(t)) return { say: normal() };
     if (/^(set |use |make )?(my |the )?(focus|study) (song|music|playlist)/.test(t)) { const m2 = t.match(/(?:to|is|as)\s+(.{2,60})$/); if (m2) { s.focusMusic = m2[1].replace(/\s*playlist$/, '').replace(/^my\s+/, ''); save(); return { say: `Okay, I'll play ${s.focusMusic} for focus mode.` }; } }
     if (/^(start |turn on |begin |run )?(the )?(night mode|bedtime mode|wind ?down mode|wind ?down)( now)?$/.test(t)) return { say: await windDown() };
@@ -381,6 +423,7 @@ export function routines({ file, lights = null, music = null, engine = null, bro
     latest: () => latest,
     // While a routine has the lights (sunrise, night), the music doesn't take them over.
     holdsLights: () => !!(hold && now().getTime() < hold.until),
+    stockFlash, living, scene: () => livingName,
     release() { hold = null; },
     settings: () => structuredClone(s),
   };

@@ -143,6 +143,7 @@ if (gigs) {
   setInterval(() => gigs.tick().catch(e => console.error('Gig team:', e.message)), 5 * 60000);
   setTimeout(() => gigs.tick().catch(() => {}), 4 * 60000);
 }
+engine.onAlert = a => { routines.stockFlash(a.up).catch(() => {}); }; // price alerts pulse the lights green or red for a second
 // Earnings warnings (see earnings.js): dates once a day, and a heads-up a few days before and on the day.
 const nameOf = sym => { const v = analysts.view(sym); return (v && v.name) || sym; };
 const earnings = earningsDesk({ root, claude, env, symbols: () => [...cfg.symbols, ...(state.watchlist || [])], nameOf });
@@ -180,7 +181,7 @@ perf = perfMode({ root, onChange: on => { if (on) brain.unload().catch(() => {})
 if (perf.on() && inb && inb.setLite) inb.setLite(true);
 const breakdowns = breakdownManager({ env, progress, onDone: r => { engine.update('project', r.say, { project: r.project, ok: r.ok }); save(state); } });
 const projects = projectsManager({ env, progress, onDone: r => { engine.update('project', r.say, { project: r.project, ok: r.ok }); save(state); } });
-setInterval(() => { if (!load.busy() && !(perf && perf.on())) wish.tick().catch(e => console.error('Wish list:', e.message)); }, 10 * 60000);
+setInterval(() => { if (!(perf && perf.on())) wish.tick().catch(e => console.error('Wish list:', e.message)); }, 10 * 60000); // once a day; a busy PC no longer holds it up
 setTimeout(() => wish.tick().catch(() => {}), 60000);
 createApp({ engine, root, hw, rec, lights, routines, analysts, chess: null /* Chess.com app retired for the Chess app; chesscom.js stays for later */, calendar, gmail, youtube: youtube({ env }), brain, claude, notes, music, computer: computerControl({ desktop }), desktop, wish, jbrowser, opps, inb, agent, money, ambient, projects, breakdowns, displays: displayWatch(), load, perf, free, gigs, earnings, research, lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {
   if (e.code === 'EADDRINUSE') { console.log(`Something else is already using port ${port}, most likely another Jarvis window. Close the other one, then run npm start again.`); process.exit(2); }

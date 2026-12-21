@@ -104,8 +104,8 @@ export class Engine {
     const held = await this.broker.positions();
     await this.maybePick(now, held);
     const syms = this.universe(held);
-    const closes = await this.broker.closes(syms);
-    for (const sym of syms) {
+    const closes = await this.broker.closes(syms.includes(BENCH) ? syms : [...syms, BENCH]); // the S&P 500 too, for the recap and scorecard
+    for (const sym of [...syms, BENCH]) {
       const c = closes[sym];
       if (c && c.length) state.prices[sym] = c[c.length - 1];
     }
@@ -113,7 +113,7 @@ export class Engine {
     state.day.open = state.day.open || {};
     for (const sym of cfg.symbols) if (state.day.open[sym] == null && state.prices[sym] != null) state.day.open[sym] = state.prices[sym];
 
-    for (const sym of state.watchlist || []) if (state.day.open[sym] == null && state.prices[sym] != null) state.day.open[sym] = state.prices[sym];
+    for (const sym of [...(state.watchlist || []), BENCH]) if (state.day.open[sym] == null && state.prices[sym] != null) state.day.open[sym] = state.prices[sym];
     this.autoAlerts(now);
 
     // Long-term practice investing: its own pretend pot, bought and held for weeks or months.
@@ -239,6 +239,7 @@ export class Engine {
       if (!a) continue;
       told[a.key] = a.value; told.at = now;
       this.update('pricealert', `${a.text} Just so you know; it's not a sign to buy or sell.`, { sym, name: (v && v.name) || sym, alert: a.kind });
+      if (this.onAlert) try { this.onAlert({ sym, up: /jumped|up |highest|climbed/.test(a.text) }); } catch {}
       out.push({ sym, ...a });
     }
     return out;
@@ -371,7 +372,31 @@ export class Engine {
     } catch {}
     const did = trades.length ? `The bots made ${trades.length} practice trade${trades.length === 1 ? '' : 's'}${bought.length ? `, buying ${bought.join(', ')}` : ''}${sold.length ? `${bought.length ? ' and' : ','} selling ${sold.join(', ')}` : ''}.` : 'The bots made no practice trades today.';
     const learnt = state.night && !state.night.reported && state.night.last ? ` After the close, ${nightLine(state.night.last).replace(/^They/, 'the bots')}` : '';
+    const rc = this.recap(now); if (rc) { state.lastRecap = { at: now, text: rc }; this.update('recap', rc); }
     this.update('wrap', `Today's wrap-up: ${did}${acct}${learnt} Practice money only, not financial advice.`);
+  }
+
+  // The daily recap: what your stocks did today and why, in plain words. Free: prices and the news Jarvis already reads.
+  recap(now = this.now()) {
+    const { state, cfg } = this;
+    const open = state.day && state.day.key === dayKey(now) ? state.day.open || {} : {};
+    const pct = (a, b) => (a / b - 1) * 100, fmt = n => `${n >= 0 ? 'up' : 'down'} ${Math.abs(n).toFixed(1)}%`;
+    const sod = new Date(now); sod.setHours(0, 0, 0, 0);
+    const spy = state.prices[BENCH] && open[BENCH] ? pct(state.prices[BENCH], open[BENCH]) : null;
+    const lines = [];
+    for (const sym of [...new Set([...cfg.symbols, ...(state.watchlist || [])])].slice(0, 6)) {
+      const p = state.prices[sym], o = open[sym]; if (!(p > 0 && o > 0)) continue;
+      const v = this.analysts ? this.analysts.view(sym) : null, name = (v && v.name) || sym, d = pct(p, o);
+      const today = ((v && v.news) || []).filter(n => n.at && n.at >= sod.getTime());
+      const why = today.length ? ` The news today: "${today[0].headline}"${today[0].source ? ` (${today[0].source})` : ''}.`
+        : Math.abs(d) >= 2 && spy != null && Math.sign(spy) === Math.sign(d) && Math.abs(spy) >= 0.7 ? ' I saw no news of its own, and the whole market moved the same way.'
+        : Math.abs(d) >= 2 ? " I didn't see news on it today, so I can't say for sure why." : '';
+      const told = state.autoTold && state.autoTold[sym] && state.autoTold[sym].d === dayKey(now) ? state.autoTold[sym] : null;
+      const extra = told && told.high ? ' It hit a one-month high.' : told && told.low ? ' It hit a one-month low.' : '';
+      lines.push(`${name} closed at $${p.toFixed(2)}, ${fmt(d)} from the open.${why}${extra}`);
+    }
+    if (!lines.length) return null;
+    return `Today's recap. ${lines.join(' ')}${spy != null ? ` The S&P 500 was ${fmt(spy)}.` : ''} Not financial advice.`;
   }
 
   propose(symbol, side, champ, now, heldQty = 0) {

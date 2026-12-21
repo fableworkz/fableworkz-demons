@@ -2121,7 +2121,7 @@ body.music-min #player{display:none!important}
     if (/\b(turn on|enable|start) (the )?(wake word detector|hey jarvis detector)\b/.test(q)) { localStorage.removeItem('jarvis_ear'); if (window.jarvisStartEar) window.jarvisStartEar(); return say('Okay, the Hey Jarvis detector is on.'); }
     const memoryAsk = /^\W*(hey\s+)?(jarvis\W+)?(please\s+)?(remember|don'?t forget|keep in mind|forget|what do you (remember|know))\b/.test(q) && !/\bremind\b/.test(q);
     if (memoryAsk) { const said = await ask(raw); return say(said || "I couldn't do that just now. If the black window is closed, type npm start in the jarvis folder."); }
-    if (/\b(report|summary|recap)\b|how did (the|my) strateg/.test(q)) return readReport();
+    if ((/\b(report|summary|recap)\b|how did (the|my) strateg/.test(q)) && !/\b(daily|today'?s|stock|market) recap\b|\brecap (of )?(today|my stocks)\b/.test(q)) return readReport();
     const nudge = /\blyrics?( are| is)?( a (little|bit|lot))? (ahead|early|too early|too fast|before)\b/.test(q) ? 1 : /\blyrics?( are| is)?( a (little|bit|lot))? (behind|late|too late|too slow|delayed)\b/.test(q) ? -1 : 0;
     if (nudge) { const v = Math.max(-2000, Math.min(3000, lyricOffset() + nudge * (/\ba lot\b/.test(q) ? 600 : 250))); try { localStorage.setItem('jarvis_lyric_offset', String(v)); } catch {} lyrIdx = -2; stIdx = -2; return say(nudge > 0 ? 'Okay, the lyrics will come a little later.' : 'Okay, the lyrics will come a little sooner.'); }
     if (/\b(sync|match|link)( my| the)? lights?( up)? (to|with) (the )?(music|song)|\b(lights?|room) (follow|dance to|match|react to|move with)( the)? (music|song|beat)|\bmusic lights? on\b/.test(q)) { setLightSync(true); return say(music && music.playing ? 'Your lights now follow the music.' : 'Your lights will follow the music when a song plays.'); }
@@ -2214,6 +2214,8 @@ body.music-min #player{display:none!important}
     if (/\b(mini (mode|jarvis)|go small|make yourself small|shrink|minimi[sz]e yourself|pop ?out)\b/.test(q)) { if (mini && !mini.closed) return say("I'm already in the corner."); openMini(); return; }
     if (deskVoice(q)) return;
     if (/^(stop working|stop that|stop researching|stop filling( it)? in)$/.test(q)) { fetch('/api/agent/stop', { method: 'POST' }); return say('Stopping.'); }
+    // The daily recap on demand.
+    if (/\b(daily recap|today'?s recap|(stock|market) recap|recap (of )?(today|my stocks)|how did (my stocks|the market|anthropic|nvidia|my portfolio) do( today)?|what did my stocks do( today)?)\b/.test(q)) { try { const j = await (await fetch('/api/recap')).json(); return say(j.say); } catch { return say("I can't get today's recap right now."); } }
     // Automatic price alerts on or off.
     if (/\b(turn off|stop|mute|disable|no more) (the |my )?(automatic|auto) (price |stock )?alerts\b|\b(automatic|auto) (price |stock )?alerts off\b/.test(q)) { const j = await fetch('/api/autoalerts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: false }) }).then(r => r.json()).catch(() => ({})); return say(j.say || "I couldn't change that."); }
     if (/\b(turn on|start|enable|bring back) (the |my )?(automatic|auto) (price |stock )?alerts\b|\b(automatic|auto) (price |stock )?alerts on\b/.test(q)) { const j = await fetch('/api/autoalerts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: true }) }).then(r => r.json()).catch(() => ({})); return say(j.say || "I couldn't change that."); }
@@ -2264,8 +2266,8 @@ body.music-min #player{display:none!important}
     if (/\b(any|what are|show me|tell me) (your |the |my )?(money|income|side hustle|earning) (ideas|opportunities)\b|\bmoney ideas\b/.test(q) && !/\b(find|look for|search)\b/.test(q)) { try { const j = await (await fetch('/api/opps')).json(); (j.items || []).forEach(i => { if (!oppShown.has(i.id)) oppToast(i); }); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
     if (/\b(find|look for|search for|get) (me )?(a |some |new )?(ways? to make money|money (ideas|opportunities)|side hustles?|(an )?opportunit(y|ies)|gigs?)\b|\bhow (can|could) i make (some )?money\b|\bmake me money\b/.test(q)) { say("I'm on it. This takes a minute or two."); try { const j = await (await fetch('/api/opps/now', { method: 'POST' })).json(); if (j.item) oppToast(j.item); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
     if (/^(show me|open|pull up|bring up)( the| that)? (page|site|website|source|article)$|^(show me|pull it up|let me see it|show it to me)$/.test(q)) return say(await showSource());
-    if (/\b(what'?s|what is) (on )?(your|the) wish ?list\b|\bany (suggestions|ideas) for me\b|\bshow (me )?(your|the) wish ?list\b/.test(q)) { try { const j = await (await fetch('/api/wishlist')).json(); (j.items || []).forEach(i => { if (!wishShown.has(i.id)) wishToast(i); }); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
-    if (/\b(find|look for|search for) (me )?(something|anything|stuff) (useful|to buy|that would help|i (could|should) buy)\b|\bwhat should i buy\b/.test(q)) { say('Give me a moment, sir.'); try { const j = await (await fetch('/api/wishlist/now', { method: 'POST' })).json(); if (j.item) wishToast(j.item); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
+    if (/\b(what'?s|what is) (on )?(your|the) wish ?list\b|\b(anything|something|stuff) on (your|the) wish ?list\b|\byour wish ?list\b|\bwhat (do|would) you (want|wish for|like)( to have| for christmas)?\b|\bwhat do you wish you could do\b|\bany (suggestions|ideas) for me\b|\bshow (me )?(your|the) wish ?list\b/.test(q) && !/\b(find|look for|add)\b/.test(q)) { try { const j = await (await fetch('/api/wishlist')).json(); (j.items || []).forEach(i => { if (!wishShown.has(i.id)) wishToast(i); }); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
+    if (/\b(find|look for|search for) (me )?(something|anything|stuff) (useful|to buy|that would help|i (could|should) buy|for (your|the) wish ?list)\b|\bwhat should i buy\b|\b(add|find) (something|gear|products?) (to|for) (your|the) wish ?list\b/.test(q)) { say('Give me a moment, sir.'); try { const j = await (await fetch('/api/wishlist/now', { method: 'POST' })).json(); if (j.item) wishToast(j.item); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
     const pc = await computerCall({ text: raw });
     if (pc && pc.say) { if (pc.confirm) pendingYes = { token: pc.confirm, at: Date.now() }; if (pc.results || pc.shot) showDesk(pc.results, pc.shot); if (pc.inapp) inbShow(pc.host); else if (pc.browser) portal(pc.host); if (pc.inappClose) inbHide(false); refreshMusic(800); return say(pc.say); }
     if (model() !== 'jarvis') return claudeChat(raw); // you picked a Claude model
@@ -2357,6 +2359,7 @@ body.music-min #player{display:none!important}
     const done = () => { el.remove(); };
     if (o.onYes) { const y = document.createElement('button'); y.type = 'button'; y.className = 'yes'; y.textContent = o.yes || 'Yes'; y.onclick = () => { done(); o.onYes(); }; btns.append(y); }
     if (o.onNo) { const n = document.createElement('button'); n.type = 'button'; n.textContent = o.no || 'No'; n.onclick = () => { done(); o.onNo(); }; btns.append(n); }
+    if (o.onExtra) { const e2 = document.createElement('button'); e2.type = 'button'; e2.textContent = o.extra || 'More'; e2.onclick = () => o.onExtra(); btns.append(e2); }
     if (o.more) { const d = document.createElement('button'); d.type = 'button'; d.textContent = 'Details'; d.onclick = () => { el.classList.toggle('open'); d.textContent = el.classList.contains('open') ? 'Less' : 'Details'; }; btns.append(d); }
     x.onclick = () => { done(); if (o.onDismiss) o.onDismiss(); };
     el.append(x, k, t, p, more); if (btns.children.length) el.append(btns);
@@ -2393,9 +2396,12 @@ body.music-min #player{display:none!important}
   }
   function wishToast(it) {
     wishShown.add(it.id);
-    const answer = async a => { try { const j = await (await fetch('/api/wishlist/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: it.id, answer: a }) })).json(); if (a === 'yes') toast({ kicker: 'Opened in the store', title: it.title, text: j.say }); } catch {} };
-    toast({ kicker: 'Jarvis found something', title: it.title, text: `${it.price || ''}${it.price ? '. ' : ''}Want me to open it in the store?`, more: `${it.why || ''} Prices are a rough guess, so check the store. You pay yourself; I never buy anything.`,
-      yes: 'Open it', no: 'No thanks', onYes: () => answer('yes'), onNo: () => answer('no'), onDismiss: () => answer('later') });
+    const answer = async a => { try { const j = await (await fetch('/api/wishlist/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: it.id, answer: a }) })).json(); if (j.open) window.open(j.open, '_blank', 'noopener'); if (a === 'yes') toast({ kicker: 'Opened in the store', title: it.title, text: j.say }); } catch {} };
+    // The China-side version: opens its Taobao, Weidian or 1688 page and copies the link, to paste into KakoBuy's search.
+    const china = it.china && it.china.link ? () => { try { navigator.clipboard.writeText(it.china.link); } catch {} window.open(it.china.link, '_blank', 'noopener'); toast({ quiet: true, kicker: 'China-side option', title: it.china.title || it.title, text: 'Opened it, and copied the link. Paste the link into KakoBuy\'s search to order it there. Shipping is my estimate, so check KakoBuy\'s total before you pay.' }); } : null;
+    toast({ kicker: 'Jarvis found something', title: it.title, text: `${it.price || ''}${it.price ? '. ' : ''}${it.link ? `On ${it.store || 'the store'}. ` : ''}Want me to open it?`,
+      more: `${it.why || ''}${it.works ? ` How I'd use it: ${it.works}.` : ''}${it.chinaSay ? ` ${it.chinaSay}` : ''} Check the price on the page. You pay yourself; I never buy anything.`,
+      yes: 'Open it', no: 'No thanks', onYes: () => answer('yes'), onNo: () => answer('no'), onDismiss: () => answer('later'), ...(china ? { extra: 'China option', onExtra: china } : {}) });
   }
   async function wishCheck() {
     if (!goodMoment()) return;
@@ -4257,7 +4263,7 @@ body.music-min #player{display:none!important}
   }
 
   // Words that go to the wake-up and night routines on the server.
-  const ROUTINE_WORDS = /\b(good ?morning|good ?night|night night|briefing|brief me|wake ?up|wake me|alarm|bedtime|bed time|night mode|wind ?down|lights out|my city|i live in|weather|forecast|temperature outside|how (cold|hot|warm) is it|is it (cold|hot|raining|snowing)|need an? (jacket|coat|umbrella)|news|routines?|going to (sleep|bed)|focus|study mode|lock in|(gaming|game|movie|film|party) (mode|time)|movie night|let'?s party|i'?m (back )?home|normal mode|mode off|time to game|sleep timer|(music|song|spotify) in \d)\b/;
+  const ROUTINE_WORDS = /\b(good ?morning|good ?night|night night|briefing|brief me|wake ?up|wake me|alarm|bedtime|bed time|night mode|wind ?down|lights out|my city|i live in|weather|forecast|temperature outside|how (cold|hot|warm) is it|is it (cold|hot|raining|snowing)|need an? (jacket|coat|umbrella)|news|routines?|going to (sleep|bed)|focus|study mode|lock in|(gaming|game|movie|film|party) (mode|time)|movie night|let'?s party|i'?m (back )?home|normal mode|mode off|time to game|sleep timer|(music|song|spotify) in \d|aurora|northern lights|ocean|sunset|cyberpunk|neon|fireplace|galaxy|scenes?|surprise me|make my room (look )?(cool|cooler|sick|fire)|(flashing|pulsing|flash|pulse) (the )?lights)\b/;
   let routineSaid = '';
   // A routine (wake-up, night mode, lights out) has something to say: say it once, even after a reload.
   function sayRoutine(r) {
@@ -4753,13 +4759,15 @@ body.music-min #player{display:none!important}
     const fresh = list.filter(u => u.t > Number(seen));
     if (!fresh.length) return;
     try { localStorage.setItem('jarvis_bot_seen', String(latest)); } catch {}
-    for (const u of fresh.slice(-5)) if (u.kind !== 'advice' && u.kind !== 'research' && u.kind !== 'pricealert' && !(u.kind === 'project' && !document.hidden)) addLog(u.text, 'ai');
+    for (const u of fresh.slice(-5)) if (u.kind !== 'advice' && u.kind !== 'research' && u.kind !== 'pricealert' && u.kind !== 'recap' && !(u.kind === 'project' && !document.hidden)) addLog(u.text, 'ai');
     // A heads up about your own stocks: a corner card and one short spoken line. Advice only.
     const adv = fresh.filter(u => u.kind === 'advice').slice(-2);
     for (const u of adv) {
       const lean = { buy: 'leaning buy', sell: 'leaning sell', hold: 'leaning hold' }[u.lean] || 'new read';
       toast({ quiet: true, kicker: 'Your stocks', title: `${u.name || u.sym || 'Your stock'}: ${lean}`, text: u.text });
     }
+    // The daily recap after the close: a corner card, and Jarvis reads it if you're there.
+    for (const u of fresh.filter(u => u.kind === 'recap').slice(-1)) { toast({ quiet: true, kicker: 'After the close', title: "Today's recap", text: u.text.replace(/^Today's recap\. /, '') }); if (!document.hidden || screenOff()) try { say(u.text); } catch {} }
     // Automatic price alerts: a corner card and one spoken line for the newest.
     const pa = fresh.filter(u => u.kind === 'pricealert').slice(-3);
     for (const u of pa) toast({ quiet: true, kicker: 'Price alert', title: u.name || u.sym, text: u.text });
