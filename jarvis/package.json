@@ -6,6 +6,7 @@
     "start": "node server/start.js",
     "start-no-update": "node server/server.js",
     "practice": "node server/practice.js",
+    "lab": "node server/labrun.js",
     "test": "node --test server/test/*.test.js"
   },
   "engines": {

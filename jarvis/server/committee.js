@@ -7,12 +7,12 @@ import { signal } from './strategy.js';
 export const COMMITTEE = { id: 'committee', kind: 'committee', stop: 0.02, take: 0.04 };
 
 // ranked: best first. Returns { sig, buy, sell, hold } with the weighted votes.
-export function committeeVote(ranked, closes, { size = 5, agree = 0.5 } = {}) {
+export function committeeVote(ranked, closes, { size = 5, agree = 0.5, ctx = {} } = {}) {
   const panel = ranked.slice(0, size);
   let buy = 0, sell = 0, hold = 0, total = 0;
   panel.forEach((v, i) => {
     const w = panel.length - i; total += w;
-    const s = signal(v, closes);
+    const s = signal(v, closes, ctx);
     if (s === 'buy') buy += w; else if (s === 'sell') sell += w; else hold += w;
   });
   if (!total) return { sig: 'hold', buy, sell, hold };

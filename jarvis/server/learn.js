@@ -5,26 +5,11 @@
 // Lessons come only from trades actually made, so a strategy never learns that a setup it now skips
 // has started working again. Daily evolution still replaces strategies that do badly overall.
 import { step } from './paper.js';
-import { stdev } from './strategy.js';
+import { stdev, minutesIntoSession } from './strategy.js';
 
 export const LESSON_MIN = 3;        // losses needed before a setup is avoided
 export const LESSON_MAX_AVG = -0.0005; // average result at or below -0.05% counts as a losing setup
 
-// Minutes since 9:30 New York time, from a timestamp.
-// (Making the time-zone formatter is slow, so it's made once, and each minute is worked out only once.)
-const NY = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
-const minuteCache = new Map();
-function minutesIntoSession(t) {
-  const key = Math.floor(t / 60000);
-  let m = minuteCache.get(key);
-  if (m === undefined) {
-    const p = Object.fromEntries(NY.formatToParts(new Date(key * 60000)).map(x => [x.type, x.value]));
-    m = Number(p.hour) * 60 + Number(p.minute) - 570;
-    if (minuteCache.size > 20000) minuteCache.clear();
-    minuteCache.set(key, m);
-  }
-  return m;
-}
 
 // Describes the market a decision is made in, in a few coarse buckets so lessons repeat.
 export function context(closes, t) {
@@ -52,6 +37,7 @@ export function trade(pf, variant, symbol, sig, price, closes, t, opts) {
   let forced = false;
   const e0 = held > 0 && pf.entries && pf.entries[symbol];
   if (e0 && ((variant.stop && price <= e0.price * (1 - variant.stop)) || (variant.take && price >= e0.price * (1 + variant.take)))) { sig = 'sell'; forced = true; }
+  if (held > 0 && variant.eod && minutesIntoSession(t) >= 385) { sig = 'sell'; forced = true; } // day-trading bots never hold overnight
   if (sig === 'buy' && held === 0) {
     const key = context(closes, t);
     if (avoids(variant, key)) { pf.skipped = (pf.skipped || 0) + 1; return 'skipped'; }
@@ -67,6 +53,7 @@ export function trade(pf, variant, symbol, sig, price, closes, t, opts) {
     if (entry) {
       const c = opts.costBps / 10000;
       const result = (price * (1 - c)) / (entry.price * (1 + c)) - 1;
+      pf.results = [...(pf.results || []), +result.toFixed(5)].slice(-500);
       const l = ((variant.lessons ||= {})[entry.key] ||= { n: 0, sum: 0 });
       l.n++; l.sum += result;
       if (result > 0) pf.wins = (pf.wins || 0) + 1; else pf.losses = (pf.losses || 0) + 1;

@@ -6,7 +6,7 @@ import { returnPct } from './paper.js';
 import { trade } from './learn.js';
 import { evolve, champion } from './evolve.js';
 
-const LOOKBACK = 200; // closes kept per symbol; the longest strategy uses 90
+const LOOKBACK = 260; // closes kept per symbol; the longest strategy (RSI(2) trend filter) uses up to 240
 
 // history: { SYMBOL: [{ t, c }, ...] } oldest first.
 export function warmup(state, cfg, history) {
@@ -38,7 +38,7 @@ export function warmup(state, cfg, history) {
       if (closes[sym].length > LOOKBACK) closes[sym].shift();
       prices[sym] = c;
       for (const v of state.variants) {
-        trade(state.portfolios[v.id], v, sym, signal(v, closes[sym]), c, closes[sym], t, { symbols: cfg.symbols.length, costBps: cfg.costBps });
+        trade(state.portfolios[v.id], v, sym, signal(v, closes[sym], { t, sym }), c, closes[sym], t, { symbols: cfg.symbols.length, costBps: cfg.costBps });
       }
     }
   }

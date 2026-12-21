@@ -8,6 +8,7 @@ import path from 'node:path';
 import { readVersion } from './update.js';
 import { advise, sizing } from './analysts.js';
 import { holdingsStore, parseHolding, holdAdvice, nameOf } from './holdings.js';
+import { labSay } from './lab.js';
 import { parseWatch } from './engine.js';
 import { stockFor } from './research.js';
 import { chinaLine } from './wishlist.js';
@@ -240,6 +241,15 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     if (LAG.test(q)) { const t = lagReport(); lastSay = t; return { say: t, from: 'jarvis' }; }
     if (USAGE.test(q)) { const t = usageReport(); lastSay = t; return { say: t, from: 'jarvis' }; }
     if (TOOK.test(q)) { const t = took(); lastSay = t; return { say: t, from: 'jarvis' }; }
+    // The strategy lab: "find the best trading bot", "test the trading strategies", "strategy lab results".
+    const LAB = /\b(strategy lab|test (the |all the |my )?(trading )?(strategies|bots)|find (me )?the best (trading )?(bot|strategy)|which (trading )?(bot|strategy) is (the )?best|best trading (bot|strategy)|backtest)\b/i;
+    if (LAB.test(q) && engine.lab) {
+      const fresh = st.lab && Date.now() - st.lab.at < 12 * 3600000 && !/\b(run|test|again|now|redo|rerun)\b/i.test(q);
+      if (fresh) { const t = labSay({ ...st.lab }); lastSay = t; return { say: t, from: 'jarvis' }; }
+      progress.set('lab', { label: 'Testing trading strategies', done: 0, total: 1, what: 'the last 20 trading days' });
+      let t; try { const r = await engine.lab(20); t = labSay(r) + (r.rows && r.rows.length ? ' The full table is on the trading floor.' : ''); } catch { t = "I couldn't get past prices to test the strategies on. Check the trading keys and the internet, then try again."; } finally { progress.end('lab'); }
+      lastSay = t; return { say: t, from: 'jarvis' };
+    }
     const own = await holdingsReply(q);
     if (own) { lastSay = own; return { say: own, from: 'jarvis' }; }
     const adv = await advice(q);

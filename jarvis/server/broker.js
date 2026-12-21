@@ -22,7 +22,7 @@ export function alpaca({ keyId, secret, live }) {
       return (await call(trading, '/v2/clock')).is_open;
     },
     // Returns { SYMBOL: [close, close, ...] } for the last few hours, oldest first.
-    async closes(symbols, lookbackMin = 180) {
+    async closes(symbols, lookbackMin = 300) { // enough minutes for the 240-bar trend filter, gaps included
       const start = new Date(Date.now() - lookbackMin * 60000).toISOString();
       const q = new URLSearchParams({ symbols: symbols.join(','), timeframe: '1Min', start, limit: '10000', feed: 'iex' });
       const out = Object.fromEntries(symbols.map(s => [s, []]));

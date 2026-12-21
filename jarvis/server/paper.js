@@ -14,12 +14,12 @@ export function step(pf, symbol, sig, price, { symbols, costBps }) {
     const budget = Math.min(pf.cash, pf.startCash / symbols);
     const qty = Math.floor(budget / (price * (1 + cost)));
     if (qty > 0) {
-      pf.cash -= qty * price * (1 + cost);
+      pf.cash -= qty * price * (1 + cost); pf.fees = (pf.fees || 0) + qty * price * cost;
       pf.positions[symbol] = qty;
       pf.trades++;
     }
   } else if (sig === 'sell' && held > 0) {
-    pf.cash += held * price * (1 - cost);
+    pf.cash += held * price * (1 - cost); pf.fees = (pf.fees || 0) + held * price * cost;
     delete pf.positions[symbol];
     pf.trades++;
   }

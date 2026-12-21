@@ -8,7 +8,7 @@ import { newPortfolio, returnPct } from './paper.js';
 import { trade, learned } from './learn.js';
 import { mutate, rank, explorer } from './evolve.js';
 
-const LOOKBACK = 200;
+const LOOKBACK = 260;
 const clone = v => JSON.parse(JSON.stringify(v));
 
 // history: { SYMBOL: [{ t, c }, ...] } oldest first.
@@ -35,7 +35,7 @@ export function nightTrain(state, cfg, history, now, { rand = Math.random, extra
     const d = new Date(t).toISOString().slice(0, 10); if (d !== day) { days++; day = d; }
     for (const [s, c] of Object.entries(byTime.get(t))) {
       closes[s].push(c); if (closes[s].length > LOOKBACK) closes[s].shift(); prices[s] = c;
-      for (const r of runs) trade(r.pf, r.v, s, signal(r.v, closes[s]), c, closes[s], t, { symbols: slices, costBps: cfg.costBps });
+      for (const r of runs) trade(r.pf, r.v, s, signal(r.v, closes[s], { t, sym: s }), c, closes[s], t, { symbols: slices, costBps: cfg.costBps });
     }
   }
   for (const r of runs) r.ret = returnPct(r.pf, prices);

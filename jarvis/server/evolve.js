@@ -13,6 +13,19 @@ export const NEW_SEEDS = [
   { kind: 'rsi', fast: 1, slow: 28, threshold: 15, stop: 0.015, take: 0.02 },
   { kind: 'breakout', fast: 10, slow: 30, threshold: 0.001, stop: 0.015, take: 0.04 },
   { kind: 'macd', fast: 12, slow: 26, threshold: 0.0002, stop: 0.02, take: 0.03 },
+  // Published approaches (see strategy.js): the opening range breakout and Connors' RSI(2) pullback.
+  { kind: 'orb', mode: 'break', fast: 15, slow: 90, threshold: 0, eod: true },
+  { kind: 'rsi2', fast: 5, slow: 200, threshold: 10, eod: true, stop: 0.02 },
+];
+// For the strategy lab: every published approach, in its common settings.
+export const LAB_SEEDS = [
+  { kind: 'orb', mode: 'candle', fast: 5, slow: 30, threshold: 0, eod: true },
+  { kind: 'orb', mode: 'break', fast: 5, slow: 90, threshold: 0, eod: true },
+  { kind: 'orb', mode: 'break', fast: 15, slow: 90, threshold: 0, eod: true },
+  { kind: 'orb', mode: 'break', fast: 30, slow: 120, threshold: 0, eod: true },
+  { kind: 'rsi2', fast: 5, slow: 200, threshold: 10, eod: true, stop: 0.02 },
+  { kind: 'rsi2', fast: 5, slow: 200, threshold: 5, eod: true, stop: 0.02 },
+  { kind: 'rsi2', fast: 10, slow: 120, threshold: 10, eod: true, stop: 0.015 },
 ];
 // A population from before these kinds existed gets one of each, so they can prove themselves.
 export function addMissingKinds(state, newPortfolio, cash, now) {
@@ -22,7 +35,8 @@ export function addMissingKinds(state, newPortfolio, cash, now) {
 }
 // A fresh random strategy of any kind: night practice tries a couple each time, so new ideas keep coming in.
 export function explorer(rand = Math.random) {
-  const pick = [...NEW_SEEDS, { kind: 'momentum', fast: 5, slow: 20, threshold: 0.001 }, { kind: 'meanrev', fast: 1, slow: 30, threshold: 2 }][Math.floor(rand() * 6)];
+  const pool = [...NEW_SEEDS, { kind: 'momentum', fast: 5, slow: 20, threshold: 0.001 }, { kind: 'meanrev', fast: 1, slow: 30, threshold: 2 }];
+  const pick = pool[Math.floor(rand() * pool.length)];
   return mutate({ id: 'seed', generation: 0, ...pick, stop: pick.stop ?? 0.02, take: pick.take ?? 0.03 }, rand);
 }
 
@@ -47,7 +61,16 @@ export function mutate(parent, rand = Math.random) {
   const child = { ...parent, id: newId(), generation: parent.generation + 1, parent: parent.id,
     lessons: JSON.parse(JSON.stringify(parent.lessons || {})) };
   child.slow = Math.round(clamp(j(parent.slow, 0.3), 8, 90));
-  if (child.kind === 'momentum') {
+  if (child.kind === 'orb') {
+    child.orb = {};
+    child.fast = Math.round(clamp(j(parent.fast, 0.3), 3, 45));
+    child.slow = Math.round(clamp(j(parent.slow, 0.3), child.fast + 5, 180));
+    child.threshold = clamp(j(parent.threshold || 0.0005, 0.5), 0, 0.005);
+  } else if (child.kind === 'rsi2') {
+    child.slow = Math.round(clamp(j(parent.slow, 0.3), 60, 240));
+    child.fast = Math.round(clamp(j(parent.fast, 0.3), 3, 15));
+    child.threshold = clamp(j(parent.threshold, 0.3), 3, 25);
+  } else if (child.kind === 'momentum') {
     child.fast = Math.round(clamp(j(parent.fast, 0.3), 2, child.slow - 2));
     child.threshold = clamp(j(parent.threshold, 0.4), 0.0001, 0.02);
   } else if (child.kind === 'rsi') {

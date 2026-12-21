@@ -44,7 +44,7 @@ test('paper portfolio buys a slice and sells all, with costs', () => {
 test('mutation stays in bounds', () => {
   for (const p of seedVariants()) for (let i = 0; i < 50; i++) {
     const c = mutate(p);
-    assert.ok(c.slow >= 8 && c.slow <= 90);
+    if (c.kind === "orb") assert.ok(c.fast >= 3 && c.fast <= 45 && c.slow > c.fast && c.slow <= 180); else if (c.kind === "rsi2") assert.ok(c.slow >= 60 && c.slow <= 240 && c.fast >= 3 && c.threshold >= 3 && c.threshold <= 25); else assert.ok(c.slow >= 8 && c.slow <= 90);
     if (c.kind === 'momentum') assert.ok(c.fast >= 2 && c.fast < c.slow);
   }
 });
@@ -56,8 +56,8 @@ test('evolve keeps the best and replaces the worst', () => {
   const best = state.variants[state.variants.length - 1].id;
   const worst = state.variants[0].id;
   const born = evolve(state, {}, 1, cfg);
-  assert.equal(born.length, 6);
-  assert.equal(state.variants.length, 12);
+  assert.equal(born.length, 7);
+  assert.equal(state.variants.length, 14);
   assert.ok(state.variants.some(v => v.id === best));
   assert.ok(!state.variants.some(v => v.id === worst));
 });
@@ -176,7 +176,7 @@ test('warm-up replays history, evolves, and never proposes trades', async () => 
   assert.ok(r.champion, 'expected a champion after practice');
   assert.equal(state.proposals.length, 0);
   assert.ok(state.warmedUp && state.prices.ANT && state.prices.NVDA);
-  assert.equal(state.variants.length, 12);
+  assert.equal(state.variants.length, 14);
 });
 
 test('warm-up with no history changes nothing', async () => {

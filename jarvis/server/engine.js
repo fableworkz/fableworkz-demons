@@ -13,6 +13,7 @@ import { committeeVote, COMMITTEE } from './committee.js';
 import { KIND_NAMES } from './strategy.js';
 import { trade, avoids, context, learned, lessonText } from './learn.js';
 import { startDay, buildReport, dayKey } from './report.js';
+import { runLab, labLineup } from './lab.js';
 import { newInvest, investTick, investSummary } from './invest.js';
 import { pickStocks } from './picker.js';
 import { advise } from './analysts.js';
@@ -95,6 +96,7 @@ export class Engine {
       else await this.maybeTrainNight(now);
       state.marketOpen = false;
       await this.refreshQuotes(now, [...new Set([...cfg.symbols, ...(state.watchlist || []), ...((state.universe && state.universe.picked) || []), BENCH])]);
+      if (!this.busy() && (!state.lab || now - state.lab.at > 20 * 3600000)) { try { await this.lab(20, now); } catch (e) { this.note(`The strategy lab couldn't run: ${e.message}`); } } // once a day, after hours
       this.save(state); return;
     }
     if (state.marketOpen === false) this.morningNote();
@@ -132,7 +134,7 @@ export class Engine {
       for (const sym of syms) {
         const c = closes[sym];
         if (!c || !c.length || !(state.prices[sym] >= (this.mine(sym, held) ? 0 : 5))) continue;
-        trade(state.portfolios[v.id], v, sym, signal(v, c), state.prices[sym], c, now, { symbols: slices, costBps: cfg.costBps, gate: (s, side, p, e) => this.gate(s, side, p, e) });
+        trade(state.portfolios[v.id], v, sym, signal(v, c, { t: now, sym }), state.prices[sym], c, now, { symbols: slices, costBps: cfg.costBps, gate: (s, side, p, e) => this.gate(s, side, p, e) });
       }
       track(state.portfolios[v.id], state.prices);
     }
@@ -145,7 +147,7 @@ export class Engine {
     for (const sym of syms) {
       const c = closes[sym];
       if (!c || !c.length || !(state.prices[sym] >= (this.mine(sym, held) ? 0 : 5))) continue;
-      const vote = committeeVote(panel, c);
+      const vote = committeeVote(panel, c, { ctx: { t: now, sym } });
       state.committee.votes[sym] = vote;
       trade(state.committee.pf, cv, sym, vote.sig, state.prices[sym], c, now, { symbols: slices, costBps: cfg.costBps, gate: (s, side, p, e) => this.gate(s, side, p, e) });
     }
@@ -159,7 +161,7 @@ export class Engine {
       for (const sym of auto ? syms : cfg.symbols) {
         const c = closes[sym];
         if (!c || !c.length) continue;
-        const sig = signal(champ, c);
+        const sig = signal(champ, c, { t: now, sym });
         state.lastSignals[sym] = sig;
         // The leader's lessons apply to you too: no buy in a setup it has learned loses money.
         if (sig === 'buy' && !held[sym]) {
@@ -519,6 +521,18 @@ export class Engine {
     }
   }
 
+  // The strategy lab (lab.js): every published approach and the best bots, head to head on the same past days.
+  async lab(days = 20, now = this.now()) {
+    const { state, cfg } = this;
+    if (!this.broker.history) throw new Error('no price history');
+    const history = await this.broker.history(cfg.symbols, days);
+    const r = runLab(history, labLineup(state), { cash: cfg.paperCash || 10000, costBps: cfg.costBps });
+    state.lab = { at: now, days: r.days, symbols: r.symbols, hold: r.hold, rows: r.rows.slice(0, 14).map(x => ({ ...x, variant: undefined })) };
+    if (r.rows.length) this.note(`Strategy lab: ${r.rows.length} strategies over ${r.days} trading days. Best: ${r.rows[0].name}, ${r.rows[0].returnPct}% (holding: ${r.hold.returnPct}%).`);
+    this.save(state);
+    return r;
+  }
+
   summary() {
     const { state, cfg } = this;
     const now = this.now();
@@ -530,7 +544,7 @@ export class Engine {
       autoPaper: this.autoPaper(),
       updates: (state.updates || []).slice(-15),
       prices: state.prices,
-      priceAt: state.priceAt || {}, prevClose: state.prevClose || {},
+      priceAt: state.priceAt || {}, prevClose: state.prevClose || {}, lab: state.lab || null,
       dayOpen: state.day && state.day.key === dayKey(now) ? state.day.open || {} : {},
       signals: state.lastSignals,
       championId: state.championId,

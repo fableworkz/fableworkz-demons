@@ -28,6 +28,8 @@ const plainKind = r => ({
   rsi: 'RSI bot, which buys when a stock has been sold too hard and sells when it has been bought too hard',
   breakout: 'breakout bot, which buys when a price breaks above its recent high',
   macd: 'MACD bot, which buys when a price starts turning up',
+  orb: 'opening range bot, which buys when a stock breaks above its first minutes of the day and sells by the close',
+  rsi2: 'dip buyer, which buys a short dip in a rising stock and sells when it bounces',
 }[r.kind] || 'practice bot');
 
 export function buildReport(state, cfg, now, { final = false } = {}) {
