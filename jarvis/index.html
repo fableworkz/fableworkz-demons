@@ -2214,6 +2214,9 @@ body.music-min #player{display:none!important}
     if (/\b(mini (mode|jarvis)|go small|make yourself small|shrink|minimi[sz]e yourself|pop ?out)\b/.test(q)) { if (mini && !mini.closed) return say("I'm already in the corner."); openMini(); return; }
     if (deskVoice(q)) return;
     if (/^(stop working|stop that|stop researching|stop filling( it)? in)$/.test(q)) { fetch('/api/agent/stop', { method: 'POST' }); return say('Stopping.'); }
+    // Automatic price alerts on or off.
+    if (/\b(turn off|stop|mute|disable|no more) (the |my )?(automatic|auto) (price |stock )?alerts\b|\b(automatic|auto) (price |stock )?alerts off\b/.test(q)) { const j = await fetch('/api/autoalerts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: false }) }).then(r => r.json()).catch(() => ({})); return say(j.say || "I couldn't change that."); }
+    if (/\b(turn on|start|enable|bring back) (the |my )?(automatic|auto) (price |stock )?alerts\b|\b(automatic|auto) (price |stock )?alerts on\b/.test(q)) { const j = await fetch('/api/autoalerts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: true }) }).then(r => r.json()).catch(() => ({})); return say(j.say || "I couldn't change that."); }
     // The honest scorecard: did the practice bots beat just holding the S&P 500, after costs?
     if (/\b(score ?card|how are (my|the) (practice )?bots really doing|(do|did|are) (my|the) (practice )?bots (beat|beating|doing better than) (the market|the s&p( 500)?|holding|just holding))\b/.test(q)) {
       try { const j = await (await fetch('/api/scorecard')).json(); return say(j.say || "I can't check that right now."); } catch { return say("I can't check that right now."); }
@@ -4187,6 +4190,7 @@ body.music-min #player{display:none!important}
   function alertReply(raw) {
     const q = raw.toLowerCase().replace(/,(?=\d{3})/g, '');
     const list = loadAlerts();
+    if (/\b(automatic|auto)\b/.test(q)) return null; // automatic price alerts have their own on and off
     if (/\b(cancel|stop|delete|clear|remove|turn off)\b.*\balerts?\b/.test(q)) {
       const sym = symIn(q), keep = sym ? list.filter(a => a.sym !== sym) : [];
       const n = list.length - keep.length; saveAlerts(keep);
@@ -4749,13 +4753,17 @@ body.music-min #player{display:none!important}
     const fresh = list.filter(u => u.t > Number(seen));
     if (!fresh.length) return;
     try { localStorage.setItem('jarvis_bot_seen', String(latest)); } catch {}
-    for (const u of fresh.slice(-5)) if (u.kind !== 'advice' && u.kind !== 'research' && !(u.kind === 'project' && !document.hidden)) addLog(u.text, 'ai');
+    for (const u of fresh.slice(-5)) if (u.kind !== 'advice' && u.kind !== 'research' && u.kind !== 'pricealert' && !(u.kind === 'project' && !document.hidden)) addLog(u.text, 'ai');
     // A heads up about your own stocks: a corner card and one short spoken line. Advice only.
     const adv = fresh.filter(u => u.kind === 'advice').slice(-2);
     for (const u of adv) {
       const lean = { buy: 'leaning buy', sell: 'leaning sell', hold: 'leaning hold' }[u.lean] || 'new read';
       toast({ quiet: true, kicker: 'Your stocks', title: `${u.name || u.sym || 'Your stock'}: ${lean}`, text: u.text });
     }
+    // Automatic price alerts: a corner card and one spoken line for the newest.
+    const pa = fresh.filter(u => u.kind === 'pricealert').slice(-3);
+    for (const u of pa) toast({ quiet: true, kicker: 'Price alert', title: u.name || u.sym, text: u.text });
+    if (pa.length && (!document.hidden || screenOff())) try { say(pa[pa.length - 1].text); } catch {}
     for (const u of fresh.filter(u => u.kind === 'earnings').slice(-2)) toast({ quiet: true, kicker: 'Earnings', title: `${u.name || u.sym}: earnings coming up`, text: u.text });
     for (const u of fresh.filter(u => u.kind === 'research').slice(-1)) { toast({ quiet: true, kicker: 'Research', title: u.ok ? `${u.name || u.sym}: report ready` : `${u.name || u.sym}: research stopped`, text: u.text, yes: u.ok ? 'Open it' : undefined, no: u.ok ? 'Later' : undefined, onYes: () => { tradeOpen(); setTimeout(() => { const el = document.querySelector(`#tResearch [data-sym="${u.sym}"]`); if (el) { el.open = true; el.scrollIntoView({ block: 'center' }); } }, 300); }, onNo: () => {} }); if (!document.hidden || screenOff()) try { say(u.text); } catch {} }
     for (const u of fresh.filter(u => u.kind === 'project').slice(-2)) { toast({ quiet: true, kicker: 'Claude Code', title: u.ok ? `${u.project || 'Project'}: done` : `${u.project || 'Project'}: stopped`, text: u.text }); if (!document.hidden || screenOff()) try { say(u.text); } catch {} }

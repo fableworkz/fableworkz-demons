@@ -316,6 +316,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
           tradingOffline: !!engine.offline, version, routine: routines ? routines.latest() : null });
       }
       // The honest scorecard, earnings dates and research reports (scorecard.js, earnings.js, research.js).
+      if (req.method === 'POST' && url.pathname === '/api/autoalerts') { const b = await readJson(req); return send(res, 200, { say: engine.setAutoAlerts ? engine.setAutoAlerts(!!b.on) : "Price alerts aren't running right now." }); }
       if (req.method === 'GET' && url.pathname === '/api/scorecard') return send(res, 200, engine.scorecard ? engine.scorecard() : { say: "The trading side isn't running right now." });
       if (req.method === 'GET' && url.pathname === '/api/earnings') return send(res, 200, earnings ? { say: earnings.say(), upcoming: earnings.upcoming(14) } : { say: "Earnings warnings aren't running right now.", upcoming: [] });
       if (req.method === 'POST' && url.pathname === '/api/research') {

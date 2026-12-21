@@ -7,6 +7,7 @@
 import { signal, describe } from './strategy.js';
 import { newPortfolio, returnPct, value, track } from './paper.js';
 import { scorecard, BENCH } from './scorecard.js';
+import { checkStock, QUIET } from './autoalerts.js';
 import { seedVariants, evolve, champion, rank, addMissingKinds } from './evolve.js';
 import { committeeVote, COMMITTEE } from './committee.js';
 import { KIND_NAMES } from './strategy.js';
@@ -112,6 +113,9 @@ export class Engine {
     state.day.open = state.day.open || {};
     for (const sym of cfg.symbols) if (state.day.open[sym] == null && state.prices[sym] != null) state.day.open[sym] = state.prices[sym];
 
+    for (const sym of state.watchlist || []) if (state.day.open[sym] == null && state.prices[sym] != null) state.day.open[sym] = state.prices[sym];
+    this.autoAlerts(now);
+
     // Long-term practice investing: its own pretend pot, bought and held for weeks or months.
     state.invest ||= newInvest(cfg, now);
     const bought = investTick(state.invest, state.prices, cfg.symbols, now, cfg.costBps);
@@ -205,12 +209,37 @@ export class Engine {
       if (!last) { if (v.lean !== 'hold' && v.confidence >= 55) why = 'read'; }
       else if (v.lean !== last.lean && v.confidence >= 45) why = 'read';
       else if (head && head !== last.head && /upgrad|downgrad/i.test(head)) why = 'analyst';
-      else if (Math.abs(day) >= 5 && !(last.bigMoveDay === dayKey(now))) why = 'move';
+      else if (state.autoAlertsOff && Math.abs(day) >= 5 && !(last.bigMoveDay === dayKey(now))) why = 'move'; // big moves come from the automatic price alerts when they're on
       if (!why || (last && now - last.at < 6 * 3600000)) { if (!last) state.advice[sym] = { lean: v.lean, head, at: 0 }; continue; }
       const text = adviceNudge(v, { why, day, from: last && last.lean });
       state.advice[sym] = { lean: v.lean, head, at: now, bigMoveDay: Math.abs(day) >= 5 ? dayKey(now) : (last && last.bigMoveDay) };
       this.update('advice', text, { sym, name: v.name, lean: v.lean, confidence: v.confidence });
       out.push({ sym, why, text });
+    }
+    return out;
+  }
+
+  setAutoAlerts(on) { this.state.autoAlertsOff = !on; this.save(this.state); return on ? "Automatic price alerts are on. I'll tell you when one of your stocks makes a big or fast move, hits a one-month high or low, or crosses its 20-day average, between 8 AM and 10 PM." : "Automatic price alerts are off. Your own alerts, like \"tell me when NVDA goes above 200\", still work."; }
+  // Automatic price alerts on your stocks and watchlist (see autoalerts.js). Only tells you; never trades.
+  autoAlerts(now) {
+    const { state, cfg } = this;
+    const syms = [...new Set([...cfg.symbols, ...(state.watchlist || [])])];
+    state.trail ||= {};
+    for (const sym of syms) { const p = state.prices[sym]; if (p > 0) state.trail[sym] = [...(state.trail[sym] || []).filter(x => now - x.t < 75 * 60000), { t: now, p }]; }
+    if (state.autoAlertsOff) return [];
+    const h = new Date(now).getHours(); if (h >= QUIET.from || h < QUIET.to) return [];
+    const today = dayKey(now), out = [];
+    state.autoTold ||= {};
+    for (const sym of syms) {
+      let told = state.autoTold[sym]; if (!told || told.d !== today) told = state.autoTold[sym] = { d: today };
+      if (told.at && now - told.at < 30 * 60000) continue;
+      const v = this.analysts ? this.analysts.view(sym) : null;
+      const a = checkStock({ sym, name: (v && v.name) || sym, price: state.prices[sym], open: state.day && state.day.open ? state.day.open[sym] : null,
+        trail: state.trail[sym], closes: (v && v.closes) || [], daily: v && v.risk ? v.risk.daily : null, told, now });
+      if (!a) continue;
+      told[a.key] = a.value; told.at = now;
+      this.update('pricealert', `${a.text} Just so you know; it's not a sign to buy or sell.`, { sym, name: (v && v.name) || sym, alert: a.kind });
+      out.push({ sym, ...a });
     }
     return out;
   }

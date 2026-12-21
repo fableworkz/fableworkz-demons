@@ -54,7 +54,7 @@ test('an analyst upgrade or a 5% day move nudges', () => {
   const a = e.adviceCheck(noon + 60000);
   assert.equal(a[0].why, 'analyst');
   assert.match(a[0].text, /New analyst move on Anthropic: Big bank upgrades/);
-  state.day = { open: { ANT: 100 } }; state.prices.ANT = 93;
+  state.day = { open: { ANT: 100 } }; state.prices.ANT = 93; state.autoAlertsOff = true; // with automatic price alerts on, those tell you about big moves instead
   const m = e.adviceCheck(noon + 7 * 3600000);
   assert.equal(m[0].why, 'move');
   assert.match(m[0].text, /down 7\.0% today/);
