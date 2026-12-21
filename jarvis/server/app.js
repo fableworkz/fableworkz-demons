@@ -7,6 +7,7 @@ import { pickModel } from './claude.js';
 import path from 'node:path';
 import { readVersion } from './update.js';
 import { advise, sizing } from './analysts.js';
+import { holdingsStore, parseHolding } from './holdings.js';
 import { parseWatch } from './engine.js';
 import { stockFor } from './research.js';
 import { chinaLine } from './wishlist.js';
@@ -164,6 +165,19 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     return { held, total };
   }
   let lastAdvice = { sym: '', at: 0, held: null, total: null, waiting: false };
+  // What you own, as you tell Jarvis ("I bought $50 of Anthropic"). Kept on this PC only; no account is ever touched.
+  const mine = holdingsStore(path.join(root, 'data', 'holdings.json'));
+  async function holdingsReply(q) {
+    const st = engine.summary(), known = [...new Set([...(st.symbols || []), ...(st.watchlist || []), ...mine.symbols()])];
+    const p = parseHolding(q, known); if (!p) return null;
+    if (p.act === 'list' && !p.sym && !mine.symbols().length && !/\b(own|have|hold)\b/i.test(q)) return null; // "how are my stocks doing" with nothing recorded: the usual stock answer
+    const prices = { ...(st.prices || {}) };
+    if (p.sym && !(prices[p.sym] > 0) && engine.broker && engine.broker.snapshots) { try { const s = await engine.broker.snapshots([p.sym]); if (s[p.sym] && s[p.sym].price > 0) prices[p.sym] = s[p.sym].price; } catch {} }
+    const say = mine.apply(p, prices);
+    // a stock you own goes on your watchlist, so its price stays fresh
+    if (p.sym && (p.act === 'buy' || p.act === 'set') && !known.includes(p.sym) && engine.watch) { try { engine.watch(p.sym, true); } catch {} }
+    return say;
+  }
   async function advice(q) {
     const syms = engine.summary().symbols || [];
     const recent = lastAdvice.sym && Date.now() - lastAdvice.at < 5 * 60000;
@@ -179,7 +193,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     const sameStock = recent && lastAdvice.sym === sym;
     if (HOW_MUCH.test(q) || answeringTotal || /\bi (have|own|got|put) \$?\d/i.test(q)) {
       const a = amounts(q, answeringTotal);
-      const held = a.held ?? (sameStock ? lastAdvice.held : null), total = a.total ?? (sameStock ? lastAdvice.total : null);
+      const held = a.held ?? (sameStock ? lastAdvice.held : null) ?? mine.worth(sym, engine.summary().prices || {}), total = a.total ?? (sameStock ? lastAdvice.total : null);
       const r = sizing(v, { held: held || 0, total: answeringTotal && a.total == null && a.held != null && !/\b(in it|already)\b/i.test(q) ? a.held : total });
       lastAdvice = { sym, at: Date.now(), held, total, waiting: r.need === 'total' };
       return r.say;
@@ -200,12 +214,14 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     if (LAG.test(q)) { const t = lagReport(); lastSay = t; return { say: t, from: 'jarvis' }; }
     if (USAGE.test(q)) { const t = usageReport(); lastSay = t; return { say: t, from: 'jarvis' }; }
     if (TOOK.test(q)) { const t = took(); lastSay = t; return { say: t, from: 'jarvis' }; }
+    const own = await holdingsReply(q);
+    if (own) { lastSay = own; return { say: own, from: 'jarvis' }; }
     const adv = await advice(q);
     if (adv) { lastSay = adv; return { say: adv, from: 'jarvis' }; }
     // Trading facts come from Jarvis itself, so the numbers are always right.
     const exact = answer(q, st);
     if (exact) { lastSay = exact; if (brain) brain.note(q, exact); return { say: exact, from: 'jarvis' }; }
-    const facts = [answer('how is paper trading going', st), answer('prices', st)].filter(Boolean).join(' ');
+    const facts = [answer('how is paper trading going', st), answer('prices', st), mine.line(st.prices || {})].filter(Boolean).join(' ');
     let say = smallTalk(q, lastSay), from = 'jarvis';
     const known = notes ? notes.forTheAI() : '';
     // Anything current (news, scores, prices, opening hours) or "look it up": Claude searches the web and reads pages.
@@ -265,6 +281,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     const st = engine.summary();
     const facts = [answer('how is paper trading going', st), answer('prices', st)].filter(Boolean).join(' ');
     if (facts) now.push(`Practice trading: ${facts}`);
+    { const own = mine.line(st.prices || {}); if (own) now.push(own); }
     for (const [sym, v] of Object.entries(st.analysts || {})) now.push(`Analysts and news on ${sym}: leaning ${v.lean} (${v.reasons.slice(0, 3).join('; ')}). Present this as a read of the data, never as certain or as financial advice.`);
     parts.push(`Right now:\n${now.join('\n')}`);
     return parts.filter(Boolean).join('\n\n');
@@ -329,7 +346,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
         const sum = engine.summary();
         const room = lights && lights.status ? (() => { try { const r = lights.status(); return { on: !!r.on, rgb: r.rgb, brightness: r.brightness, scene: routines && routines.scene ? routines.scene() : '' }; } catch { return null; } })() : null;
         return send(res, 200, { ...sum, room, scorecard: engine.scorecard ? engine.scorecard(sum) : null, earnings: earnings ? earnings.upcoming(14) : [], research: research ? research.list() : [], researching: research ? research.working() : '',
-          tradingOffline: !!engine.offline, version, routine: routines ? routines.latest() : null });
+          tradingOffline: !!engine.offline, version, routine: routines ? routines.latest() : null, mine: mine.summary(sum.prices || {}) });
       }
       // The honest scorecard, earnings dates and research reports (scorecard.js, earnings.js, research.js).
       if (req.method === 'GET' && url.pathname === '/api/recap') { const st = engine.state || {}, r = engine.recap ? engine.recap() : null; return send(res, 200, { say: r || (st.lastRecap ? st.lastRecap.text : "I don't have today's prices yet. The recap comes after the market closes.") }); }
