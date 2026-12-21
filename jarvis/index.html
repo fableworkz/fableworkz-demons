@@ -137,6 +137,25 @@
     background: radial-gradient(ellipse at 0% 100%, rgba(var(--room, 82,228,255), .55), transparent 45%), radial-gradient(ellipse at 100% 0%, rgba(var(--room, 82,228,255), .45), transparent 45%); }
   body.room-on #roomGlow { opacity: var(--roomOp, .22); }
   body.lyrics-on #roomGlow { opacity: 0; }
+  /* While a song plays and your lights aren't on, the screen edges glow in the album's colour, a little brighter on the beat. */
+  body.music-on.cover-glow:not(.room-on):not(.lyrics-on) #roomGlow { opacity: calc(.16 + var(--beat, 0) * .14); transition: opacity .25s, background 2.5s;
+    background: radial-gradient(ellipse at 0% 100%, color-mix(in srgb, var(--cover, #52e4ff) 55%, transparent), transparent 45%), radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--cover, #52e4ff) 45%, transparent), transparent 45%); }
+  /* The reactor rings beat with the song. */
+  body.music-on:not(.fx-low):not(.lite) #hud > svg { transform: scale(calc(1 + var(--beat, 0) * .035)); transition: transform .12s ease-out; }
+  /* Song progress traced around the album covers, and the live spectrum under the big one. */
+  .pRing { position: absolute; inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px); pointer-events: none; overflow: visible; }
+  .pRing rect { fill: none; stroke-width: 2.2; stroke-linecap: round; }
+  .pRing .bg { stroke: rgba(255,255,255,.1); }
+  .pRing .fg { stroke: var(--cover, var(--c)); stroke-dasharray: 100 100; stroke-dashoffset: 100; filter: drop-shadow(0 0 4px var(--cover, var(--c))); transition: stroke-dashoffset .9s linear; }
+  #pArtWrap .pRing { display: none; } body.music-on #pArtWrap .pRing, #player.has-song #pArtWrap .pRing { display: block; }
+  #stRingBox, #stViz { display: none; position: absolute; right: 6px; width: var(--artW); pointer-events: none; z-index: 2; }
+  #stRingBox { top: calc(50% + 20px); aspect-ratio: 1; transform: translateY(-50%); }
+  #stRingBox .pRing rect { stroke-width: 3; }
+  #stViz { top: calc(50% + 20px + var(--artW) / 2 + 12px); height: 56px; z-index: 0; }
+  body.stage-on.has-art:not(.video-on) #stRingBox, body.stage-on.has-art:not(.video-on) #stViz { display: block; }
+  body.fx-low #stViz, body.lite #stViz { display: none !important; }
+  @media (max-width: 1100px) { #stViz { display: none !important; } }
+  @media (prefers-reduced-motion: reduce) { #stViz { display: none !important; } body.music-on #hud > svg { transform: none; } .pRing .fg { transition: none; } }
 
   /* Live stock strip along the bottom. */
   #ticker { position: fixed; left: 0; right: 0; bottom: 0; height: 24px; z-index: 30; overflow: hidden; display: none;
@@ -1464,9 +1483,9 @@ body.music-min #player{display:none!important}
   <div id="status">STANDBY</div>
   <div id="statusNice" aria-live="polite">Ready</div>
   <div id="heard" aria-live="polite"></div>
-  <div id="stage"><canvas id="stFx" aria-hidden="true"></canvas><div id="stScan" aria-hidden="true"></div><button type="button" id="stClose" title="Hide the player. The music keeps playing.">Hide player</button><img id="stArt" alt="" aria-hidden="true"><div id="stSong"><b id="stTitle"></b><span id="stArtist"></span></div><div id="stStatus"></div><div id="stView"><div id="stLines"></div></div><div id="stVideo" hidden><div id="stVideoBox"><div id="ytPlayerEl"></div></div><div id="stVideoBar"><span id="ytMsg" hidden></span><a id="ytOpen" target="_blank" rel="noopener noreferrer">Open on YouTube</a><button id="stVideoLights" type="button" title="Your lights follow the colors on screen. Chrome asks once to share this tab.">Lights: match video</button><button id="stVideoClose" type="button">Close video</button></div></div></div>
+  <div id="stage"><canvas id="stFx" aria-hidden="true"></canvas><div id="stScan" aria-hidden="true"></div><button type="button" id="stClose" title="Hide the player. The music keeps playing.">Hide player</button><img id="stArt" alt="" aria-hidden="true"><div id="stRingBox" aria-hidden="true"><svg class="pRing" viewBox="0 0 108 108" aria-hidden="true"><rect class="bg" x="2" y="2" width="104" height="104" rx="6" pathLength="100"/><rect class="fg" x="2" y="2" width="104" height="104" rx="6" pathLength="100"/></svg></div><canvas id="stViz" aria-hidden="true"></canvas><div id="stSong"><b id="stTitle"></b><span id="stArtist"></span></div><div id="stStatus"></div><div id="stView"><div id="stLines"></div></div><div id="stVideo" hidden><div id="stVideoBox"><div id="ytPlayerEl"></div></div><div id="stVideoBar"><span id="ytMsg" hidden></span><a id="ytOpen" target="_blank" rel="noopener noreferrer">Open on YouTube</a><button id="stVideoLights" type="button" title="Your lights follow the colors on screen. Chrome asks once to share this tab.">Lights: match video</button><button id="stVideoClose" type="button">Close video</button></div></div></div>
   <section id="player" class="panel" aria-label="Music player">
-    <div id="pArtWrap"><img id="pArt" alt="" hidden><span id="pArtBlank" aria-hidden="true"></span></div>
+    <div id="pArtWrap"><img id="pArt" alt="" hidden><span id="pArtBlank" aria-hidden="true"></span><svg class="pRing" viewBox="0 0 108 108" aria-hidden="true"><rect class="bg" x="2" y="2" width="104" height="104" rx="20" pathLength="100"/><rect class="fg" x="2" y="2" width="104" height="104" rx="20" pathLength="100"/></svg></div>
     <div id="pInfo">
       <div id="pRow"><div id="pTitle">Music</div><span id="pEq" aria-hidden="true"><i></i><i></i><i></i></span></div>
       <div id="pArtist">Checking Spotify...</div>
@@ -2044,7 +2063,7 @@ body.music-min #player{display:none!important}
     if (/\b(weather|forecast)\b|\bis it (going to|gonna|supposed to) (rain|snow|storm)\b|\bhow (hot|cold|warm) is it\b|\b(do|should) i (need|bring|wear) (a|an) (jacket|coat|umbrella|hoodie)\b|\bwhat'?s it like outside\b/.test(q)) return { action: 'open_weather', speak: true };
     if (new RegExp(`^${VOICE_OPEN}( me)?( the| my)? (calendar|schedule|agenda|plans)( app)?$`).test(q) || /\bwhat('?s| is| do i have) (on )?(my )?(calendar|schedule|agenda)\b|\bwhat do i have (today|tomorrow|this week)\b|\bwhat'?s on (today|tomorrow)\b/.test(q)) return { action: 'open_calendar', speak: true };
     if (new RegExp(`^${VOICE_OPEN}( me)?( the| a)? (chess|chessboard|chess board)( app| game)?$`).test(q) || /^(let'?s |i wanna |i want to )?(play|start)( a| some)?( game of)? chess( with me)?$|^chess( time)?$/.test(q)) return { action: 'open_chess' };
-    if (new RegExp(`^${VOICE_OPEN}( me)?( the| my)? (stocks?|trading|day trading|investing|investments?|portfolio|bots|practice bots|trading bots|money|trades)( panels?| screen| page| stuff)?$`).test(q)) return { action: 'open_trading' };
+    if (new RegExp(`^${VOICE_OPEN}( me)?( the| my)? (stocks?|trading|day trading|investing|investments?|portfolio|bots|practice bots|trading bots|money|trades)( panels?| screen| page| stuff| floor| dashboard| board)?$`).test(q)) return { action: 'open_trading' };
     if (/^(open |start |turn on |show )?(the )?mini jarvis( on)?$/.test(q)) return { action: 'mini' };
     if (/\b(stronger|bigger|more|harder) (light )?(pulse|pulsing|flashing)\b|\b(make|have) the lights? (pulse|flash|move) (more|harder|stronger|bigger)\b|\blights? (are )?(barely|hardly|not really) (moving|pulsing)\b/.test(q)) return { action: 'pulse', arg: 'stronger' };
     if (/\b(softer|smaller|less|gentler) (light )?(pulse|pulsing|flashing)\b|\b(make|have) the lights? (pulse|flash|move) (less|softer|gentler)\b/.test(q)) return { action: 'pulse', arg: 'softer' };
@@ -2210,6 +2229,8 @@ body.music-min #player{display:none!important}
     // The stock strip and the room glow on the screen (before the lights, so "turn off the room glow" doesn't turn off your lights).
     if (/\b(hide|turn off|remove|no more) (the )?(stock )?(ticker|stock strip|strip at the bottom)\b/.test(q)) { localStorage.setItem('jarvis_ticker', 'off'); document.body.classList.remove('ticker-on'); return say('Okay, the stock strip is hidden. Say "show the stock ticker" to bring it back.'); }
     if (/\b(show|turn on|bring back) (the )?(stock )?(ticker|stock strip)\b/.test(q)) { localStorage.removeItem('jarvis_ticker'); tickerSyms = ''; if (tstate) renderTicker(tstate); return say('Okay, your stocks scroll along the bottom.'); }
+    if (/\b(turn off|stop|no more|hide) (the )?(album|cover|music) glow\b/.test(q)) { localStorage.setItem('jarvis_coverglow', 'off'); document.body.classList.remove('cover-glow'); return say('Okay, the screen stays dark while music plays.'); }
+    if (/\b(turn on|bring back|show) (the )?(album|cover|music) glow\b/.test(q)) { localStorage.removeItem('jarvis_coverglow'); document.body.classList.toggle('cover-glow', coverGlowOn()); return say("Okay, the screen glows in the album's colour while music plays."); }
     if (/\b(turn off|stop|no more) (the )?(room|screen) glow\b/.test(q)) { localStorage.setItem('jarvis_roomglow', 'off'); document.body.classList.remove('room-on'); return say("Okay, the screen won't match your lights."); }
     if (/\b(turn on|bring back) (the )?(room|screen) glow\b|\bmatch (the screen|my screen glow) to (my|the) (lights|room)\b/.test(q)) { localStorage.removeItem('jarvis_roomglow'); if (tstate) roomGlow(tstate.room); return say('Okay, the edges of the screen glow in your room colour.'); }
     if ((/\b(report|summary|recap)\b|how did (the|my) strateg/.test(q)) && !/\b(daily|today'?s|stock|market) recap\b|\brecap (of )?(today|my stocks)\b/.test(q)) return readReport();
@@ -2911,6 +2932,8 @@ body.music-min #player{display:none!important}
     const pos = Math.min(m.durationMs, m.progressMs + (m.playing ? Date.now() - m.seenAt : 0));
     $('pFill').style.width = (pos / m.durationMs * 100).toFixed(2) + '%';
     $('pCur').textContent = clock(pos); $('pDur').textContent = clock(m.durationMs);
+    const left = (100 - pos / m.durationMs * 100).toFixed(2);
+    for (const r of document.querySelectorAll('.pRing .fg')) r.style.strokeDashoffset = left;
   }
   const clock = ms => { const sec = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
   // Where the song is for the lyrics: a little behind Spotify's own position, because the sound reaches you a moment
@@ -3112,7 +3135,7 @@ body.music-min #player{display:none!important}
       const hz = ctx.sampleRate / an.fftSize, b0 = Math.max(1, Math.floor(40 / hz)), b1 = Math.max(b0 + 1, Math.ceil(160 / hz));
       const v0 = Math.floor(300 / hz), v1 = Math.ceil(3000 / hz); // where a speaking voice is loudest
       const st = { avg: 0, lo: 1, hi: 0.05, prev: 0, env: 0, lastBeat: 0, flashUntil: 0, vAvg: 0, voiceUntil: 0 };
-      Object.assign(pulse, { stream, ctx, timer: setInterval(() => {
+      Object.assign(pulse, { stream, ctx, freq, hz, timer: setInterval(() => {
         an.getByteFrequencyData(freq); an.getFloatTimeDomainData(wave);
         let e = 0; for (let k = b0; k <= b1; k++) e += freq[k]; e /= (b1 - b0 + 1) * 255; // bass energy, 0 to 1
         let ve = 0; for (let k = v0; k <= v1; k++) ve += freq[k]; ve /= (v1 - v0 + 1) * 255;
@@ -4798,6 +4821,7 @@ body.music-min #player{display:none!important}
   function roomGlow(r) {
     const on = !!(r && r.on && Array.isArray(r.rgb) && localStorage.getItem('jarvis_roomglow') !== 'off');
     document.body.classList.toggle('room-on', on);
+    document.body.classList.toggle('cover-glow', coverGlowOn());
     if (on) { document.body.style.setProperty('--room', r.rgb.map(n => Math.max(0, Math.min(255, Math.round(n)))).join(',')); document.body.style.setProperty('--roomOp', (0.12 + Math.min(100, r.brightness || 100) / 100 * 0.16).toFixed(2)); }
   }
   // The live stock strip: your stocks, your watchlist and the S&P 500 with today's move. Rebuilt only when the list changes,
@@ -4948,6 +4972,55 @@ body.music-min #player{display:none!important}
   }
   setTimeout(wxStat, 5000); setInterval(wxStat, 20 * 60e3);
   window.jarvisWxStat = wxStat; window.jarvisRadarBlips = radarBlips;
+
+  // ---- Music visuals ----
+  // The spectrum under the big album cover: 40 bars in the song's colour, mirrored like a reflection.
+  // When Jarvis is listening for the beat (lights following the music), the bars are the real sound from your speakers;
+  // otherwise they breathe with the beat estimate and the lyrics. About 30 frames a second, only while the player shows.
+  function vizBars(n, t, beat, freq, hz) {
+    const out = new Array(n).fill(0);
+    if (freq && hz) { // log-spaced bands from 40 Hz to 12 kHz
+      for (let i = 0; i < n; i++) {
+        const f0 = 40 * Math.pow(300, i / n), f1 = 40 * Math.pow(300, (i + 1) / n);
+        const k0 = Math.max(1, Math.floor(f0 / hz)), k1 = Math.min(freq.length - 1, Math.max(k0, Math.ceil(f1 / hz)));
+        let e = 0; for (let k = k0; k <= k1; k++) e += freq[k]; out[i] = Math.min(1, e / (k1 - k0 + 1) / 255 * 1.25);
+      }
+      return out;
+    }
+    for (let i = 0; i < n; i++) { const x = i / n; out[i] = Math.max(.06, (.25 + .55 * beat) * (.55 + .45 * Math.sin(t * 2.1 + x * 9) * Math.sin(t * 1.3 - x * 5)) * (1 - x * .55)); }
+    return out;
+  }
+  window.jarvisVizBars = vizBars;
+  (function stageViz() {
+    const cv = $('stViz'); const ctx = cv && cv.getContext && cv.getContext('2d'); if (!ctx) return;
+    let last = 0, sm = [];
+    const frame = ts => {
+      requestAnimationFrame(frame);
+      const b = document.body.classList;
+      if (!b.contains('stage-on') || !b.contains('has-art') || b.contains('video-on') || calmFx() || document.hidden || standby) { if (last) { ctx.clearRect(0, 0, cv.width, cv.height); last = 0; } return; }
+      if (ts - last < 33) return; last = ts;
+      const W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
+      if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+      const playing = !!(music && music.playing), heard = pulse && pulse.freq && Date.now() - pulse.heardAt < 1500;
+      const beat = parseFloat(getComputedStyle(document.body).getPropertyValue('--beat')) || 0;
+      const n = 40, bars = playing ? vizBars(n, ts / 1000, beat, heard ? pulse.freq : null, heard ? pulse.hz : 0) : new Array(n).fill(.03);
+      const col = (getComputedStyle(document.body).getPropertyValue('--cover').match(/\d+/g) || [90, 200, 250]).slice(0, 3).join(',');
+      ctx.clearRect(0, 0, W, H);
+      const gap = 2, bw = (W - gap * (n - 1)) / n, mid = H * .62;
+      ctx.shadowColor = `rgb(${col})`; ctx.shadowBlur = 8;
+      for (let i = 0; i < n; i++) {
+        sm[i] = Math.max(bars[i], (sm[i] || 0) * .82); // fall back smoothly
+        const h = Math.max(2, sm[i] * mid), x = i * (bw + gap);
+        ctx.fillStyle = `rgba(${col},${(.55 + .45 * sm[i]).toFixed(2)})`; ctx.fillRect(x, mid - h, bw, h);
+        ctx.fillStyle = `rgba(${col},${(.12 + .12 * sm[i]).toFixed(2)})`; ctx.fillRect(x, mid + 2, bw, h * .45); // reflection
+      }
+      ctx.shadowBlur = 0;
+    };
+    requestAnimationFrame(frame);
+  })();
+  // The screen glow in the album's colour, while a song plays and your lights aren't on ("turn off the album glow" to stop it).
+  function coverGlowOn() { try { return localStorage.getItem('jarvis_coverglow') !== 'off' && localStorage.getItem('jarvis_roomglow') !== 'off'; } catch { return true; } }
+  document.body.classList.toggle('cover-glow', coverGlowOn());
 
   function renderTrading() {
     const s = tstate;
