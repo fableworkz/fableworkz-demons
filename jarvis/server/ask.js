@@ -75,10 +75,13 @@ export function answer(text, s) {
     : ' The market is closed, so there are no live practice trades right now. The bots practice on past prices about every hour until it opens.') : '';
 
   const priceOf = sym => {
-    const p = s.prices && s.prices[sym], o = s.dayOpen && s.dayOpen[sym];
+    const p = s.prices && s.prices[sym], o = s.dayOpen && s.dayOpen[sym], c = s.prevClose && s.prevClose[sym], at = s.priceAt && s.priceAt[sym];
     if (p == null) return `I don't have a price for ${sym} yet.`;
-    const ch = o ? (p / o - 1) * 100 : null;
-    return `${sym} is at ${money(p)}` + (ch == null ? '.' : Math.abs(ch) < 0.05 ? ', about the same as this morning.' : `, ${pct(ch)} since this morning.`);
+    // an old price says when it's from, so it's never mistaken for live
+    const asOf = at && Date.now() - at > 20 * 60000 ? ` (last trade ${new Date(at).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' })})` : '';
+    const ch = o ? (p / o - 1) * 100 : null, ch2 = !o && c ? (p / c - 1) * 100 : null;
+    if (ch != null) return `${sym} is at ${money(p)}${asOf}` + (Math.abs(ch) < 0.05 ? ', about the same as this morning.' : `, ${pct(ch)} since this morning.`);
+    return `${sym} is at ${money(p)}${asOf}` + (ch2 == null ? '.' : Math.abs(ch2) < 0.05 ? ', about the same as the last close.' : `, ${pct(ch2)} from the last close.`);
   };
 
   // A stock's price

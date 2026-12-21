@@ -161,6 +161,9 @@
   /* Live stock strip along the bottom. */
   #ticker { position: fixed; left: 0; right: 0; bottom: 0; height: 24px; z-index: 30; overflow: hidden; display: none;
     border-top: 1px solid rgba(82,228,255,.25); background: linear-gradient(180deg, rgba(2,10,30,.55), rgba(2,10,30,.85)); font: 600 12.5px/24px var(--hud, monospace); letter-spacing: .08em; }
+  #tickerAsOf { position: absolute; left: 0; top: 0; bottom: 0; z-index: 1; display: flex; align-items: center; padding: 0 12px; font: 600 11px var(--mono, monospace);
+    letter-spacing: .06em; color: #ffcf7a; background: linear-gradient(90deg, rgba(3,14,52,1) 80%, rgba(3,14,52,0)); }
+  #tickerAsOf[hidden] { display: none; }
   body.ticker-on #ticker { display: block; } body.ticker-on { padding-bottom: 32px !important; }
   body.lyrics-on #ticker, body.inactive #ticker { display: none; }
   #tickerRun { display: inline-flex; white-space: nowrap; animation: tick var(--tickT, 40s) linear infinite; }
@@ -4314,9 +4317,16 @@ body.music-min #player{display:none!important}
 
   // Heads-ups: when a stock moves another 2% from its first price of the day, Jarvis says so once.
   const MOVE_STEP = 2;
+  // Today's move: from today's opening price, or from the last close before the market opens (pre-market, weekends).
   function sinceOpen(s, sym) {
-    const o = s.dayOpen && s.dayOpen[sym], p = s.prices && s.prices[sym];
-    return o && p ? (p / o - 1) * 100 : null;
+    const o = s.dayOpen && s.dayOpen[sym], p = s.prices && s.prices[sym], c = s.prevClose && s.prevClose[sym];
+    return p && o ? (p / o - 1) * 100 : p && c ? (p / c - 1) * 100 : null;
+  }
+  // "as of Fri 3:59 PM" when the newest price is more than 20 minutes old, so an old price never looks live.
+  function pricesAsOf(s) {
+    const ts = Object.values((s && s.priceAt) || {}).filter(t => t > 0); if (!ts.length) return '';
+    const t = Math.max(...ts); if (Date.now() - t < 20 * 60000) return '';
+    return new Date(t).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
   }
   function headsUp(s) {
     if (!s.marketOpen) return;
@@ -4856,7 +4866,7 @@ body.music-min #player{display:none!important}
     const syms = [...new Set([...(t.symbols || []), ...(t.watchlist || []), ...(t.watching || [])])].slice(0, Math.max(6, (t.symbols || []).length + (t.watchlist || []).length));
     const earnChip = sym => { const e = (t.earnings || []).find(x => x.sym === sym); return e ? `<p class="earn">Earnings ${e.days === 0 ? 'today' : e.days === 1 ? 'tomorrow' : `in ${e.days} days`}${e.when ? `, ${esc(e.when)}` : ''}. Prices often move a lot right after.</p>` : ''; };
     $('tWatch').innerHTML = syms.map(sym => {
-      const p = t.prices && t.prices[sym], o = t.dayOpen && t.dayOpen[sym], day = p && o ? (p / o - 1) * 100 : null, v = (t.analysts || {})[sym];
+      const p = t.prices && t.prices[sym], day = sinceOpen(t, sym), v = (t.analysts || {})[sym];
       return `<div class="tCard"><div class="top"><span class="sym">${esc(sym)}</span><span class="nm">${esc(NAMES[sym] || '')}</span><span class="px">${p != null ? '$' + Number(p).toFixed(2) : '--'}</span><span class="chg ${tCls(day)}">${day != null ? tPct(day) : ''}</span></div>${spark(v && v.closes)}${earnChip(sym)}${v ? `<div class="chips"><span class="chip ${esc(v.lean)}">Leaning ${esc(v.lean)}</span><span class="chip r${esc(v.risk && v.risk.level || '')}">Risk ${esc(v.risk && v.risk.level || 'unknown')}</span><span class="chip">Confidence ${v.confidence ?? '--'}%</span></div><div class="conf" title="How confident Jarvis is in this read"><i style="width:${Math.max(0, Math.min(100, v.confidence || 0))}%"></i></div><p>${esc((v.reasons || []).slice(0, 3).join('; ') || 'No analyst news lately.')}.</p>${v.risk && v.risk.level !== 'unknown' ? `<p>Risk: ${esc(v.risk.why)}.</p>` : ''}${v.change ? `<p>Would change my mind: ${esc(v.change)}.</p>` : ''}` : '<p>Jarvis is still reading the news on this one.</p>'}<div class="acts"><button type="button" data-chart="${esc(sym)}">Live chart</button>${v && v.say ? `<button type="button" data-say="${esc(sym)}">Read it to me</button>` : ''}</div></div>`;
     }).join('');
     const holdTxt = h => Object.entries(h || {}).filter(([, q]) => q).map(([s, q]) => `${+Number(q).toFixed(2)} ${s}`).join(', ') || 'Cash';
@@ -4923,8 +4933,9 @@ body.music-min #player{display:none!important}
       const one = syms.map(x => `<span data-sym="${esc(x)}"><b>${esc(x === 'SPY' ? 'S&P 500' : x)}</b><em></em> <i></i></span>`).join('');
       run.innerHTML = one + one; run.style.setProperty('--tickT', Math.max(20, syms.length * 7) + 's');
     }
+    const asOf = pricesAsOf(s); $('tickerAsOf').hidden = !asOf; $('tickerAsOf').textContent = asOf ? 'As of ' + asOf : '';
     for (const el of run.querySelectorAll('span[data-sym]')) {
-      const x = el.dataset.sym, p = s.prices[x], o = (s.dayOpen || {})[x], d = p && o ? (p / o - 1) * 100 : null;
+      const x = el.dataset.sym, p = s.prices[x], d = sinceOpen(s, x);
       el.querySelector('em').textContent = p != null ? '$' + Number(p).toFixed(2) : '--';
       const i = el.querySelector('i'); i.textContent = d == null ? '' : `${d >= 0 ? '▲' : '▼'} ${Math.abs(d).toFixed(1)}%`; i.className = d == null ? '' : d >= 0 ? 'up' : 'down';
     }
@@ -5007,9 +5018,8 @@ body.music-min #player{display:none!important}
   // green for up today and red for down, further out the bigger the move. A dot lights up and shows its name as the sweep passes.
   function radarBlips(s) {
     if (!s || !s.prices) return [];
-    const open = s.dayOpen || {};
-    return [...new Set([...(s.symbols || []), ...(s.watchlist || [])])].filter(x => s.prices[x] != null && open[x]).slice(0, 10)
-      .map(x => ({ sym: x, d: (s.prices[x] / open[x] - 1) * 100 }));
+    return [...new Set([...(s.symbols || []), ...(s.watchlist || [])])].filter(x => s.prices[x] != null && sinceOpen(s, x) != null).slice(0, 10)
+      .map(x => ({ sym: x, d: sinceOpen(s, x) }));
   }
   (function radar() {
     const cv = $('radar'); const ctx = cv && cv.getContext && cv.getContext('2d'); if (!ctx) return;
@@ -5113,6 +5123,7 @@ body.music-min #player{display:none!important}
     $('mode').textContent = s.live ? 'LIVE MONEY' : 'PAPER ACCOUNT';
     $('mode').className = 'mode' + (s.live ? ' live' : '');
     $('market').textContent = s.tradingOffline ? "Can't reach the trading service. Check your internet; I'll keep trying." : s.marketOpen === false ? 'Market closed. My practice bots start again when it opens.' : s.marketOpen ? 'Market open' : 'Connecting...';
+    { const a = pricesAsOf(s); if (a && !s.tradingOffline) $('market').textContent += ` Prices as of ${a}.`; }
 
     $('quotes').innerHTML = s.symbols.map(sym => {
       const sig = s.signals[sym] || 'hold', pc = sinceOpen(s, sym);
@@ -5305,7 +5316,7 @@ body.music-min #player{display:none!important}
   }, 800);
 })();
 </script>
-<div id="roomGlow" aria-hidden="true"></div><div id="bootScan" aria-hidden="true"></div><div id="ticker" aria-label="Your stocks"><div id="tickerRun"></div></div>
+<div id="roomGlow" aria-hidden="true"></div><div id="bootScan" aria-hidden="true"></div><div id="ticker" aria-label="Your stocks"><b id="tickerAsOf" hidden></b><div id="tickerRun"></div></div>
 <script type="module" src="/chess-app.js"></script>
 </body>
 </html>

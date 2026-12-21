@@ -95,7 +95,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
   async function dash() {
     const st = engine.summary(), lb = st.leaderboard || [];
     const best = lb[0] || null, avg = lb.length ? lb.reduce((a, r) => a + (r.returnPct || 0), 0) / lb.length : 0;
-    const prices = Object.fromEntries((st.symbols || []).map(sym => { const p = st.prices && st.prices[sym], o = st.dayOpen && st.dayOpen[sym]; return [sym, { price: p ?? null, dayPct: p && o ? +((p / o - 1) * 100).toFixed(2) : null }]; }));
+    const prices = Object.fromEntries((st.symbols || []).map(sym => { const p = st.prices && st.prices[sym], o = st.dayOpen && st.dayOpen[sym]; const c = st.prevClose && st.prevClose[sym], d = p && o ? p / o : p && c ? p / c : null; return [sym, { price: p ?? null, dayPct: d ? +((d - 1) * 100).toFixed(2) : null, at: (st.priceAt && st.priceAt[sym]) || null }]; }));
     const projects = money ? money.list() : [];
     const waiting = opps ? opps.open() : [];
     let pc = {}; try { pc = desktop && desktop.stats ? await desktop.stats() : {}; } catch {}

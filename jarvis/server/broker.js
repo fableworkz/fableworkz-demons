@@ -35,6 +35,26 @@ export function alpaca({ keyId, secret, live }) {
       } while (token);
       return out;
     },
+    // The latest trade for each stock, with its time, today's opening price and the close before the latest trade's day.
+    // Works any time (pre-market, after hours, weekends), so prices are never left over from the last time Jarvis ran.
+    // { SYMBOL: { price, at, open, openDay, prevClose } }, openDay as YYYY-MM-DD in New York time.
+    async snapshots(symbols) {
+      const q = new URLSearchParams({ symbols: symbols.join(','), feed: 'iex' });
+      const res = await call(data, `/v2/stocks/snapshots?${q}`);
+      const all = res && res.snapshots ? res.snapshots : res || {};
+      const et = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+      const out = {};
+      for (const [sym, s] of Object.entries(all)) {
+        if (!s || typeof s !== 'object') continue;
+        const tr = s.latestTrade, mb = s.minuteBar, db = s.dailyBar, pb = s.prevDailyBar;
+        const price = tr && tr.p > 0 ? tr.p : mb && mb.c > 0 ? mb.c : db && db.c > 0 ? db.c : null;
+        const at = Date.parse((tr && tr.t) || (mb && mb.t) || (db && db.t) || '') || null;
+        const tDay = at ? et(at) : null, dDay = db && db.t ? et(db.t) : null;
+        const prevClose = db && tDay && dDay && tDay > dDay ? db.c : pb && pb.c > 0 ? pb.c : null; // pre-market: the last session's close
+        out[sym] = { price, at, open: db && db.o > 0 ? db.o : null, openDay: dDay, prevClose };
+      }
+      return out;
+    },
     // Past 1-minute bars for warm-up practice: { SYMBOL: [{ t: ms, c: close }, ...] }, oldest first.
     // Asks for enough calendar days to cover the requested trading days, weekends included.
     // backDays: how many calendar days before today the stretch ends, so practice can use older weeks too.

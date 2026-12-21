@@ -93,7 +93,9 @@ export class Engine {
       if (this.analysts) { try { await this.analysts.maybeRefresh(state.prices); } catch {} this.adviceCheck(now); }
       if (state.marketOpen === true) { this.closeDay(now); await this.train(now); await this.wrapUp(now); } // the market just closed: report, practice, wrap-up
       else await this.maybeTrainNight(now);
-      state.marketOpen = false; this.save(state); return;
+      state.marketOpen = false;
+      await this.refreshQuotes(now, [...new Set([...cfg.symbols, ...(state.watchlist || []), ...((state.universe && state.universe.picked) || []), BENCH])]);
+      this.save(state); return;
     }
     if (state.marketOpen === false) this.morningNote();
     state.marketOpen = true;
@@ -114,6 +116,7 @@ export class Engine {
     for (const sym of cfg.symbols) if (state.day.open[sym] == null && state.prices[sym] != null) state.day.open[sym] = state.prices[sym];
 
     for (const sym of [...(state.watchlist || []), BENCH]) if (state.day.open[sym] == null && state.prices[sym] != null) state.day.open[sym] = state.prices[sym];
+    await this.refreshQuotes(now, [...new Set([...syms, BENCH])]);
     this.autoAlerts(now);
 
     // Long-term practice investing: its own pretend pot, bought and held for weeks or months.
@@ -494,6 +497,28 @@ export class Engine {
     return scorecard({ leaderboard: rows, closes, spyNow: state.prices[BENCH] || 0, now, costBps: cfg.costBps });
   }
 
+  // The latest trade for each stock (with its time), today's real opening price and the last close. Every tick while the
+  // market is open; every 10 minutes when it's closed (pre-market and after-hours trades count), so a price is never
+  // left over from the last time Jarvis ran. If the quote service fails, the minute bars still give prices.
+  async refreshQuotes(now, syms) {
+    const { state } = this;
+    if (!this.broker.snapshots || !syms.length) return;
+    if (state.marketOpen !== true && state.quotesAt && now - state.quotesAt < 10 * 60000 && now >= state.quotesAt) return;
+    let snap; try { snap = await this.broker.snapshots(syms); } catch {
+      snap = {}; // one bad symbol can fail the whole request, so ask one by one
+      for (const sym of syms.slice(0, 15)) { try { Object.assign(snap, await this.broker.snapshots([sym])); } catch {} }
+      if (!Object.keys(snap).length) return;
+    }
+    state.quotesAt = now; state.priceAt ||= {}; state.prevClose ||= {};
+    const today = dayKey(now);
+    for (const [sym, q] of Object.entries(snap || {})) {
+      if (!q || !(q.price > 0)) continue;
+      state.prices[sym] = q.price; if (q.at) state.priceAt[sym] = q.at;
+      if (q.prevClose > 0) state.prevClose[sym] = q.prevClose;
+      if (q.open > 0 && q.openDay === today && state.day && state.day.key === today) { state.day.open = state.day.open || {}; state.day.open[sym] = q.open; } // the real open, not when Jarvis started
+    }
+  }
+
   summary() {
     const { state, cfg } = this;
     const now = this.now();
@@ -505,6 +530,7 @@ export class Engine {
       autoPaper: this.autoPaper(),
       updates: (state.updates || []).slice(-15),
       prices: state.prices,
+      priceAt: state.priceAt || {}, prevClose: state.prevClose || {},
       dayOpen: state.day && state.day.key === dayKey(now) ? state.day.open || {} : {},
       signals: state.lastSignals,
       championId: state.championId,
