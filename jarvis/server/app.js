@@ -34,6 +34,12 @@ const CLAUDE_SAY = {
   limit: "Your Claude plan's usage limit is reached for now, so I can't ask Claude until it resets. I'll keep using my own replies and the free AI model on this PC until then.",
   failed: "Claude didn't answer. If you're out of Claude usage for now, try again later. If it keeps happening, type claude in a terminal to check you're still signed in.",
 };
+// Jarvis's own trading commands ("run the big test", "run the strategy lab", "why aren't the bots buying"). The desktop
+// control would read "run the big test" as "open a file called big test" and find biglab.test.js, so these skip it.
+export const BIG_TEST = /\b(big (strategy )?test|walk[- ]?forward|out[- ]of[- ]sample|year[- ]long test|test (it|them|the bots|the strategies|everything) on (more|a year|20|twenty))\b/i;
+export const LAB = /\b(strategy lab|test (the |all the |my )?(trading )?(strategies|bots)|find (me )?the best (trading )?(bot|strategy)|which (trading )?(bot|strategy) is (the )?best|best trading (bot|strategy)|backtest)\b/i;
+export const WHY_NO_BUYS = /\bwhy (are|aren'?t|arent|is|isn'?t|do|don'?t)( most| all| the| my)*( practice| trading)? bots?( not)? (buying|trading|doing anything)\b|\bbots? (aren'?t|are not|not|never) (buying|trading)\b/i;
+export const jarvisOwn = q => BIG_TEST.test(q) || LAB.test(q) || WHY_NO_BUYS.test(q);
 const HEALTH = /\b(status check|system'?s? check|are you working|is everything working|what('?s| is) working|run a (check|diagnostic)|diagnostics?)\b/i;
 
 const WAKE_MODEL_URL = 'https://github.com/dscripka/openWakeWord/releases/download/v0.5.1';
@@ -267,14 +273,13 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     if (LAG.test(q)) { const t = lagReport(); lastSay = t; return { say: t, from: 'jarvis' }; }
     if (USAGE.test(q)) { const t = usageReport(); lastSay = t; return { say: t, from: 'jarvis' }; }
     if (TOOK.test(q)) { const t = took(); lastSay = t; return { say: t, from: 'jarvis' }; }
-    if (/\bwhy (are|aren'?t|arent|is|isn'?t|do|don'?t)( most| all| the| my)*( practice| trading)? bots?( not)? (buying|trading|doing anything)\b|\bbots? (aren'?t|are not|not|never) (buying|trading)\b/i.test(q) && engine.whyNoBuys) { const t = engine.whyNoBuys(); lastSay = t; return { say: t, from: 'jarvis' }; }
+    if (WHY_NO_BUYS.test(q) && engine.whyNoBuys) { const t = engine.whyNoBuys(); lastSay = t; return { say: t, from: 'jarvis' }; }
     // The big test: a year, about 20 stocks, settings picked on older data and scored on recent months it never saw.
-    if (/\b(big (strategy )?test|walk[- ]?forward|out[- ]of[- ]sample|year[- ]long test|test (it|them|the bots|the strategies|everything) on (more|a year|20|twenty))\b/i.test(q) && engine.broker && engine.broker.history) {
+    if (BIG_TEST.test(q) && engine.broker && engine.broker.history) {
       if (/\b(results?|how did|what did)\b/i.test(q) && engine.state.labBig && !bigRun) { const t = bigSay(engine.state.labBig); lastSay = t; return { say: t, from: 'jarvis' }; }
       const t = startBig(); lastSay = t; return { say: t, from: 'jarvis' };
     }
     // The strategy lab: "find the best trading bot", "test the trading strategies", "strategy lab results".
-    const LAB = /\b(strategy lab|test (the |all the |my )?(trading )?(strategies|bots)|find (me )?the best (trading )?(bot|strategy)|which (trading )?(bot|strategy) is (the )?best|best trading (bot|strategy)|backtest)\b/i;
     if (LAB.test(q) && engine.lab) {
       const fresh = st.lab && Date.now() - st.lab.at < 12 * 3600000 && !/\b(run|test|again|now|redo|rerun)\b/i.test(q);
       if (fresh) { const t = labSay({ ...st.lab }); lastSay = t; return { say: t, from: 'jarvis' }; }
@@ -562,6 +567,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
         if (token && breakdowns && breakdowns.owns(token)) return send(res, 200, breakdowns.confirm(String(token), !!yes));
         if (token) return send(res, 200, computer ? await computer.confirm(String(token), !!yes) : { say: 'That expired.' });
         const q = String(text || ''), m = parseMusic(q);
+        if (jarvisOwn(q)) return send(res, 200, { notComputer: true }); // Jarvis answers these itself
         if (computer && computer.openNote && /^\W*(open|edit|show|change)( my| the)? about me( file| note)?\W*$/i.test(q)) return send(res, 200, await computer.openNote(path.join(root, 'data', 'about-me.md')));
         if (m && music) return send(res, 200, { say: await music.act(m) });
         const jb = jbrowser ? await jbrowser.handle(q) : null; // "open roblox.com in your browser", "sign in to discord in your browser"

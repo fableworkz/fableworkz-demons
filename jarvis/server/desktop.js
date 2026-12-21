@@ -18,6 +18,9 @@ const tidy = t => String(t).toLowerCase().replace(/[^\w\s'.%&+-]/g, ' ').replace
 
 export const FOLDERS = { downloads: 'Downloads', download: 'Downloads', documents: 'Documents', docs: 'Documents', desktop: 'Desktop', pictures: 'Pictures',
   photos: 'Pictures', music: 'Music', videos: 'Videos', home: '', 'user folder': '', screenshots: path.join('Pictures', 'Screenshots') };
+// Files that Windows runs when you open them, instead of showing them. Jarvis never opens these, only shows where they are.
+export const SCRIPT = /\.(js|jse|mjs|cjs|vbs|vbe|wsf|wsh|ws|bat|cmd|ps1|psm1|psd1|hta|scr|com|pif|cpl|msc|reg|jar|py|pyw|sh|inf)$/i;
+const SCRIPT_SAY = name => `${name} is a script, and Windows would run it instead of showing it, so I won't open it. Tap it to show it in its folder.`;
 const FILE_WORDS = /\b(project|projects|folder|file|files|document|doc|essay|notes|video|videos|photo|photos|picture|pictures|pdf|spreadsheet|presentation|script|game|world|place|save)\b/;
 const WIN = { 'snap left': 'left', 'to the left': 'left', left: 'left', 'snap right': 'right', 'to the right': 'right', right: 'right' };
 const BROWSERS = 'chrome|msedge|firefox|brave|opera|vivaldi';
@@ -276,6 +279,7 @@ export function desktopControl({ platform = os.platform(), home = os.homedir(), 
   async function find(q, open, wantFolder) {
     const hits = await searchFiles(q, roots(), { wantFolder, readdir, stat });
     if (!hits.length) return { say: `I couldn't find anything called ${q} in your folders.` };
+    if (open && !hits[0].folder && SCRIPT.test(hits[0].name)) return { say: SCRIPT_SAY(hits[0].name), results: { title: q, items: hits.slice(0, 5).map(item) } };
     if (open && (hits.length === 1 || hits[0].score - (hits[1] ? hits[1].score : 0) >= 10)) {
       await openPath(hits[0].path);
       return { say: `Opening ${hits[0].name}.`, results: { title: q, items: hits.slice(0, 5).map(item) } };
@@ -491,6 +495,7 @@ export function desktopControl({ platform = os.platform(), home = os.homedir(), 
       const short = m && saved.shortcuts[norm(m[4])];
       if (short) {
         if (platform !== 'win32') return { say: 'Opening files only works on Windows.' };
+        if (SCRIPT.test(short)) return { say: SCRIPT_SAY(path.basename(short)) };
         await runCap('explorer.exe', [short]);
         return { say: `Opening your ${m[4]}.` };
       }
@@ -521,6 +526,7 @@ export function desktopControl({ platform = os.platform(), home = os.homedir(), 
       const p = results.get(String(id));
       if (!p) return { say: "That's no longer on my list. Ask me to find it again." };
       if (platform !== 'win32') return { say: 'Opening files only works on Windows.' };
+      if (!reveal && SCRIPT.test(p)) { await runCap('explorer.exe', [`/select,${p}`]); return { say: `${path.basename(p)} is a script, and Windows would run it instead of showing it, so I showed it in its folder instead.` }; }
       await runCap('explorer.exe', reveal ? [`/select,${p}`] : [p]);
       return { say: reveal ? `Showing ${path.basename(p)} in its folder.` : `Opening ${path.basename(p)}.` };
     },

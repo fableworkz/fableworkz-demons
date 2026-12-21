@@ -45,7 +45,9 @@ export function findBrowser({ env = process.env, exists = p => fs.existsSync(p) 
 }
 
 const PARTIAL = /\.(crdownload|tmp|part|download)$|^~\$|^\.|^desktop\.ini$/i;
-const INSTALLER = /\.(exe|msi|msix|appx|bat|cmd)$/i;
+const INSTALLER = /\.(exe|msi|msix|appx)$/i;
+// Scripts run when Windows opens them, so a downloaded one is only ever shown in its folder.
+const SCRIPT = /\.(js|jse|mjs|cjs|vbs|vbe|wsf|wsh|ws|bat|cmd|ps1|psm1|psd1|hta|scr|com|pif|cpl|msc|reg|jar|py|pyw|sh|inf)$/i;
 
 export function jarvisBrowser({ root, platform = os.platform(), home = os.homedir(), env = process.env, spawnFn = spawn, watch = fs.watch, now = () => Date.now(), focus = null, wait = ms => new Promise(r => setTimeout(r, ms)), inapp = null } = {}) {
   // inapp (inbrowser.js) shows pages in a panel inside Jarvis. Without it, or when you say "pop out", it opens as a window.
@@ -147,6 +149,7 @@ export function jarvisBrowser({ root, platform = os.platform(), home = os.homedi
       const f = files.get(String(id));
       if (!f) return { say: "That download isn't on my list anymore." };
       if (platform !== 'win32') return { say: 'Opening files only works on Windows.' };
+      if (!reveal && SCRIPT.test(f)) { try { const p = spawnFn('explorer.exe', [`/select,${f}`], { detached: true, stdio: 'ignore' }); if (p && p.unref) p.unref(); } catch {} return { say: `${path.basename(f)} is a script, and Windows would run it instead of showing it, so I showed it in its folder instead.` }; }
       try { const p = spawnFn('explorer.exe', reveal ? [`/select,${f}`] : [f], { detached: true, stdio: 'ignore' }); if (p && p.unref) p.unref(); } catch { return { say: "I couldn't open it." }; }
       return { say: reveal ? `Showing ${path.basename(f)} in the Jarvis downloads folder.` : INSTALLER.test(f) ? `Starting ${path.basename(f)}. Windows will ask you before it changes anything.` : `Opening ${path.basename(f)}.` };
     },
