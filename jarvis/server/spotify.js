@@ -57,7 +57,7 @@ export function parseMusic(text) {
   return null;
 }
 
-export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = () => Date.now(), launchApp = null, wait = ms => new Promise(r => setTimeout(r, ms)) }) {
+export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = () => Date.now(), launchApp = null, wait = ms => new Promise(r => setTimeout(r, ms)), media = null, budget = 40 }) {
   const clientId = env.SPOTIFY_CLIENT_ID || '';
   const redirect = `http://127.0.0.1:${env.PORT || port}/spotify/callback`;
   let tokens = null, pending = null;
@@ -90,10 +90,18 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
   // you give waits a few seconds if that's all it takes.
   let coolUntil = 0, problem = null; // problem: the last thing Spotify refused { status, path, at }
   const coolLeft = () => Math.max(0, coolUntil - now());
+  // A budget: at most 40 reads from Spotify in any minute (commands you give always go through). Anything past that
+  // is answered from what Jarvis already knows, so the screen, the lights and the quiz together can't run up a ban.
+  let recent = [];
   async function call(method, path, body) {
     if (coolLeft() > 0) {
       if (method === 'GET' || coolLeft() > 10000) return { status: 429, cooling: true };
       await wait(coolLeft());
+    }
+    if (method === 'GET') {
+      const t = now(); recent = recent.filter(x => t - x < 60000);
+      if (recent.length >= budget) return { status: 429, budget: true };
+      recent.push(t);
     }
     if (method !== 'GET') lastNowAt = 0; // you changed something: the next look asks Spotify afresh
     const tok = await access();
@@ -165,7 +173,7 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
   const carryOn = n => n && n.item && n.playing ? { ...n, progressMs: Math.min(n.durationMs || Infinity, n.progressMs + (now() - n.at)), at: now() } : n;
   async function nowPlaying() {
     if (!ready()) return { connected: false, setup: !!clientId };
-    if (lastNow && now() - lastNowAt < 1000) return carryOn(lastNow);
+    if (lastNow && now() - lastNowAt < 4000) return carryOn(lastNow); // one look every 4 seconds at most; the screen moves the position on by itself
     if (nowInFlight) return nowInFlight;
     nowInFlight = readNow().finally(() => { nowInFlight = null; });
     return nowInFlight;
@@ -175,6 +183,11 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
     try { r = await call('GET', '/me/player?additional_types=track,episode'); } catch { r = { status: 0 }; }
     if (r.status === 401) { lastNow = null; return { connected: false, setup: !!clientId }; }
     const limited = coolLeft() > 0 ? Math.ceil(coolLeft() / 1000) : 0;
+    if (r.status === 429 && r.budget && lastNow) return carryOn(lastNow);
+    if ((r.status === 429 || r.status === 0 || r.status >= 500 || r.status === 403) && media) {
+      let w = null; try { w = await media.now(); } catch {}
+      if (w) return { ...w, streaming: canStream(), limited, viaWindows: true };
+    }
     if (r.status === 429 || r.status === 0 || r.status >= 500) return lastNow ? { ...carryOn(lastNow), stale: true, limited } : { connected: true, streaming: canStream(), playing: false, item: null, stale: true, limited, problem: r.status || 'offline' };
     if (r.status === 403) return { connected: true, streaming: canStream(), playing: false, item: null, problem: 403 };
     lastNowAt = now();
@@ -197,6 +210,11 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
     if (!ready()) return setupSay();
     if (a.app) { toApp = true; try { return await act({ ...a, app: false }); } finally { toApp = false; } }
     if (a.act === 'check') return check();
+    // Spotify asked Jarvis to wait: pause, play, next and previous go through Windows instead.
+    if (coolLeft() > 0 && media && ['pause', 'resume', 'next', 'previous'].includes(a.act)) {
+      const ok = await media.act(a.act).catch(() => false);
+      return ok ? { pause: 'Paused.', resume: 'Playing.', next: 'Skipped.', previous: 'Going back.' }[a.act] : statusSay();
+    }
     if (a.act === 'now') {
       const n = await nowPlaying();
       if (!n.item) return 'Nothing is playing right now.';
@@ -348,7 +366,7 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
     if (!clientId) return 'Spotify is not set up yet. See the README.';
     if (!tokens) return 'Spotify is not connected. Click Connect Spotify in the music player and sign in.';
     const wait = Math.ceil(coolLeft() / 1000);
-    if (wait > 0) return `Spotify asked Jarvis to stop asking for ${wait >= 90 ? `about ${Math.round(wait / 60)} minutes` : `${wait} seconds`}, because it asked too often. Your music keeps playing; the player fills in again after that.`;
+    if (wait > 0) return `Spotify asked Jarvis to stop asking for ${wait >= 5400 ? `about ${Math.round(wait / 3600)} hours` : wait >= 90 ? `about ${Math.round(wait / 60)} minutes` : `${wait} seconds`}, because it asked too often. ${media ? 'Until then the player reads the song from Windows, and play, pause and skip still work; searching for songs and playlists waits.' : 'Your music keeps playing; the player fills in again after that.'}`;
     if (problem && now() - problem.at < 10 * 60000) {
       if (problem.status === 401) return 'Your Spotify sign-in ran out. Click Connect Spotify in the music player and sign in again.';
       if (problem.status === 403) return "Spotify refused to share what's playing. In the Spotify developer dashboard, make sure your Spotify account is listed under User Management for the Jarvis app, then click Connect Spotify again.";
@@ -376,7 +394,7 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
   }
 
   return {
-    ready, setupSay, statusSay, nowPlaying, act, devices, queue, playlists, playlistTracks, canStream,
+    ready, setupSay, statusSay, nowPlaying, act, winArt: () => (media && media.artFile ? media.artFile() : null), devices, queue, playlists, playlistTracks, canStream,
     // A short-lived key for the player inside the Jarvis page. Only the page on this computer asks for it.
     async playerToken() { return canStream() ? access() : null; },
     configured: () => !!clientId,

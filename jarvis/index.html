@@ -3021,7 +3021,7 @@ body.music-min #player{display:none!important}
     if (!m.item && (m.limited || m.problem)) { $('pTitle').textContent = m.limited ? 'Spotify asked me to wait' : "Can't read Spotify"; $('pArtist').textContent = m.limited ? `Back in ${m.limited >= 90 ? `about ${Math.round(m.limited / 60)} min` : `${m.limited}s`}. Say "check Spotify" for more.` : 'Say "check Spotify" and I\'ll tell you why.'; $('pArt').hidden = true; $('pArtBlank').hidden = false; $('pFill').style.width = '0'; }
     else if (!m.item) { $('pTitle').textContent = 'Nothing playing'; $('pArtist').textContent = 'Say "play" and a song, artist or playlist.'; $('pArt').hidden = true; $('pArtBlank').hidden = false; $('pFill').style.width = '0'; }
     else {
-      $('pTitle').textContent = m.item.name; $('pArtist').textContent = m.item.artists + (m.device ? ` on ${m.device}` : '');
+      $('pTitle').textContent = m.item.name; $('pArtist').textContent = m.item.artists + (m.device ? ` on ${m.device}` : '') + (m.viaWindows ? ' (from Windows while Spotify waits)' : '');
       if (m.item.art) { if ($('pArt').getAttribute('src') !== m.item.art) $('pArt').src = m.item.art; $('pArt').hidden = false; $('pArtBlank').hidden = true; } else { $('pArt').hidden = true; $('pArtBlank').hidden = false; }
     }
     $('pDev').title = m.device ? `Playing on ${m.device}. Click to choose another device.` : 'Choose where the music plays';

@@ -61,8 +61,8 @@ test('Spotify saying "slow down": Jarvis waits as long as asked, and the song st
   const sp = spotify({ env: { SPOTIFY_CLIENT_ID: 'abc' }, fetchFn, now: () => t, wait: async ms => { t += ms; } });
   const st = new URL(sp.loginUrl()).searchParams.get('state'); await sp.finish('code', st);
   const a = await sp.nowPlaying(); assert.equal(a.item.name, 'Song'); assert.ok(a.playing);
-  t += 500; await sp.nowPlaying(); assert.equal(calls, 1, 'two looks within a second share one request');
-  limit = true; t += 2000;
+  t += 500; await sp.nowPlaying(); assert.equal(calls, 1, 'two looks within a few seconds share one request');
+  limit = true; t += 5000;
   const b = await sp.nowPlaying();
   assert.ok(b.playing && b.item && b.item.name === 'Song', 'still playing, not "nothing playing"');
   assert.ok(b.progressMs > 10000, 'and the position moves on');
@@ -84,4 +84,26 @@ test('a real question after a greeting goes to the AI, not a canned line', () =>
   assert.equal(smallTalk('Hey whats up claude, what else should I add to my jarvis in your opinion?'), null);
   assert.ok(smallTalk('hey whats up'));
   assert.ok(smallTalk('how are you'));
+});
+
+test('while Spotify waits, Windows says what is playing and pause/skip go through Windows; reads stay under 40 a minute', async () => {
+  let t = 0, calls = 0, limit = true;
+  const fetchFn = async (url) => {
+    if (/accounts\.spotify/.test(url)) return { ok: true, status: 200, json: async () => ({ access_token: 'x', refresh_token: 'r', expires_in: 3600 }) };
+    calls++;
+    if (limit) return { ok: false, status: 429, headers: { get: k => k === 'retry-after' ? '16320' : null }, json: async () => ({}) };
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ items: [] }) };
+  };
+  const did = [];
+  const media = { now: async () => ({ connected: true, fromWindows: true, playing: true, progressMs: 5000, durationMs: 180000, at: t, device: 'Spotify app', item: { id: 'win:a', name: 'Windows Song', artists: 'Someone', art: null } }), act: async a => (did.push(a), true), artFile: () => null };
+  const sp = spotify({ env: { SPOTIFY_CLIENT_ID: 'abc' }, fetchFn, now: () => t, wait: async ms => { t += ms; }, media });
+  const st = new URL(sp.loginUrl()).searchParams.get('state'); await sp.finish('code', st);
+  const a = await sp.nowPlaying();
+  assert.equal(a.item.name, 'Windows Song'); assert.ok(a.viaWindows && a.limited > 16000);
+  assert.equal(await sp.act({ act: 'next' }), 'Skipped.'); assert.deepEqual(did, ['next']);
+  assert.match(sp.statusSay(), /about 5 hours.*reads the song from Windows/);
+  // The budget: a burst of reads (the quiz, the screen, the lights) can't go past 40 in a minute.
+  limit = false; t += 16320 * 1000 + 1;
+  calls = 0; for (let i = 0; i < 60; i++) { await sp.playlists(); }
+  assert.ok(calls <= 40, `${calls} reads in a minute`);
 });

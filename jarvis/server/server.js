@@ -25,6 +25,7 @@ import { notesStore } from './memory.js';
 import { spotify } from './spotify.js';
 import { computerControl } from './computer.js';
 import { desktopControl } from './desktop.js';
+import { winMedia } from './winmedia.js';
 import { wishList } from './wishlist.js';
 import { jarvisBrowser } from './jbrowser.js';
 import { opportunities } from './opportunities.js';
@@ -108,7 +109,7 @@ function launchSpotify() {
     return true;
   } catch { return false; }
 }
-const music = spotify({ env, file: path.join(root, 'data', 'spotify.json'), port, launchApp: env.SPOTIFY_OPEN_APP === 'off' ? null : launchSpotify });
+const music = spotify({ env, file: path.join(root, 'data', 'spotify.json'), port, launchApp: env.SPOTIFY_OPEN_APP === 'off' ? null : launchSpotify, media: winMedia({ root }) });
 // A note you can write for Claude inside Jarvis (stays on this computer, never uploaded or changed by updates).
 try {
   const about = path.join(root, 'data', 'about-me.md');

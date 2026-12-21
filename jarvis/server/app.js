@@ -539,6 +539,13 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
       // Music: what's playing, and the player's buttons.
       if (req.method === 'GET' && url.pathname === '/api/music') return send(res, 200, music ? await music.nowPlaying() : { connected: false, setup: false });
       if (req.method === 'GET' && url.pathname === '/api/music/devices') return send(res, 200, music && music.ready() ? await music.devices() : []);
+      if (req.method === 'GET' && url.pathname === '/api/music/winart') {
+        const f = music && music.winArt ? music.winArt() : null;
+        let buf = null; try { buf = f ? fs.readFileSync(f) : null; } catch {}
+        if (!buf || !buf.length) return send(res, 404, { error: 'No cover.' });
+        const type = buf[0] === 0x89 ? 'image/png' : 'image/jpeg';
+        res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); return res.end(buf);
+      }
       if (req.method === 'GET' && url.pathname === '/api/music/status') return send(res, 200, { say: music && music.statusSay ? music.statusSay() : null });
       if (req.method === 'GET' && url.pathname === '/api/music/playlists') return send(res, 200, music && music.ready() ? await music.playlists() : []);
       if (req.method === 'GET' && url.pathname === '/api/music/playlist') {
