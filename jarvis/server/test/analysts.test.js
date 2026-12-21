@@ -75,30 +75,32 @@ test('app: "should I hold Anthropic?" gets a read; lights questions do not', asy
   } finally { server.close(); }
 });
 
-test('"how much" gets sizing worked out on your amount, never a number to buy', () => {
-  const v = { name: 'Anthropic', lean: 'buy', confidence: 82, risk: { level: 'high', daily: 6.1 } };
-  const s = sizing(v, { held: 30 });
-  assert.match(s, /^I won't pick an amount for you/);
-  assert.match(s, /so your \$30 would swing about \$1\.83 on a normal day/);
-  assert.match(s, /5 to 10 percent.*S&P 500 fund/); assert.match(s, /If your \$30 is already most of what you have invested/);
-  assert.match(s, /leaning buy, fairly confident \(82%\)\. It's for learning, not financial advice, and the call is yours\.$/);
-  assert.doesNotMatch(sizing(v, {}), /your \$/);
+test('"how much": a dollar amount from a rule you can see, asking once for what you invest in total', () => {
+  const v = { name: 'Anthropic', lean: 'buy', confidence: 82, stretch: 36, risk: { level: 'high', daily: 6.1 } };
+  assert.deepEqual(sizing(v, { held: 30 }), { need: 'total', say: 'How much money do you have to invest in total, counting the $30 already in Anthropic? Then I\'ll give you a number.' });
+  const a = sizing(v, { held: 0, total: 1000 }).say;
+  assert.match(a, /^About \$50 more of Anthropic\. Rule: keep one high-risk stock to 10% of the money you invest, halved to 5% because it's 36% above its usual level\. 5% of your \$1,000 is \$50\. Risk is high: it usually moves about 6\.1% a day, so \$50 in it would swing about \$3\.05 on a normal day\. Leaning buy \(82% confident\)\./);
+  assert.match(sizing(v, { held: 30, total: 1000 }).say, /^About \$20 more of Anthropic\..*and you have \$30 in it\./);
+  assert.match(sizing(v, { held: 30, total: 300 }).say, /^Nothing more for now: your \$30 is already at or above the \$15 this rule allows/);
+  assert.match(sizing({ ...v, stretch: 2, risk: { level: 'low', daily: 0.8 } }, { total: 500 }).say, /^About \$100 more.*low-risk stock to 20%/);
+  assert.match(sizing({ ...v, lean: 'sell' }, { total: 500 }).say, /^Nothing more for now: my read on Anthropic leans sell/);
 });
 
 test('app: "how much should I buy" right after a read is about that stock, and uses the amount you said', async () => {
   const view = { symbol: 'ANT', name: 'Anthropic', lean: 'buy', score: 0.5, confidence: 50, reasons: ['2 analysts rating it a buy'], risk: { level: 'high', daily: 6.1, why: 'it usually moves about 6.1% a day' } };
-  const analysts = { maybeRefresh: async () => {}, view: s => s === 'ANT' ? view : null };
+  const nv = { ...view, symbol: 'NVDA', name: 'NVIDIA' };
+  const analysts = { maybeRefresh: async () => {}, view: s => s === 'ANT' ? view : s === 'NVDA' ? nv : null };
   const engine = { summary: () => ({ symbols: ['ANT', 'NVDA'], prices: {} }) };
   const server = createApp({ engine, root: '.', analysts }).listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
   const { port } = server.address();
   const post = async text => (await fetch(`http://127.0.0.1:${port}/api/advice`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ text }) })).json();
   try {
-    const a = (await post('how much anthropic should I buy')).say;
-    assert.match(a, /^I won't pick an amount for you, but here's how I'd think about Anthropic\. .*every \$100 in it swings about \$6/);
-    const b = (await post('i have 30 dollars in anthropic right now how much should i buy')).say;
-    assert.match(b, /your \$30 would swing about \$1\.83 on a normal day/); assert.notEqual(a, b);
-    assert.match((await post('how much should i buy')).say, /about Anthropic/, 'a follow-up without the name');
-    assert.match((await post('i have 200 dollars to invest, how much anthropic should i buy')).say, /\$200 would swing about \$12/);
+    assert.match((await post('how much anthropic should I buy')).say, /^How much money do you have to invest in total\? Then I'll give you a number\./);
+    assert.match((await post('500')).say, /^About \$75 more of Anthropic\. Rule: keep one high-risk stock to 15%|^About \$\d+ more of Anthropic\. Rule:/, 'your answer gets a number');
+    assert.match((await post('i have 30 dollars in anthropic right now how much should i buy')).say, /^About \$\d+ more of Anthropic\..*and you have \$30 in it/, 'remembers the $500 for this chat');
+    const b = (await post('i have 30 dollars in it and 1000 dollars total, how much should i buy')).say;
+    assert.match(b, /of your \$1,000 is/); assert.match(b, /you have \$30 in it/);
+    assert.match((await post('i have 200 dollars to invest, how much nvidia should i buy')).say, /of your \$200 is/);
     assert.deepEqual(await post('how much is the pizza'), { notAdvice: true });
   } finally { server.close(); }
 });

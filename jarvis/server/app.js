@@ -143,10 +143,27 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
   // "How much should I buy": sizing, not a verdict. A follow-up within a few minutes ("how much should I buy") is about
   // the stock you just asked about.
   const HOW_MUCH = /\bhow (much|many)\b.*\b(buy|sell|invest|put in|get|add)\b|\bhow (much|many)( (money|dollars|shares))? should i\b/i;
-  let lastAdvice = { sym: '', at: 0 };
+  const AMT = /\$\s?(\d[\d,]*(?:\.\d{1,2})?)|(\d[\d,]*(?:\.\d{1,2})?)\s?(?:dollars|bucks|usd)\b|^\W*(?:like |about |around |maybe )?(\d[\d,]*(?:\.\d{1,2})?)\W*$/gi;
+  // Dollar amounts you said: what's already in the stock, and what you invest in total. Kept only for this exchange.
+  function amounts(q, waitingForTotal) {
+    let held = null, total = null; const n = m => Number(String(m[1] || m[2] || m[3]).replace(/,/g, ''));
+    for (const m of q.matchAll(AMT)) {
+      const after = q.slice(m.index + m[0].length, m.index + m[0].length + 40).toLowerCase().replace(/^\s*(dollars|bucks|usd)\b/, '');
+      const before = q.slice(Math.max(0, m.index - 30), m.index).toLowerCase();
+      if (/^\W*(total|in total|in all|altogether|all together|overall|to (invest|spend|put in)|saved|in savings)\b/.test(after) || /\b(total|budget|in all|overall)\W*(is|of)?\W*$/.test(before)) total = n(m);
+      else if (/^\W*(in|of|into|worth)\b/.test(after) || /\balready\b/.test(after + before)) held = n(m);
+      else if (waitingForTotal) total = n(m);
+      else held = n(m);
+    }
+    if (held == null && total == null && waitingForTotal) { const m = /(\d[\d,]*(?:\.\d{1,2})?)/.exec(q); if (m) total = Number(m[1].replace(/,/g, '')); } // "what if I had 2000 total"
+    return { held, total };
+  }
+  let lastAdvice = { sym: '', at: 0, held: null, total: null, waiting: false };
   async function advice(q) {
     const syms = engine.summary().symbols || [];
-    const follow = lastAdvice.sym && Date.now() - lastAdvice.at < 5 * 60000 && (HOW_MUCH.test(q) || /^\W*(should i|so should i|what about|and)\b.*\b(buy|sell|hold|more)\b/i.test(q));
+    const recent = lastAdvice.sym && Date.now() - lastAdvice.at < 5 * 60000;
+    const answeringTotal = recent && /\d/.test(q) && (lastAdvice.waiting || /\b(what if|if i (had|have)|total|to invest|instead)\b/i.test(q)) && !/\b(timer|minutes?|seconds?|hours?|remind|volume|percent|degrees)\b/i.test(q);
+    const follow = recent && (HOW_MUCH.test(q) || answeringTotal || /^\W*(should i|so should i|what about|and)\b.*\b(buy|sell|hold|more)\b/i.test(q));
     if (!analysts || !(ADVICE.test(q) || HOW_MUCH.test(q) || follow)) return null;
     const named = /\b(stocks?|shares?|position|anthropic|nvidia|analysts?)\b/i.test(q) || syms.some(s => new RegExp(`\\b${s}\\b`, 'i').test(q));
     if (!named && !follow) return null; // "should I keep the lights on" isn't about stocks
@@ -154,12 +171,15 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     try { await analysts.maybeRefresh(engine.summary().prices || {}); } catch {}
     const v = analysts.view(sym);
     if (!v) return "I couldn't get analyst news just now, so I can't give you a read. Try again in a bit.";
-    lastAdvice = { sym, at: Date.now() };
-    if (HOW_MUCH.test(q) || /\bi (have|own|got|put) \$?\d/i.test(q)) {
-      const m = q.match(/\$\s?(\d+(?:\.\d{1,2})?)|(\d+(?:\.\d{1,2})?)\s?(?:dollars|bucks|usd)\b/i), amt = m ? Number(m[1] || m[2]) : null;
-      const isHeld = amt && /\b(have|own|got|holding|hold|put|in it|already)\b/i.test(q) && !/\bto (invest|spend|put in)\b/i.test(q);
-      return sizing(v, { held: isHeld ? amt : null, budget: amt && !isHeld ? amt : null });
+    const sameStock = recent && lastAdvice.sym === sym;
+    if (HOW_MUCH.test(q) || answeringTotal || /\bi (have|own|got|put) \$?\d/i.test(q)) {
+      const a = amounts(q, answeringTotal);
+      const held = a.held ?? (sameStock ? lastAdvice.held : null), total = a.total ?? (sameStock ? lastAdvice.total : null);
+      const r = sizing(v, { held: held || 0, total: answeringTotal && a.total == null && a.held != null && !/\b(in it|already)\b/i.test(q) ? a.held : total });
+      lastAdvice = { sym, at: Date.now(), held, total, waiting: r.need === 'total' };
+      return r.say;
     }
+    lastAdvice = { sym, at: Date.now(), held: null, total: null, waiting: false };
     return advise(v);
   }
   // Everyday questions: Jarvis's own replies first, then a free AI model on this computer, and Claude only as the last resort.

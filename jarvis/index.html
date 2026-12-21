@@ -2154,7 +2154,7 @@ body.music-min #player{display:none!important}
     if (/\b(performance|lite|lightweight|low power|battery saver) mode\b|\breduce (the )?lag\b|\buse less (of my )?(pc|computer|power)\b/.test(q)) { setPerf(true); return say("Performance mode is on. I dropped the animations and the glass blur, Claude's quick model answers instead of loading my free model, money idea and wish list hunts are paused, practice runs every 3 hours, and my browser's live picture updates less often. Everything still works. Say \"performance mode off\" to go back."); }
     // "Should I hold Anthropic?": Jarvis's read of analysts, news and the price trend, whoever you're talking to.
     if (!memoryAsk && ((/\b(should i|buy|sell|hold|keep|analysts?|how much|how many)\b/.test(q) && /\b(stocks?|shares?|anthropic|nvidia|ant|nvda|analysts?)\b/.test(q))
-      || (Date.now() - adviceAt < 5 * 60000 && /\b(how much|how many|should i|buy|sell|hold|more)\b/.test(q)))) { // a follow-up to the stock read just given
+      || (Date.now() - adviceAt < 5 * 60000 && (/\b(how much|how many|should i|buy|sell|hold|more)\b/.test(q) || /\d/.test(q))))) { // a follow-up to the stock read just given, or your answer to how much you invest
       try { const j = await (await fetch('/api/advice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw }) })).json(); if (j.say) { adviceAt = Date.now(); return say(j.say); } } catch {}
     }
     if (/^\W*((open|show|pull up)( me)?( my| the)? chess( app)?|(let'?s |i wanna |i want to )?play (some )?chess( with me)?|chess)\W*$/.test(q)) return openChess();
