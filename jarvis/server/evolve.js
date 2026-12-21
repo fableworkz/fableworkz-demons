@@ -17,6 +17,29 @@ export const NEW_SEEDS = [
   { kind: 'orb', mode: 'break', fast: 15, slow: 90, threshold: 0, eod: true },
   { kind: 'rsi2', fast: 5, slow: 200, threshold: 10, eod: true, stop: 0.02 },
 ];
+export const KIND_CAP = 0.4;
+
+// Once, for a population where one kind took over (all momentum, say): bots over the cap are swapped for one of each
+// other kind, and momentum bots get the bigger gap and slower average. Returns the bots that joined.
+export function rebalance(state, cash, now) {
+  const cap = Math.max(2, Math.floor(state.variants.length * KIND_CAP)), count = {};
+  for (const v of state.variants) count[v.kind] = (count[v.kind] || 0) + 1;
+  for (const v of state.variants) if (v.kind === 'momentum') { v.threshold = Math.max(0.001, v.threshold); v.slow = Math.max(20, v.slow); v.fast = Math.min(Math.max(3, v.fast), v.slow - 4); }
+  const pool = [...NEW_SEEDS.filter(x => x.kind === 'orb'), ...NEW_SEEDS.filter(x => x.kind !== 'orb'), { kind: 'meanrev', fast: 1, slow: 30, threshold: 2 }], joined = [];
+  for (const [kind, n] of Object.entries(count)) {
+    let extra = n - cap; if (extra <= 0) continue;
+    const ranked = rank(state.variants.filter(v => v.kind === kind), state.portfolios, state.prices || {}, now, 0, 0).reverse(); // worst first
+    for (const r of ranked) {
+      if (extra-- <= 0) break;
+      const others = pool.filter(s => s.kind !== kind), low = Math.min(...others.map(s => count[s.kind] || 0));
+      const seed = others.find(s => (count[s.kind] || 0) === low) || pool[0]; // the kind with the fewest bots, the opening range first
+      const v = { id: newId(), generation: 0, ...seed }; count[seed.kind] = (count[seed.kind] || 0) + 1; count[kind]--;
+      state.variants = state.variants.filter(x => x.id !== r.v.id).concat(v); delete state.portfolios[r.v.id]; state.portfolios[v.id] = newPortfolio(cash, now); joined.push(v);
+    }
+  }
+  return joined;
+}
+
 // For the strategy lab: every published approach, in its common settings.
 export const LAB_SEEDS = [
   { kind: 'orb', mode: 'candle', fast: 5, slow: 30, threshold: 0, eod: true },
@@ -71,8 +94,9 @@ export function mutate(parent, rand = Math.random) {
     child.fast = Math.round(clamp(j(parent.fast, 0.3), 3, 15));
     child.threshold = clamp(j(parent.threshold, 0.3), 3, 25);
   } else if (child.kind === 'momentum') {
-    child.fast = Math.round(clamp(j(parent.fast, 0.3), 2, child.slow - 2));
-    child.threshold = clamp(j(parent.threshold, 0.4), 0.0001, 0.02);
+    child.slow = Math.max(20, child.slow); // tiny averages flip back and forth all day, and costs eat every flip
+    child.fast = Math.round(clamp(j(parent.fast, 0.3), 3, child.slow - 4));
+    child.threshold = clamp(j(parent.threshold, 0.4), 0.001, 0.02);
   } else if (child.kind === 'rsi') {
     child.slow = Math.round(clamp(j(parent.slow, 0.3), 5, 40));
     child.threshold = clamp(j(parent.threshold, 0.25), 8, 35);
@@ -120,8 +144,14 @@ export function evolve(state, prices, now, cfg, rand = Math.random) {
   const keep = Math.ceil(ranked.length / 2);
   const losers = ranked.slice(keep);
   const born = [];
+  // No kind may take over: at most KIND_CAP of the bots share one kind, so the other approaches keep being tested.
+  const cap = Math.max(2, Math.floor(state.variants.length * KIND_CAP));
+  const count = {}; for (const r of ranked.slice(0, keep)) count[r.v.kind] = (count[r.v.kind] || 0) + 1;
+  for (const v of state.variants) if (!ranked.some(r => r.v.id === v.id)) count[v.kind] = (count[v.kind] || 0) + 1; // the too-new ones stay too
   for (let i = 0; i < losers.length; i++) {
-    const parent = ranked[i % keep].v;
+    let parent = ranked[i % keep].v;
+    if ((count[parent.kind] || 0) >= cap) { const alt = ranked.slice(0, keep).map(r => r.v).find(v => (count[v.kind] || 0) < cap); parent = alt || { ...NEW_SEEDS[i % NEW_SEEDS.length], id: 'seed', generation: 0 }; }
+    count[parent.kind] = (count[parent.kind] || 0) + 1;
     const child = mutate(parent, rand);
     born.push(child);
     delete state.portfolios[losers[i].v.id];

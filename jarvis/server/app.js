@@ -241,6 +241,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     if (LAG.test(q)) { const t = lagReport(); lastSay = t; return { say: t, from: 'jarvis' }; }
     if (USAGE.test(q)) { const t = usageReport(); lastSay = t; return { say: t, from: 'jarvis' }; }
     if (TOOK.test(q)) { const t = took(); lastSay = t; return { say: t, from: 'jarvis' }; }
+    if (/\bwhy (are|aren'?t|arent|is|isn'?t|do|don'?t)( most| all| the| my)*( practice| trading)? bots?( not)? (buying|trading|doing anything)\b|\bbots? (aren'?t|are not|not|never) (buying|trading)\b/i.test(q) && engine.whyNoBuys) { const t = engine.whyNoBuys(); lastSay = t; return { say: t, from: 'jarvis' }; }
     // The strategy lab: "find the best trading bot", "test the trading strategies", "strategy lab results".
     const LAB = /\b(strategy lab|test (the |all the |my )?(trading )?(strategies|bots)|find (me )?the best (trading )?(bot|strategy)|which (trading )?(bot|strategy) is (the )?best|best trading (bot|strategy)|backtest)\b/i;
     if (LAB.test(q) && engine.lab) {

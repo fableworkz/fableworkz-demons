@@ -6,7 +6,7 @@
 import { signal, describe, KIND_NAMES } from './strategy.js';
 import { newPortfolio, value, track } from './paper.js';
 import { trade } from './learn.js';
-import { LAB_SEEDS, rank } from './evolve.js';
+import { LAB_SEEDS, rank, mutate } from './evolve.js';
 
 const LOOKBACK = 260;
 const clone = v => ({ ...JSON.parse(JSON.stringify(v)), lessons: {}, orb: {} });
@@ -39,7 +39,7 @@ export function runLab(history, strategies, { cash = 10000, costBps = 5 } = {}) 
     const gw = wins.reduce((a, b) => a + b, 0), gl = -losses.reduce((a, b) => a + b, 0);
     const ret = (value(pf, prices) / cash - 1) * 100;
     return {
-      name: describe(v), kind: v.kind, type: KIND_NAMES[v.kind] || v.kind, published: !!v.published,
+      name: describe(v), kind: v.kind, type: KIND_NAMES[v.kind] || v.kind, published: !!v.published, tuned: !!v.tuned,
       returnPct: +ret.toFixed(2), vsHold: +(ret - hold.returnPct).toFixed(2), maxDD: +((pf.maxDD || 0) * 100).toFixed(2),
       trades: pf.trades, roundTrips: res.length, winRate: res.length ? Math.round(wins.length / res.length * 100) : null,
       avgWin: avg(wins) != null ? +avg(wins).toFixed(2) : null, avgLoss: avg(losses) != null ? +avg(losses).toFixed(2) : null,
@@ -52,7 +52,13 @@ export function runLab(history, strategies, { cash = 10000, costBps = 5 } = {}) 
 }
 
 // The usual line-up: the published approaches plus your current best few bots.
-export function labLineup(state, top = 5) {
+// Each night the lab also tries two nearby settings of the last winner, so the bots keep improving without
+// betting everything on one stretch of days.
+export function labLineup(state, top = 5, rand = Math.random) {
+  const near = state.lab && state.lab.best ? [0, 1].map(() => ({ ...mutate({ ...state.lab.best, id: 'b', generation: 0, lessons: {} }, rand), id: 'lab-near-' + Math.floor(rand() * 1e6), tuned: true, published: false })) : [];
+  return [...baseLineup(state, top), ...near];
+}
+function baseLineup(state, top) {
   const best = state.portfolios ? rank(state.variants || [], state.portfolios, state.prices || {}, Date.now(), 0, 0).map(r => r.v) : [...(state.variants || [])];
   return [...LAB_SEEDS.map(s => ({ ...s, id: 'lab-' + s.kind + '-' + s.fast + '-' + (s.mode || s.slow), published: true })), ...best.slice(0, top)];
 }
@@ -62,7 +68,7 @@ export function labSay(r) {
   if (!r || !r.rows || !r.rows.length) return "I couldn't get past prices to test the strategies on. Check the trading keys and the internet, then try again.";
   const best = r.rows[0], beat = r.rows.filter(x => x.vsHold > 0 && x.roundTrips >= 3);
   const pct = n => `${n >= 0 ? 'up' : 'down'} ${Math.abs(n).toFixed(1)}%`;
-  const line = x => `${x.type}${x.published ? '' : ' (one of your bots)'}: ${pct(x.returnPct)}, wins ${x.winRate ?? 0}% of ${x.roundTrips} trades, worst drop ${x.maxDD.toFixed(1)}%`;
+  const line = x => `${x.type}${x.published ? '' : x.tuned ? ' (a new setting)' : ' (one of your bots)'}: ${pct(x.returnPct)}, wins ${x.winRate ?? 0}% of ${x.roundTrips} trades, worst drop ${x.maxDD.toFixed(1)}%`;
   let s = `I tested ${r.rows.length} strategies on the last ${r.days} trading days of ${r.symbols.join(' and ')}, all with the same pretend $10,000 and the same costs. Just buying and holding was ${pct(r.hold.returnPct)}. `;
   s += `Best overall: ${line(best)}. `;
   s += beat.length ? `${beat.length} of them beat simply holding, led by ${beat[0].type}. ` : 'None of them beat simply holding over this stretch, which is common for day-trading rules once costs are counted. ';

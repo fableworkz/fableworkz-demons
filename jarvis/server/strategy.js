@@ -72,6 +72,7 @@ function nyParts(t) {
   return m;
 }
 export const minutesIntoSession = t => nyParts(t).min;
+export const nyDay = t => nyParts(t).day;
 
 // Returns 'buy', 'sell' or 'hold'. ctx: { t, sym } (the time and the stock), needed by the intraday kinds.
 export function signal(variant, closes, ctx = {}) {

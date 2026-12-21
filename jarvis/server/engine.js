@@ -14,6 +14,7 @@ import { KIND_NAMES } from './strategy.js';
 import { trade, avoids, context, learned, lessonText } from './learn.js';
 import { startDay, buildReport, dayKey } from './report.js';
 import { runLab, labLineup } from './lab.js';
+import { rebalance } from './evolve.js';
 import { newInvest, investTick, investSummary } from './invest.js';
 import { pickStocks } from './picker.js';
 import { advise } from './analysts.js';
@@ -57,6 +58,8 @@ export function initialState(cfg, now) {
   return { variants, portfolios, proposals: [], prices: {}, ticks: 0, log: [], lastSignals: {}, invest: newInvest(cfg, now) };
 }
 
+const clean = v => { if (!v) return null; const { id, published, tuned, lessons, orb, fromLab, generation, parent, ...rest } = v; return rest; };
+
 export class Engine {
   constructor({ broker, cfg, state, save = () => {}, now = () => Date.now(), analysts = null, busy = () => false }) {
     Object.assign(this, { broker, cfg, state, save, now, analysts, busy });
@@ -65,6 +68,12 @@ export class Engine {
       const added = addMissingKinds(state, newPortfolio, cfg.paperCash, now());
       if (added.length) this.note(`New kinds of practice bots joined: ${added.map(v => describe(v)).join('; ')}.`);
       state.committee ||= { pf: newPortfolio(cfg.paperCash, now()), lessons: {}, votes: {} };
+      if (!state.retuned) { // once: no kind takes over, momentum trades less often, old lessons fade
+        const joined = rebalance(state, cfg.paperCash, now());
+        for (const v of state.variants) for (const l of Object.values(v.lessons || {})) if (!l.t) l.t = 0;
+        state.retuned = now();
+        if (joined.length) this.note(`Rebalanced the practice bots: ${joined.length} of the bots of one kind made way for other approaches.`);
+      }
       if (state.watchlist && state.watchlist.length && analysts && analysts.setSymbols) analysts.setSymbols([...cfg.symbols, ...state.watchlist]);
     }
   }
@@ -109,6 +118,7 @@ export class Engine {
     await this.maybePick(now, held);
     const syms = this.universe(held);
     const closes = await this.broker.closes(syms.includes(BENCH) ? syms : [...syms, BENCH]); // the S&P 500 too, for the recap and scorecard
+    this.lastBars = Math.min(...cfg.symbols.map(s => (closes[s] || []).length));
     for (const sym of [...syms, BENCH]) {
       const c = closes[sym];
       if (c && c.length) state.prices[sym] = c[c.length - 1];
@@ -165,7 +175,7 @@ export class Engine {
         state.lastSignals[sym] = sig;
         // The leader's lessons apply to you too: no buy in a setup it has learned loses money.
         if (sig === 'buy' && !held[sym]) {
-          if (avoids(champ, context(c, now)) || !this.gate(sym, 'buy', state.prices[sym], null) || (!this.mine(sym, held) && !(state.prices[sym] >= 5))) state.day.skippedProposals++;
+          if (avoids(champ, context(c, now), now) || !this.gate(sym, 'buy', state.prices[sym], null) || (!this.mine(sym, held) && !(state.prices[sym] >= 5))) state.day.skippedProposals++;
           else if (auto) await this.autoTrade(sym, 'buy', champ, now, held);
           else this.propose(sym, 'buy', champ, now);
         }
@@ -527,10 +537,57 @@ export class Engine {
     if (!this.broker.history) throw new Error('no price history');
     const history = await this.broker.history(cfg.symbols, days);
     const r = runLab(history, labLineup(state), { cash: cfg.paperCash || 10000, costBps: cfg.costBps });
-    state.lab = { at: now, days: r.days, symbols: r.symbols, hold: r.hold, rows: r.rows.slice(0, 14).map(x => ({ ...x, variant: undefined })) };
+    const adopted = this.adopt(r, now);
+    const bestKept = r.rows.find(x => (x.published || x.tuned) && x.roundTrips >= 5 && x.vsHold > 0) || null;
+    state.lab = { at: now, days: r.days, symbols: r.symbols, hold: r.hold, adopted, best: bestKept ? clean(bestKept.variant) : (state.lab && state.lab.best) || null, rows: r.rows.slice(0, 16).map(x => ({ ...x, variant: undefined })) };
     if (r.rows.length) this.note(`Strategy lab: ${r.rows.length} strategies over ${r.days} trading days. Best: ${r.rows[0].name}, ${r.rows[0].returnPct}% (holding: ${r.hold.returnPct}%).`);
     this.save(state);
     return r;
+  }
+
+  // What the lab found goes to work: up to two approaches that beat simply holding (with at least 5 trades) join the
+  // live practice bots, each taking the place of the weakest bot. Only if no live bot already uses those settings.
+  adopt(r, now = this.now()) {
+    const { state, cfg } = this, out = [];
+    const wins = (r.rows || []).filter(x => (x.published || x.tuned) && x.roundTrips >= 5 && x.vsHold > 0).slice(0, 2);
+    for (const w of wins) {
+      const p = clean(w.variant), same = v => v.kind === p.kind && v.fast === p.fast && v.slow === p.slow && (v.mode || '') === (p.mode || '') && Math.abs((v.threshold || 0) - (p.threshold || 0)) < 1e-9;
+      if (state.variants.some(same)) continue;
+      const worst = rank(state.variants, state.portfolios, state.prices || {}, now, 0, 0).filter(x => !x.v.fromLab || x.v.kind !== p.kind).pop();
+      const v = { ...p, id: `v${now.toString(36)}${out.length}l`, generation: 0, fromLab: now, lessons: {} };
+      if (worst && state.variants.length >= 12) { state.variants = state.variants.filter(x => x.id !== worst.v.id); delete state.portfolios[worst.v.id]; }
+      state.variants.push(v); state.portfolios[v.id] = newPortfolio(cfg.paperCash, now); out.push(describe(v));
+    }
+    if (out.length) this.note(`From the strategy lab, joined the practice bots: ${out.join('; ')}.`);
+    return out;
+  }
+
+  // Why the bots are or aren't buying today, in plain words ("why aren't the bots buying").
+  whyNoBuys(now = this.now()) {
+    const { state, cfg } = this, day = dayKey(now), syms = [...new Set([...cfg.symbols, ...(state.watchlist || [])])];
+    if (state.marketOpen === false) return "The market is closed, so the practice bots aren't trading right now. They start again when it opens.";
+    const c = { quiet: [], lesson: [], analysts: [], holding: [], bought: [], late: [], warming: [] };
+    for (const v of state.variants || []) {
+      const pf = state.portfolios[v.id] || {}, w = pf.why && pf.why.day === day ? pf.why : null;
+      const name = describe(v);
+      if (w && w.bought) c.bought.push(name);
+      else if (Object.keys(pf.positions || {}).length) c.holding.push(name);
+      else if (v.kind === 'orb' && Object.values(v.orb || {}).some(r => r && r.day === day && r.late)) c.late.push(name);
+      else if (w && w.lesson && w.lesson >= w.analysts) c.lesson.push(name);
+      else if (w && w.analysts) c.analysts.push(name);
+      else if (v.kind === 'rsi2' && syms.every(s => !(state.trail && state.trail[s]) || true) && (v.slow || 0) > 150 && (this.lastBars || 0) < v.slow) c.warming.push(name);
+      else c.quiet.push(name);
+    }
+    const n = (state.variants || []).length, parts = [];
+    if (c.bought.length) parts.push(`${c.bought.length} bought something today`);
+    if (c.holding.length) parts.push(`${c.holding.length} already hold a stock and are waiting to sell`);
+    if (c.quiet.length) parts.push(`${c.quiet.length} haven't seen their buy signal yet: their rules wait for a clear trend, a big stretch or a sharp dip, and on a calm morning that can take hours`);
+    if (c.lesson.length) parts.push(`${c.lesson.length} wanted to buy but skipped setups they learned lose money (lessons now fade after a week, and they try a skipped setup every 4th time)`);
+    if (c.analysts.length) parts.push(`${c.analysts.length} wanted to buy but the news and analyst check said no`);
+    if (c.late.length) parts.push(`the opening range bot started after the first minutes, so it sits out today`);
+    if (c.warming.length) parts.push(`the dip buyer needs ${c.warming.length > 1 ? 'their' : 'its'} long average first, about ${Math.max(...(state.variants || []).filter(v => v.kind === 'rsi2').map(v => v.slow))} minutes of prices`);
+    const blocked = (cfg.symbols || []).filter(s => !this.gate(s, 'buy', state.prices[s], null));
+    return `Of my ${n} practice bots today: ${parts.join('; ')}.` + (blocked.length ? ` Right now the news and analyst check blocks new buys of ${blocked.join(' and ')}.` : '');
   }
 
   summary() {
