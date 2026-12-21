@@ -75,7 +75,7 @@ export async function runBig({ broker, symbols = BIG_STOCKS, days = 252, testSha
     try { await onSave(st); } catch {}
   }
   const { from, cut, to } = st;
-  const rows = grid.map(v => ({ id: v.id, family: v.family, name: describe(v), type: KIND_NAMES[v.kind] || v.kind, pick: sumUp(pick[v.id] || []), test: sumUp(test[v.id] || []) }))
+  const rows = grid.map(v => { const { id, family, ...cfg } = v; return { id, family, cfg, name: describe(v), type: KIND_NAMES[v.kind] || v.kind, pick: sumUp(pick[v.id] || []), test: sumUp(test[v.id] || []) }; })
     .filter(r => r.test).sort((a, b) => b.test.avgVsHold - a.test.avgVsHold);
   // Each family's choice, made on the older data only, then judged on the recent months.
   const chosen = [];

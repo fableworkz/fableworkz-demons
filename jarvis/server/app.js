@@ -224,7 +224,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     runBig({ broker: engine.broker, symbols, days: 252, cash: engine.cfg.paperCash || 10000, costBps: engine.cfg.costBps, liveBest, resume, signal: bigStop.signal,
       onSave: s => writeJson(bigFile, { ...s, savedAt: Date.now() }),
       onProgress: (i, n, sym) => { bigRun = { i, n, sym }; progress.set('biglab', { label: 'Big strategy test', done: i, total: n, what: sym }); } })
-      .then(r => { dropFile(bigFile); st.labBig = { ...r, rows: r.rows.slice(0, 24) }; engine.save(st); engine.update('lab', bigSay(r)); progress.end('biglab', 'Done'); })
+      .then(r => { dropFile(bigFile); st.labBig = { ...r, rows: r.rows.slice(0, 24) }; let tuned = null; try { tuned = engine.tuneFromBig ? engine.tuneFromBig(st.labBig) : null; } catch {} engine.save(st); engine.update('lab', bigSay(r) + (tuned ? ' ' + tuned : '')); progress.end('biglab', 'Done'); })
       .catch(e => {
         if (/stopped/.test(e.message)) { dropFile(bigFile); progress.end('biglab', 'Stopped'); return; }
         engine.update('lab', `The big test stopped: ${e.message}. Say "run the big test" to carry on from where it got to.`); progress.end('biglab', 'Stopped');

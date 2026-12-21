@@ -8,13 +8,14 @@ import { signal, describe } from './strategy.js';
 import { newPortfolio, returnPct, value, track } from './paper.js';
 import { scorecard, BENCH } from './scorecard.js';
 import { checkStock, QUIET } from './autoalerts.js';
-import { seedVariants, evolve, champion, rank, addMissingKinds } from './evolve.js';
+import { seedVariants, evolve, champion, rank, addMissingKinds, KIND_CAP, NEW_SEEDS } from './evolve.js';
 import { committeeVote, COMMITTEE } from './committee.js';
 import { KIND_NAMES } from './strategy.js';
 import { trade, avoids, context, learned, lessonText } from './learn.js';
 import { startDay, buildReport, dayKey } from './report.js';
 import { labLineup } from './lab.js';
 import { runLabOffThread } from './labpool.js';
+import { bigGrid } from './biglab.js';
 import { rebalance } from './evolve.js';
 import { newInvest, investTick, investSummary } from './invest.js';
 import { pickStocks } from './picker.js';
@@ -76,6 +77,7 @@ export class Engine {
         if (w) { Object.assign(w, { tf: 5, fast: 6, slow: 24, threshold: 0.003, eod: true, filter: 'daily', lessons: {} }); state.portfolios[w.id] = newPortfolio(cfg.paperCash, now()); }
         state.retuned2 = now();
       }
+      if (state.labBig && state.labBig.at && !(state.bigTunedAt >= state.labBig.at)) { try { this.tuneFromBig(state.labBig, now()); } catch {} }
       if (!state.retuned) { // once: no kind takes over, momentum trades less often, old lessons fade
         const joined = rebalance(state, cfg.paperCash, now());
         for (const v of state.variants) for (const l of Object.values(v.lessons || {})) if (!l.t) l.t = 0;
@@ -565,6 +567,62 @@ export class Engine {
     if (r.rows.length) this.note(`Strategy lab: ${r.rows.length} strategies over ${r.days} trading days. Best: ${r.rows[0].name}, ${r.rows[0].returnPct}% (holding: ${r.hold.returnPct}%).`);
     this.save(state);
     return r;
+  }
+
+  // The big test's lessons go to work (once per big test). Judged only on the months each setting never saw:
+  //  - a family that beat holding on average and on at least half the stocks (with 5+ trades) gets more bots: each of
+  //    its settings that beat holding joins, up to the cap of bots per kind;
+  //  - a family that lost to holding keeps only its best live bot, so it's still watched but stops taking room;
+  //  - kinds the big test didn't cover are left alone (the nightly lab and the daily shuffle judge those).
+  // Fresh pretend money for each bot that joins. Returns what changed, in plain words, or null if nothing did.
+  tuneFromBig(big, now = this.now()) {
+    const { state, cfg } = this;
+    if (!big || !Array.isArray(big.rows) || !big.rows.length || !Array.isArray(big.chosen)) return null;
+    state.bigTunedAt = big.at || now;
+    const fixed = Object.fromEntries(bigGrid([]).map(v => { const { id, family, ...c } = v; return [id, c]; }));
+    const cfgOf = r => r.cfg || fixed[r.id] || null;
+    const FAMILY = { 'Opening range': v => v.kind === 'orb', 'RSI(2) daily': v => v.kind === 'rsi2' && v.tf === 'day', 'Trend': v => v.kind === 'momentum' && v.tf > 1 };
+    const fam = c => c.family in FAMILY;
+    const winners = big.chosen.filter(c => fam(c) && c.test && c.test.avgVsHold > 0 && c.test.beatShare >= 50 && c.test.trades >= 5).map(c => c.family);
+    const losers = big.chosen.filter(c => fam(c) && c.test && c.test.avgVsHold < 0).map(c => c.family);
+    if (!winners.length && !losers.length) return null;
+    const same = (a, b) => a.kind === b.kind && a.fast === b.fast && a.slow === b.slow && (a.mode || '') === (b.mode || '') && (a.tf || 1) === (b.tf || 1) && (a.filter || '') === (b.filter || '') && Math.abs((a.threshold || 0) - (b.threshold || 0)) < 1e-9;
+    const ranked = () => rank(state.variants, state.portfolios, state.prices || {}, now, 0, 0).map(x => x.v);
+    const drop = v => { state.variants = state.variants.filter(x => x.id !== v.id); delete state.portfolios[v.id]; };
+    const cut = [], joined = [];
+    // Losers keep their best live bot only.
+    for (const f of losers) {
+      const mine = ranked().filter(FAMILY[f]);
+      for (const v of mine.slice(1)) { drop(v); cut.push({ f, v }); }
+    }
+    // Winners: each of their settings that beat holding on the unseen months, best first, up to the cap per kind.
+    const cap = Math.max(2, Math.floor(Math.max(state.variants.length + cut.length, 12) * KIND_CAP));
+    let room = cut.length;
+    for (const f of winners) {
+      const settings = big.rows.filter(r => r.family === f && r.test && r.test.avgVsHold > 0).sort((a, b) => b.test.avgVsHold - a.test.avgVsHold).map(cfgOf).filter(Boolean);
+      for (const s of settings) {
+        if (state.variants.some(v => same(v, s))) continue;
+        if (state.variants.filter(v => v.kind === s.kind).length >= cap) break;
+        if (room <= 0) { // no room left from the losers: the weakest bot of a kind the big test didn't favour makes way
+          const count = {}; for (const v of state.variants) count[v.kind] = (count[v.kind] || 0) + 1;
+          const w = ranked().reverse().find(v => !winners.some(g => FAMILY[g](v)) && count[v.kind] > 1);
+          if (!w || joined.length >= 3) break;
+          drop(w); cut.push({ f: null, v: w });
+        } else room--;
+        const v = { ...s, id: `v${now.toString(36)}${joined.length}b`, generation: 0, fromBig: now, lessons: {} };
+        state.variants.push(v); state.portfolios[v.id] = newPortfolio(cfg.paperCash, now); joined.push(v);
+      }
+    }
+    // Room left over (losers cut, no winner setting to add): the shuffle's usual seeds fill it, so the bot count stays.
+    while (room-- > 0) { const s = NEW_SEEDS.find(x => !winners.length || winners.some(g => FAMILY[g](x))) || NEW_SEEDS[0]; const v = { ...s, id: `v${now.toString(36)}${joined.length}b`, generation: 0, fromBig: now, lessons: {} }; state.variants.push(v); state.portfolios[v.id] = newPortfolio(cfg.paperCash, now); joined.push(v); }
+    const parts = [];
+    if (joined.length) parts.push(`added ${joined.length} bot${joined.length === 1 ? '' : 's'} (${joined.map(v => describe(v)).join('; ')})`);
+    for (const f of losers) { const n = cut.filter(c => c.f === f).length; if (n) parts.push(`cut ${f.toLowerCase()} from ${n + 1} bots to 1, because it fell behind holding on the unseen months`); }
+    const other = cut.filter(c => !c.f).length; if (other) parts.push(`${other} weaker bot${other === 1 ? '' : 's'} made room`);
+    const text = parts.length ? `Tuned the practice bots from the big test: ${parts.join('; ')}. Practice money only.` : null;
+    if (text) this.note(text);
+    this.save(state);
+    return text;
   }
 
   // What the lab found goes to work: up to two approaches that beat simply holding (with at least 5 trades) join the
