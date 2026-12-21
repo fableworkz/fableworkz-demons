@@ -3083,21 +3083,18 @@ body.music-min #player{display:none!important}
     try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 8 }, audio: false, monitorTypeSurfaces: 'include', surfaceSwitching: 'exclude', selfBrowserSurface: 'exclude' }); }
     catch { return say("Okay, I won't follow your screen. Say match my screen whenever you want it."); }
     const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.srcObject = stream; try { await v.play(); } catch {}
-    const c = document.createElement('canvas'); c.width = 32; c.height = 18; const x = c.getContext('2d', { willReadFrequently: true });
+    const c = document.createElement('canvas'); c.width = 48; c.height = 27; const x = c.getContext('2d', { willReadFrequently: true });
+    const follow = lightFollower();
     // A worker keeps time, because Chrome slows a page's own timers to once a minute while you're in a game.
-    let tick; try { tick = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 350)'], { type: 'text/javascript' }))); } catch { tick = null; }
+    let tick; try { tick = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 250)'], { type: 'text/javascript' }))); } catch { tick = null; }
     let last = '';
     const sample = () => {
       if (!v.videoWidth) return;
-      try { x.drawImage(v, 0, 0, 32, 18); } catch { return; }
-      const d = x.getImageData(0, 0, 32, 18).data; let r = 0, g = 0, b = 0, w = 0, lum = 0;
-      for (let i = 0; i < d.length; i += 4) { const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]), k = 0.1 + (mx ? (mx - mn) / mx : 0) * mx / 255; r += d[i] * k; g += d[i + 1] * k; b += d[i + 2] * k; w += k; lum += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255; }
-      if (!w) return;
-      const rgb = vivid([r / w, g / w, b / w].map(Math.round)), bright = Math.round(Math.max(15, Math.min(100, 20 + lum / (d.length / 4) * 130)));
-      const key = rgb.map(v2 => v2 >> 4).join(',') + '|' + (bright >> 3); if (key === last) return; last = key; // only send real changes
-      lightsMusic({ rgb, brightness: bright, fadeMs: 300 });
+      try { x.drawImage(v, 0, 0, 48, 27); } catch { return; }
+      const out = follow(frameColour(x.getImageData(0, 0, 48, 27).data, 48, 27)); // only real changes, smoothed
+      if (out) lightsMusic(out);
     };
-    const timer = tick ? null : setInterval(sample, 350);
+    const timer = tick ? null : setInterval(sample, 250);
     if (tick) tick.onmessage = sample;
     screenSync = { stream, timer, tick };
     stream.getVideoTracks()[0].addEventListener('ended', () => stopScreenLights(true));
@@ -4439,7 +4436,7 @@ body.music-min #player{display:none!important}
   function closeVideo() {
     if (!videoOn) return;
     videoOn = false; try { if (ytPlayer) ytPlayer.stopVideo(); } catch {}
-    stopVideoLights();
+    stopVideoLights('closing'); // keeps the shared tab a while, so the next video follows the picture at once
     $('stVideo').hidden = true; pageBody.classList.remove('video-on'); stageSong = null;
     updateStage(music);
   }
@@ -4512,6 +4509,58 @@ body.music-min #player{display:none!important}
     return [...bins.values()].sort((a, b) => b.w - a.w).slice(0, n).map(o => vivid([o.r / o.w, o.g / o.w, o.b / o.w].map(Math.round)));
   }
   window.jarvisPalette = paletteOf;
+
+  // ---- Reading a picture for the lights (videos and "match my screen") ----
+  // Looks at a tiny copy of the frame: skips black bars, ignores black and grey pixels, and picks the strongest colour
+  // family instead of averaging everything (an average of red and blue is a muddy purple-grey). The colour gets a little
+  // extra saturation, and the brightness follows the scene: dark scenes dim the room, bright ones light it up.
+  // A grey or black-and-white scene gives a soft warm white.
+  function frameColour(d, W, H) {
+    const px = (x, y) => (y * W + x) * 4, mxAt = i => Math.max(d[i], d[i + 1], d[i + 2]);
+    const rowDark = y => { let t = 0; for (let x = 0; x < W; x++) t += mxAt(px(x, y)); return t / W < 20; };
+    let top = 0, bot = H - 1; while (top < H / 3 && rowDark(top)) top++; while (bot > H * 2 / 3 && rowDark(bot)) bot--;
+    const colDark = x => { let t = 0; for (let y = top; y <= bot; y++) t += mxAt(px(x, y)); return t / (bot - top + 1) < 20; };
+    let left = 0, right = W - 1; while (left < W / 3 && colDark(left)) left++; while (right > W * 2 / 3 && colDark(right)) right--;
+    const bins = Array.from({ length: 12 }, () => ({ w: 0, r: 0, g: 0, b: 0 }));
+    let n = 0, lum = 0, cw = 0;
+    for (let y = top; y <= bot; y++) for (let x = left; x <= right; x++) {
+      const i = px(x, y), r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      n++; lum += (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+      if (mx < 28) continue;
+      const sat = (mx - mn) / mx; if (sat < 0.2) continue;
+      const h = Math.round((Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b) + Math.PI) / (2 * Math.PI) * 12) % 12;
+      const w = sat * sat * mx / 255, o = bins[h]; o.w += w; o.r += r * w; o.g += g * w; o.b += b * w; cw += w;
+    }
+    const avgLum = n ? lum / n : 0, bright = Math.round(Math.max(10, Math.min(100, 12 + avgLum * 150)));
+    let best = -1, bestW = 0;
+    for (let h = 0; h < 12; h++) { const w = bins[h].w + 0.5 * (bins[(h + 11) % 12].w + bins[(h + 1) % 12].w); if (w > bestW) { bestW = w; best = h; } }
+    if (best < 0 || cw < n * 0.02) return { rgb: [255, 196, 140], bright: Math.min(bright, 70), neutral: true, box: [left, top, right, bot] };
+    let r = 0, g = 0, b = 0, w = 0;
+    for (const [h, k] of [[best, 1], [(best + 11) % 12, 0.5], [(best + 1) % 12, 0.5]]) { const o = bins[h]; r += o.r * k; g += o.g * k; b += o.b * k; w += o.w * k; }
+    return { rgb: saturate(vivid([r / w, g / w, b / w].map(Math.round)), 1.3), bright, box: [left, top, right, bot] };
+  }
+  function saturate(rgb, k) {
+    const mx = Math.max(...rgb), mn = Math.min(...rgb); if (mx === mn) return rgb;
+    const s0 = (mx - mn) / mx, s1 = Math.min(1, s0 * k), f = s1 / s0;
+    return rgb.map(c => Math.max(0, Math.round(mx - (mx - c) * f)));
+  }
+  // Smooths what the lights get: small drifts glide (no flicker), a scene cut jumps at once. Sends only real changes,
+  // at most about three a second, so the Bluetooth connection keeps up.
+  function lightFollower() {
+    let cur = null, curB = 0, lastSent = 0, lastKey = '';
+    return (fc, now = Date.now()) => {
+      if (!cur) { cur = fc.rgb.slice(); curB = fc.bright; }
+      const dist = Math.hypot(fc.rgb[0] - cur[0], fc.rgb[1] - cur[1], fc.rgb[2] - cur[2]) / 441, cut = dist > 0.35 || Math.abs(fc.bright - curB) > 35;
+      const a = cut ? 1 : 0.45;
+      cur = cur.map((v, i) => v + (fc.rgb[i] - v) * a); curB += (fc.bright - curB) * a;
+      const rgb = cur.map(Math.round), brightness = Math.round(curB), key = rgb.map(v => v >> 3).join(',') + '|' + (brightness >> 2);
+      if (key === lastKey) return null;
+      if (!cut && now - lastSent < 300) return null;
+      lastKey = key; lastSent = now;
+      return { rgb, brightness, fadeMs: cut ? 200 : 450 };
+    };
+  }
+  window.jarvisFrameColour = frameColour; window.jarvisLightFollower = lightFollower;
   function videoLights(id) {
     stopVideoLights(true);
     if (!lightSync || !/^[\w-]{11}$/.test(id || '')) return;
@@ -4519,13 +4568,15 @@ body.music-min #player{display:none!important}
     img.onload = () => {
       try { vl.colors = paletteOf(img); } catch { vl.colors = []; }
       if (!vl.colors.length || !videoOn || vl.cap) return;
-      const step = () => { if (!videoOn || vl.cap || screenSync) return; lightsMusic({ rgb: vl.colors[vl.i++ % vl.colors.length], brightness: 90, fadeMs: 3000 }); };
-      step(); vl.timer = setInterval(step, 7000);
+      const step = () => { if (!videoOn || vl.cap || screenSync) return; lightsMusic({ rgb: saturate(vl.colors[vl.i++ % vl.colors.length], 1.2), brightness: 80, fadeMs: vl.i === 1 ? 600 : 2500 }); };
+      step(); vl.timer = setInterval(step, 5000);
     };
     img.src = '/api/ytthumb?v=' + encodeURIComponent(id);
   }
   function stopVideoLights(keepCapture) {
     clearInterval(vl.timer); vl.timer = null; vl.i = 0;
+    if (keepCapture === 'closing' && vl.cap) { clearTimeout(vl.cap.idle); vl.cap.idle = setTimeout(() => stopVideoLights(), 15 * 60e3); lightsMusic({ stop: true }); return; }
+    if (vl.cap) clearTimeout(vl.cap.idle);
     if (!keepCapture && vl.cap) { clearInterval(vl.cap.timer); vl.cap.stream.getTracks().forEach(t => t.stop()); vl.cap = null; $('stVideoLights').classList.remove('on'); }
     if (!keepCapture) lightsMusic({ stop: true });
   }
@@ -4533,23 +4584,23 @@ body.music-min #player{display:none!important}
     if (vl.cap) { stopVideoLights(); return; }
     if (!lightSync) { setLightSync(true); }
     let stream;
-    try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 5 }, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include' }); }
+    try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 10 }, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include' }); }
     catch { say("Okay, I'll keep using the video's main colors instead."); return; }
     const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.srcObject = stream; try { await v.play(); } catch {}
-    const c = document.createElement('canvas'); c.width = 32; c.height = 18; const x = c.getContext('2d', { willReadFrequently: true });
+    const c = document.createElement('canvas'); c.width = 48; c.height = 27; const x = c.getContext('2d', { willReadFrequently: true });
     clearInterval(vl.timer); vl.timer = null;
+    const follow = lightFollower();
     const timer = setInterval(() => {
-      if (!videoOn || !v.videoWidth) return;
+      if (!videoOn || !v.videoWidth || screenSync) return;
       const box = $('stVideoBox').getBoundingClientRect(), sx = v.videoWidth / innerWidth, sy = v.videoHeight / innerHeight;
-      try { x.drawImage(v, box.left * sx, box.top * sy, box.width * sx, box.height * sy, 0, 0, 32, 18); } catch { return; }
-      const d = x.getImageData(0, 0, 32, 18).data; let r = 0, g = 0, b = 0, w = 0;
-      for (let i = 0; i < d.length; i += 4) { const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]), k = 0.15 + (mx ? (mx - mn) / mx : 0) * mx / 255; r += d[i] * k; g += d[i + 1] * k; b += d[i + 2] * k; w += k; }
-      if (w) lightsMusic({ rgb: vivid([r / w, g / w, b / w].map(Math.round)), brightness: 90, fadeMs: 500 });
-    }, 600);
+      try { x.drawImage(v, box.left * sx, box.top * sy, box.width * sx, box.height * sy, 0, 0, 48, 27); } catch { return; }
+      const out = follow(frameColour(x.getImageData(0, 0, 48, 27).data, 48, 27));
+      if (out) lightsMusic(out);
+    }, 250);
     vl.cap = { stream, timer };
     stream.getVideoTracks()[0].addEventListener('ended', () => { if (vl.cap) { clearInterval(vl.cap.timer); vl.cap = null; $('stVideoLights').classList.remove('on'); } });
     $('stVideoLights').classList.add('on');
-    say('Your lights now follow the video.');
+    say('Your lights now follow the video. They stay matched for the next videos too, until you click the button again.');
   };
   $('ytQ').addEventListener('keydown', e => { if (e.key === 'Enter' && $('ytQ').value.trim()) ytSearch($('ytQ').value.trim()); });
   $('ytResults').addEventListener('click', e => { const c = e.target.closest('.ytCard'); if (c) ytPlay(ytList.find(v => v.id === c.dataset.id)); });

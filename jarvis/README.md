@@ -152,7 +152,7 @@ Gmail is turned off, so it isn't in Apps and the briefing doesn't mention email.
 
 ## Lights that match videos
 
-When a YouTube video plays inside Jarvis and your lights follow the music, the lights take the main colors of the video's picture and drift slowly between them. Click **Lights: match video** under the video for the real thing: Chrome asks you once to share this tab with Jarvis, and then the lights follow the colors on screen a couple of times a second. Nothing is recorded or sent anywhere. Click it again to stop.
+When a YouTube video plays inside Jarvis and your lights follow the music, the lights take the main colors of the video's picture and drift slowly between them. Click **Lights: match video** under the video for the real thing: Chrome asks you once to share this tab with Jarvis, and then the lights follow the picture four times a second. They take the scene's main colour (not a muddy average), skip black bars and grey, get a little extra saturation, and dim or brighten with the scene. Small changes glide and scene cuts jump at once, with at most about three changes a second so the Bluetooth keeps up. A grey or black-and-white scene gives a soft warm white. The tab stays shared for 15 minutes after a video closes, so the next one matches straight away. Nothing is recorded or sent anywhere. Click it again to stop. "Match my screen" reads the picture the same way.
 
 ## Song quiz
 
