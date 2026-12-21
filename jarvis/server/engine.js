@@ -13,7 +13,8 @@ import { committeeVote, COMMITTEE } from './committee.js';
 import { KIND_NAMES } from './strategy.js';
 import { trade, avoids, context, learned, lessonText } from './learn.js';
 import { startDay, buildReport, dayKey } from './report.js';
-import { runLab, labLineup } from './lab.js';
+import { labLineup } from './lab.js';
+import { runLabOffThread } from './labpool.js';
 import { rebalance } from './evolve.js';
 import { newInvest, investTick, investSummary } from './invest.js';
 import { pickStocks } from './picker.js';
@@ -557,7 +558,7 @@ export class Engine {
     if (!this.broker.history) throw new Error('no price history');
     const history = await this.broker.history(cfg.symbols, days);
     const daily = {}; for (const s of cfg.symbols) { try { daily[s] = this.broker.dailyBars ? await this.broker.dailyBars(s, 420) : []; } catch { daily[s] = []; } }
-    const r = runLab(history, labLineup(state), { cash: cfg.paperCash || 10000, costBps: cfg.costBps, daily });
+    const r = await runLabOffThread(history, labLineup(state), { cash: cfg.paperCash || 10000, costBps: cfg.costBps, daily }); // on a second thread, so Jarvis keeps answering
     const adopted = this.adopt(r, now);
     const bestKept = r.rows.find(x => (x.published || x.tuned) && x.roundTrips >= 5 && x.vsHold > 0) || null;
     state.lab = { at: now, days: r.days, symbols: r.symbols, hold: r.hold, adopted, best: bestKept ? clean(bestKept.variant) : (state.lab && state.lab.best) || null, rows: r.rows.slice(0, 16).map(x => ({ ...x, variant: undefined })) };

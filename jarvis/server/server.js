@@ -159,7 +159,7 @@ const ambient = ambientLights({ root, lights, env, extras: async () => {
   if (waiting) out.push(`${waiting === 1 ? 'One money idea is' : `${waiting} money ideas are`} waiting for you.`);
   if (ready) out.push(`${ready === 1 ? 'A money project plan is' : `${ready} money project plans are`} ready.`);
   const lb = engine.summary().leaderboard || [];
-  if (lb.length) { const avg = lb.reduce((a, r) => a + (r.returnPct || 0), 0) / lb.length; out.push(`The practice bots are ${avg >= 0 ? 'up' : 'down'} ${Math.abs(avg).toFixed(1)} percent on average.`); }
+  if (lb.length) { const avg = lb.reduce((a, r) => a + (r.returnPct || 0), 0) / lb.length; out.push(Math.abs(avg) < 0.05 ? 'The practice bots are about even so far.' : `The practice bots are ${avg >= 0 ? 'up' : 'down'} ${Math.abs(avg).toFixed(1)} percent on average.`); }
   return out;
 } });
 setInterval(() => ambient.tick().catch(() => {}), 5 * 60000);

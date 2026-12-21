@@ -5,11 +5,11 @@
 //      year only, and that choice is then scored on the most recent third, which it never saw.
 // Everything is compared with simply buying and holding the same stock over the same days, after the same costs.
 // One stock at a time, so the computer's memory stays free. Practice money only: nothing here can place an order.
-import { runLabAsync } from './lab.js';
-import { describe, KIND_NAMES } from './strategy.js';
+import { runLabOffThread } from './labpool.js';
+import { describe, KIND_NAMES, nyDay } from './strategy.js';
 
 export const BIG_STOCKS = ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'META', 'TSLA', 'AMD', 'NFLX', 'AVGO', 'JPM', 'V', 'COST', 'WMT', 'KO', 'PLTR', 'UBER', 'CRM', 'ORCL', 'DIS'];
-const etDay = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+const etDay = nyDay; // the New York date (fast: worked out once per hour)
 
 // The settings each family can choose from. Fixed, common values, not fitted to any one run.
 export function bigGrid(liveBest = []) {
@@ -33,27 +33,48 @@ function sumUp(rows) {
 }
 
 // broker: history([sym], tradingDays) and dailyBars(sym, days). Returns everything the report and screen need.
-export async function runBig({ broker, symbols = BIG_STOCKS, days = 252, testShare = 1 / 3, cash = 10000, costBps = 5, liveBest = [], onProgress = () => {}, pause = () => new Promise(r => setImmediate(r)) } = {}) {
-  const grid = bigGrid(liveBest), pick = {}, test = {}, used = [], skipped = [];
-  let from = null, cut = null, to = null;
-  for (let i = 0; i < symbols.length; i++) {
-    const sym = symbols[i]; onProgress(i, symbols.length, sym);
-    let bars, daily;
-    try { bars = ((await broker.history([sym], days)) || {})[sym] || []; daily = broker.dailyBars ? await broker.dailyBars(sym, Math.round(days * 1.45) + 300) : []; } catch { skipped.push(sym); continue; }
-    const dayList = [...new Set(bars.map(b => etDay(b.t)))].sort();
-    if (dayList.length < 60) { skipped.push(sym); continue; } // under about 3 months of history (a new stock, or the data didn't come)
-    const cutDay = dayList[Math.floor(dayList.length * (1 - testShare))];
-    const older = bars.filter(b => etDay(b.t) < cutDay), recent = bars.filter(b => etDay(b.t) >= cutDay);
-    const opts = { cash, costBps, daily: { [sym]: daily } };
-    for (const [part, hist, out] of [['pick', older, pick], ['test', recent, test]]) {
-      const r = await runLabAsync({ [sym]: hist }, grid, opts, pause);
-      for (const row of r.rows) (out[row.variant.id] ||= []).push({ ...row, hold: r.hold.returnPct, variant: undefined });
-      if (part === 'test') await pause();
+// The test itself runs on a second thread (labpool.js), so Jarvis keeps answering while it works.
+// signal: an AbortSignal, to stop it ("stop the big test"). onSave(state) after each stock, and resume: that saved
+// state, so a restart (an update, or the PC going to sleep) carries on from the next stock instead of starting over.
+// A stock whose prices don't come within stockTimeoutMs is skipped, so one stuck download can't hold up the rest.
+export async function runBig({ broker, symbols = BIG_STOCKS, days = 252, testShare = 1 / 3, cash = 10000, costBps = 5, liveBest = [], onProgress = () => {}, signal = null, resume = null, onSave = () => {}, stockTimeoutMs = 10 * 60000, runPart = null } = {}) {
+  const st = resume && resume.v === 1 && Array.isArray(resume.grid) ? resume
+    : { v: 1, startedAt: Date.now(), symbols, days, grid: bigGrid(liveBest), pick: {}, test: {}, used: [], skipped: [], from: null, cut: null, to: null, next: 0 };
+  const { grid, pick, test, used, skipped } = st;
+  const run = runPart || ((h, g, o) => runLabOffThread(h, g, o, { signal }));
+  const stopped = () => { if (signal && signal.aborted) throw new Error('stopped'); };
+  const inTime = (p, what) => new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`${what} took too long`)), stockTimeoutMs);
+    p.then(v => { clearTimeout(t); resolve(v); }, e => { clearTimeout(t); reject(e); });
+  });
+  for (let i = st.next; i < st.symbols.length; i++) {
+    stopped();
+    const sym = st.symbols[i]; onProgress(i, st.symbols.length, sym);
+    try {
+      const bars = ((await inTime(broker.history([sym], st.days), 'the prices')) || {})[sym] || [];
+      const daily = broker.dailyBars ? await inTime(broker.dailyBars(sym, Math.round(st.days * 1.45) + 300), 'the daily prices') : [];
+      stopped();
+      const dayList = [...new Set(bars.map(b => etDay(b.t)))].sort();
+      if (dayList.length < 60) skipped.push(sym); // under about 3 months of history (a new stock, or the data didn't come)
+      else {
+        const cutDay = dayList[Math.floor(dayList.length * (1 - testShare))];
+        const older = bars.filter(b => etDay(b.t) < cutDay), recent = bars.filter(b => etDay(b.t) >= cutDay);
+        const opts = { cash, costBps, daily: { [sym]: daily } };
+        for (const [hist, out] of [[older, pick], [recent, test]]) {
+          const r = await inTime(run({ [sym]: hist }, grid, opts), 'the test');
+          for (const row of r.rows) (out[row.variant.id] ||= []).push({ ...row, hold: r.hold.returnPct, variant: undefined });
+        }
+        used.push(sym);
+        st.from = !st.from || dayList[0] < st.from ? dayList[0] : st.from; st.to = !st.to || dayList[dayList.length - 1] > st.to ? dayList[dayList.length - 1] : st.to; st.cut = cutDay;
+      }
+    } catch (e) {
+      if (signal && signal.aborted) throw new Error('stopped');
+      skipped.push(sym);
     }
-    used.push(sym);
-    from = !from || dayList[0] < from ? dayList[0] : from; to = !to || dayList[dayList.length - 1] > to ? dayList[dayList.length - 1] : to; cut = cutDay;
-    bars = null; await pause();
+    st.next = i + 1;
+    try { await onSave(st); } catch {}
   }
+  const { from, cut, to } = st;
   const rows = grid.map(v => ({ id: v.id, family: v.family, name: describe(v), type: KIND_NAMES[v.kind] || v.kind, pick: sumUp(pick[v.id] || []), test: sumUp(test[v.id] || []) }))
     .filter(r => r.test).sort((a, b) => b.test.avgVsHold - a.test.avgVsHold);
   // Each family's choice, made on the older data only, then judged on the recent months.
@@ -65,7 +86,7 @@ export async function runBig({ broker, symbols = BIG_STOCKS, days = 252, testSha
   }
   chosen.sort((a, b) => b.test.avgVsHold - a.test.avgVsHold);
   const orb15 = rows.find(r => /first 15 minutes/.test(r.name) && !/20-day/.test(r.name));
-  return { at: Date.now(), symbols: used, skipped, from, cut, to, days, rows, chosen, orb15: orb15 || null };
+  return { at: Date.now(), symbols: used, skipped, from, cut, to, days: st.days, rows, chosen, orb15: orb15 || null };
 }
 
 export function bigSay(r) {

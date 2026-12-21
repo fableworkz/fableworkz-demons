@@ -41,7 +41,11 @@ function run() {
 
 await check();
 run();
+// While Jarvis is in the middle of something long (like the big strategy test), it keeps data/busy.json fresh, and the
+// hourly update waits for the next hour, so the restart doesn't cut it off. "Update yourself" still updates at once.
+const busy = () => { try { const j = JSON.parse(fs.readFileSync(path.join(root, 'data', 'busy.json'), 'utf8')); return Date.now() - (j.at || 0) < 3 * 60000 ? j.what || 'something' : null; } catch { return null; } };
 setInterval(async () => {
+  const b = busy(); if (b) { console.log(`Jarvis is busy with ${b}, so the update check waits until it's done.`); return; }
   if (!(await check())) return;
   console.log('Restarting Jarvis with the update...');
   restarting = true;

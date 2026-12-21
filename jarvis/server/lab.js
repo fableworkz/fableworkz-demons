@@ -3,7 +3,7 @@
 // and sell, and is judged on more than how often it wins: total return, against simply buying and holding, the worst
 // drop, how many trades, what the costs ate, and how big the wins were next to the losses.
 // Practice only: nothing here can place an order.
-import { signal, describe, KIND_NAMES } from './strategy.js';
+import { signal, describe, KIND_NAMES, nyDay } from './strategy.js';
 import { newPortfolio, value, track } from './paper.js';
 import { trade } from './learn.js';
 import { LAB_SEEDS, rank, mutate } from './evolve.js';
@@ -12,7 +12,7 @@ const LOOKBACK = 260;
 const clone = v => ({ ...JSON.parse(JSON.stringify(v)), lessons: {}, orb: {} });
 
 // history: { SYM: [{ t, c }] } oldest first. strategies: variants to test. Returns { days, rows, hold }.
-const etDay = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+const etDay = nyDay; // the New York date (fast: worked out once per hour)
 // daily: { SYM: [{ t, c }] } daily closes (a year or so), for the strategies that look at the bigger trend.
 export function runLab(history, strategies, opts = {}) {
   const g = labCore(history, strategies, opts); let x; while (!(x = g.next()).done); return x.value;

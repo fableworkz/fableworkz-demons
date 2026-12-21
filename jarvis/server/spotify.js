@@ -84,10 +84,24 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
     return tokens.access;
   }
 
+  // When Spotify says "too many requests" (429), Jarvis waits as long as Spotify asks before asking again, instead of
+  // asking every second and making it worse. Checks of what's playing just reuse the last answer meanwhile; a command
+  // you give waits a few seconds if that's all it takes.
+  let coolUntil = 0;
+  const coolLeft = () => Math.max(0, coolUntil - now());
   async function call(method, path, body) {
+    if (coolLeft() > 0) {
+      if (method === 'GET' || coolLeft() > 10000) return { status: 429, cooling: true };
+      await wait(coolLeft());
+    }
+    if (method !== 'GET') lastNowAt = 0; // you changed something: the next look asks Spotify afresh
     const tok = await access();
     if (!tok) return { status: 401 };
     const r = await fetchFn(API + path, { method, headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    if (r.status === 429) {
+      const ra = Number(r.headers && r.headers.get ? r.headers.get('retry-after') : NaN);
+      coolUntil = now() + Math.min(300, Number.isFinite(ra) && ra > 0 ? ra : 5) * 1000;
+    }
     let json = null;
     if (r.status !== 204) { try { json = await r.json(); } catch {} }
     return { status: r.status, json };
@@ -141,13 +155,27 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
     ? "Spotify isn't connected yet. Click Connect Spotify on the music player, then sign in once."
     : "Spotify isn't set up yet. The README has the two-minute steps: make a free Spotify developer app and put its Client ID in the .env file.";
 
+  // What's playing. The screen, the lights and the morning routine all ask, often at the same moment, so one answer is
+  // shared for a second. If Spotify is busy or says to slow down, the last answer stands (with the song's position moved
+  // on), so music that's playing never shows as "nothing playing" because of a hiccup.
+  let lastNow = null, lastNowAt = 0, nowInFlight = null;
+  const carryOn = n => n && n.item && n.playing ? { ...n, progressMs: Math.min(n.durationMs || Infinity, n.progressMs + (now() - n.at)), at: now() } : n;
   async function nowPlaying() {
     if (!ready()) return { connected: false, setup: !!clientId };
-    const r = await call('GET', '/me/player?additional_types=track,episode');
-    if (r.status === 401) return { connected: false, setup: !!clientId };
-    if (r.status === 204 || !r.json || !r.json.item) return { connected: true, streaming: canStream(), playing: false, item: null };
+    if (lastNow && now() - lastNowAt < 1000) return carryOn(lastNow);
+    if (nowInFlight) return nowInFlight;
+    nowInFlight = readNow().finally(() => { nowInFlight = null; });
+    return nowInFlight;
+  }
+  async function readNow() {
+    let r;
+    try { r = await call('GET', '/me/player?additional_types=track,episode'); } catch { r = { status: 0 }; }
+    if (r.status === 401) { lastNow = null; return { connected: false, setup: !!clientId }; }
+    if (r.status === 429 || r.status === 0 || r.status >= 500) return lastNow ? { ...carryOn(lastNow), stale: true } : { connected: true, streaming: canStream(), playing: false, item: null, stale: true };
+    lastNowAt = now();
+    if (r.status === 204 || !r.json || !r.json.item) return (lastNow = { connected: true, streaming: canStream(), playing: false, item: null, at: now() });
     const it = r.json.item, imgs = (it.album && it.album.images) || it.images || [];
-    return {
+    return lastNow = {
       connected: true, streaming: canStream(), playing: !!r.json.is_playing, shuffle: !!r.json.shuffle_state,
       volume: r.json.device ? r.json.device.volume_percent : null, device: r.json.device ? r.json.device.name : null,
       progressMs: r.json.progress_ms || 0, durationMs: it.duration_ms || 0, at: now(), repeat: r.json.repeat_state || 'off',
@@ -312,7 +340,7 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
   function failed(r) {
     if (r.status === 401) return setupSay();
     if (r.status === 403) return 'Spotify said no to that. Playing songs from Jarvis needs Spotify Premium.';
-    if (r.status === 429) return 'Spotify asked me to slow down. Try again in a moment.';
+    if (r.status === 429) { const s = Math.ceil(coolLeft() / 1000); return s > 0 ? `Spotify asked me to wait ${s} second${s === 1 ? '' : 's'} before the next request, so try that again then.` : 'Spotify asked me to slow down. Try again in a moment.'; }
     return "Spotify didn't do that. Make sure the Spotify app is open.";
   }
 

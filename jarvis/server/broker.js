@@ -8,6 +8,7 @@ export function alpaca({ keyId, secret, live }) {
 
   async function call(base, path, opts = {}) {
     const r = await fetch(base + path, {
+      signal: AbortSignal.timeout(60000), // a download that never finishes can't hold Jarvis up forever
       ...opts,
       headers: { ...headers, ...(opts.body ? { 'Content-Type': 'application/json' } : {}) },
     });

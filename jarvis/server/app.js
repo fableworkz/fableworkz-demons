@@ -197,20 +197,50 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     const ts = Object.values(st.priceAt || {}).filter(t => t > 0);
     return { ...out, asOf: ts.length ? Math.max(...ts) : null };
   }
-  let bigRun = null;
-  function startBig() {
+  // The big test runs on a second thread and saves where it is after each stock (data/biglab-progress.json), so a
+  // restart carries on from the next stock. While it runs, data/busy.json tells the updater (start.js) to wait.
+  let bigRun = null, bigStop = null;
+  const bigFile = path.join(root, 'data', 'biglab-progress.json'), busyFile = path.join(root, 'data', 'busy.json');
+  const writeJson = (f, v) => { try { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(v)); } catch {} };
+  const dropFile = f => { try { fs.unlinkSync(f); } catch {} };
+  const savedBig = () => { try { const j = JSON.parse(fs.readFileSync(bigFile, 'utf8')); return j && j.v === 1 && Date.now() - (j.savedAt || 0) < 3 * 86400000 && j.next < j.symbols.length ? j : null; } catch { return null; } };
+  let busyTimer = null;
+  const markBusy = on => {
+    clearInterval(busyTimer); busyTimer = null;
+    if (!on) return dropFile(busyFile);
+    const write = () => writeJson(busyFile, { what: 'the big strategy test', at: Date.now(), pid: process.pid });
+    write(); busyTimer = setInterval(write, 60000); busyTimer.unref && busyTimer.unref();
+  };
+  function startBig(resume = null) {
     if (bigRun) return `The big test is still running: stock ${bigRun.i + 1} of ${bigRun.n}${bigRun.sym ? ` (${bigRun.sym})` : ''}. I'll tell you when it's done.`;
-    const symbols = BIG_STOCKS, st = engine.state;
-    bigRun = { i: 0, n: symbols.length, sym: '' };
+    const st = engine.state;
+    resume = resume || savedBig();
+    const symbols = resume ? resume.symbols : BIG_STOCKS;
+    bigRun = { i: resume ? resume.next : 0, n: symbols.length, sym: '' };
+    bigStop = new AbortController();
     const liveBest = rank(st.variants || [], st.portfolios || {}, st.prices || {}, Date.now(), 0, 0).map(r => r.v);
-    progress.set('biglab', { label: 'Big strategy test', done: 0, total: symbols.length, what: 'a year of prices, one stock at a time' });
-    runBig({ broker: engine.broker, symbols, days: 252, cash: engine.cfg.paperCash || 10000, costBps: engine.cfg.costBps, liveBest,
+    progress.set('biglab', { label: 'Big strategy test', done: bigRun.i, total: symbols.length, what: resume ? 'carrying on where it stopped' : 'a year of prices, one stock at a time' });
+    markBusy(true);
+    runBig({ broker: engine.broker, symbols, days: 252, cash: engine.cfg.paperCash || 10000, costBps: engine.cfg.costBps, liveBest, resume, signal: bigStop.signal,
+      onSave: s => writeJson(bigFile, { ...s, savedAt: Date.now() }),
       onProgress: (i, n, sym) => { bigRun = { i, n, sym }; progress.set('biglab', { label: 'Big strategy test', done: i, total: n, what: sym }); } })
-      .then(r => { st.labBig = { ...r, rows: r.rows.slice(0, 24) }; engine.save(st); engine.update('lab', bigSay(r)); progress.end('biglab', 'Done'); })
-      .catch(e => { engine.update('lab', `The big test stopped: ${e.message}`); progress.end('biglab', 'Stopped'); })
-      .finally(() => { bigRun = null; });
-    return `Started the big test: about a year of prices for ${symbols.length} stocks, one at a time. Each kind of strategy picks its best setting on the older two thirds, then I score it on the recent months it never saw, against simply holding. It takes a while, maybe 10 to 30 minutes on this PC. I'll tell you when it's done.`;
+      .then(r => { dropFile(bigFile); st.labBig = { ...r, rows: r.rows.slice(0, 24) }; engine.save(st); engine.update('lab', bigSay(r)); progress.end('biglab', 'Done'); })
+      .catch(e => {
+        if (/stopped/.test(e.message)) { dropFile(bigFile); progress.end('biglab', 'Stopped'); return; }
+        engine.update('lab', `The big test stopped: ${e.message}. Say "run the big test" to carry on from where it got to.`); progress.end('biglab', 'Stopped');
+      })
+      .finally(() => { bigRun = null; bigStop = null; markBusy(false); });
+    return resume
+      ? `Carrying on with the big test from stock ${resume.next + 1} of ${symbols.length}, where it stopped. I'll tell you when it's done.`
+      : `Started the big test: about a year of prices for ${symbols.length} stocks, one at a time. Each kind of strategy picks its best setting on the older two thirds, then I score it on the recent months it never saw, against simply holding. It runs in the background, so you can keep talking to me, and it should take a few minutes. I'll tell you when it's done.`;
   }
+  function stopBig() {
+    if (!bigRun || !bigStop) return "The big test isn't running.";
+    const at = bigRun; bigStop.abort();
+    return `Stopped the big test at stock ${at.i + 1} of ${at.n}. Say "run the big test" to start it again.`;
+  }
+  // A big test that was cut off by a restart carries on by itself a minute after Jarvis starts.
+  { const t = setTimeout(() => { try { if (!bigRun && savedBig() && engine.broker && engine.broker.history) { const say = startBig(); if (/^Carrying on/.test(say)) engine.update('lab', say); } } catch {} }, 60000); t.unref && t.unref(); }
   // Once a week, after the market closes and while the PC isn't busy, the big test runs by itself, so fresh results
   // are waiting on the trading floor.
   setInterval(() => {
@@ -275,6 +305,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     if (TOOK.test(q)) { const t = took(); lastSay = t; return { say: t, from: 'jarvis' }; }
     if (WHY_NO_BUYS.test(q) && engine.whyNoBuys) { const t = engine.whyNoBuys(); lastSay = t; return { say: t, from: 'jarvis' }; }
     // The big test: a year, about 20 stocks, settings picked on older data and scored on recent months it never saw.
+    if (BIG_TEST.test(q) && /\b(stop|cancel|end|quit|kill|abort)\b/i.test(q)) { const t = stopBig(); lastSay = t; return { say: t, from: 'jarvis' }; }
     if (BIG_TEST.test(q) && engine.broker && engine.broker.history) {
       if (/\b(results?|how did|what did)\b/i.test(q) && engine.state.labBig && !bigRun) { const t = bigSay(engine.state.labBig); lastSay = t; return { say: t, from: 'jarvis' }; }
       const t = startBig(); lastSay = t; return { say: t, from: 'jarvis' };
@@ -694,7 +725,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
         let force = false; try { force = !!(await readJson(req)).force; } catch {}
         const working = [breakdowns && breakdowns.busy() && breakdowns.busy().name, ...(projects ? projects.jobs().map(j => j.name) : [])].filter(Boolean);
         if (working.length && !force) return send(res, 200, { say: `Claude Code is still working on ${working.join(' and ')}, and updating now would stop it. I'll tell you when it's done, or say "update anyway".` });
-        send(res, 200, { say: "Getting the newest version. I'll be back in a few seconds." });
+        send(res, 200, { say: bigRun ? `Getting the newest version. I'll be back in a few seconds, and the big test carries on from stock ${bigRun.i + 1} of ${bigRun.n}.` : "Getting the newest version. I'll be back in a few seconds." });
         setTimeout(onUpdate, 300); return;
       }
       if (req.method === 'POST' && url.pathname === '/api/lights/music') { // the lights follow the song

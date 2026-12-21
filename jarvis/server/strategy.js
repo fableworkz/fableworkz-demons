@@ -77,7 +77,15 @@ function nyParts(t) {
   return m;
 }
 export const minutesIntoSession = t => nyParts(t).min;
-export const nyDay = t => nyParts(t).day;
+// The New York date only changes on the hour (time zones move in whole hours), so it's worked out once per hour.
+// A year of minute prices needs about 1,700 of these instead of 100,000.
+const dayCache = new Map();
+export const nyDay = t => {
+  const key = Math.floor(t / 3600000);
+  let d = dayCache.get(key);
+  if (d === undefined) { d = nyParts(key * 3600000).day; if (dayCache.size > 30000) dayCache.clear(); dayCache.set(key, d); }
+  return d;
+};
 
 // Returns 'buy', 'sell' or 'hold'. ctx: { t, sym } (the time and the stock), needed by the intraday kinds.
 // Every tf-th price counting back from the newest: minute prices become tf-minute prices.

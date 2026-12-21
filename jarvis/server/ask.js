@@ -30,7 +30,7 @@ function holdingWords(h = {}) {
 }
 
 export const HELP = 'Here are some things to try. Your room: "brighten my lights", "make my room blue", "clap test". Music: "play Blinding Lights". ' +
-  'Money: "I got paid 25 dollars". Stocks: "how are the practice bots doing", "how are my bots really doing", "any earnings coming up", "research Anthropic", "turn off automatic price alerts", "daily recap", "run the startup routine", "hide the stock ticker", "turn effects down", "hide the radar", "I bought $50 of Anthropic", "what do I own", "open my portfolio", "what should I do with my shares", "find the best trading bot", "run the big test", "why aren\'t the bots buying", "find a cheaper alternative", "aurora with music", "next scene", "what\'s on your wish list", "should I hold Anthropic", "add Apple to my watchlist". Your work: "list my projects", "how\'s my jarvis project going", "make a breakdown video". ' +
+  'Money: "I got paid 25 dollars". Stocks: "how are the practice bots doing", "how are my bots really doing", "any earnings coming up", "research Anthropic", "turn off automatic price alerts", "daily recap", "run the startup routine", "hide the stock ticker", "turn effects down", "hide the radar", "I bought $50 of Anthropic", "what do I own", "open my portfolio", "what should I do with my shares", "find the best trading bot", "run the big test", "stop the big test", "why aren\'t the bots buying", "find a cheaper alternative", "aurora with music", "next scene", "what\'s on your wish list", "should I hold Anthropic", "add Apple to my watchlist". Your work: "list my projects", "how\'s my jarvis project going", "make a breakdown video". ' +
   'Every day stuff: "good morning", "good night", "skip the weather", "remind me in 10 minutes to check the oven", "tell me when NVDA goes above 200", "remember that my favorite color is blue". ' +
   'While I talk you can cut in with "Jarvis" or "wait", and "thanks" ends the chat. If your monitor is off, say "my screen is off" and I\'ll read everything out. Say "what\'s new" to hear the latest, or "status check" to hear what\'s working.';
 export const WHATS_NEW = 'New lately: I give you a heads up when my read on your stocks changes, and you can keep a watchlist. I can work with your Claude Code projects and make breakdown videos, after your Yes. ' +
@@ -149,6 +149,10 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 export function smallTalk(text, last = '') {
   const t = tidy(text);
   if (!t) return null;
+  // Only a message that is all small talk gets a quick line. "Hey what's up, what else should I add to Jarvis?" is a
+  // real question after a greeting, so it goes to the AI.
+  const rest = t.replace(/^\W*((hey|hi|hello|yo|ok(ay)?|so|and)\W+)*((jarvis|claude)\W+)?((what is up|whats up|what'?s up|sup|how are you|how you doing|how'?s it going|how is it going|you good)\W*)?((jarvis|claude)\W*)?/, '').trim();
+  if (rest.split(/\s+/).filter(Boolean).length > 3) return null;
   if (/\b(how are you|how you doing|how's it going|how is it going|you good|what is up|sup)\b/.test(t)) return pick(['Doing great, sir. All systems running. How about you?', 'Pretty good. My bots are busy and I\'m here for you. What\'s up?']);
   if (/\b(who are you|what are you|your name)\b/.test(t)) return 'I\'m Jarvis, your assistant. I watch your stocks, run practice trading bots and control your lights.';
   if (/\b(who made you|who built you|who created you)\b/.test(t)) return 'You did, sir, with a little help from Claude.';

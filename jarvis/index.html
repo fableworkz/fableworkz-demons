@@ -1403,6 +1403,7 @@ body:not(.music-on) #player{display:none!important}
 .jp .w{font:400 11px var(--read);font-style:normal;color:rgba(255,255,255,.7);margin-left:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:0;flex:1;min-width:0}
 .jp .t{align-items:baseline;margin-bottom:4px}
 .jp .t span{flex:none}
+.jp .t span em{font-style:normal}
 .jp .bar{height:3px;background:rgba(var(--crgb),.18);overflow:hidden}
 .jp .bar i{display:block;height:100%;width:0;background:var(--c);box-shadow:0 0 10px var(--c);transition:width .6s ease}
 .jp.done .bar i{background:#4dffb5;box-shadow:0 0 10px #4dffb5}
@@ -1714,6 +1715,17 @@ body.music-min #player{display:none!important}
   const wave = $('wave'), wctx = wave.getContext('2d');
   const start = Date.now();
   let speaking = false, level = 0, talkEnd = 0, lastSaid = '';
+  // Thinking is on exactly while something you asked is still being worked on (busyWork), and in the moment between an
+  // answer arriving and the voice starting (voiceWaitAt). It goes off when Jarvis starts talking, or when the work ends,
+  // fails or is cancelled.
+  const busyWork = new Set(); let voiceWaitAt = 0;
+  const busyNow = () => busyWork.size > 0 || (voiceWaitAt > 0 && Date.now() - voiceWaitAt < 4000);
+  window.jarvisBusy = busyNow;
+  function settle() {
+    if (speaking) return;
+    if (window.jarvisShow) return window.jarvisShow();
+    statusEl.textContent = busyNow() ? 'THINKING' : 'STANDBY';
+  }
   let videoOn = false; // declared early: the music view checks it while the page is still starting
 
   // Clock + uptime + simulated stats
@@ -1904,13 +1916,14 @@ body.music-min #player{display:none!important}
     addLog(text, who === 'claude' ? 'claude' : 'ai');
     if (!('speechSynthesis' in window)) return;
     lastSaid = text;
+    const mine = voiceWaitAt = Date.now(); setTimeout(settle, 4100);
     const u = new SpeechSynthesisUtterance(spoken || text);
     const voices = speechSynthesis.getVoices();
     const v = pickVoice(voices);
     if (v) u.voice = v;
     u.pitch = claudeOn() ? 1 : 0.8; u.rate = voicePrefs().rate; u.volume = voicePrefs().volume;
-    u.onstart = () => { speaking = true; statusEl.textContent = 'SPEAKING'; };
-    u.onend = u.onerror = () => { speaking = false; talkEnd = Date.now(); statusEl.textContent = 'STANDBY'; if (window.jarvisShow) window.jarvisShow(); if (window.jarvisAfterTalk) window.jarvisAfterTalk(); };
+    u.onstart = () => { speaking = true; if (voiceWaitAt === mine) voiceWaitAt = 0; statusEl.textContent = 'SPEAKING'; };
+    u.onend = u.onerror = () => { speaking = false; if (voiceWaitAt === mine) voiceWaitAt = 0; talkEnd = Date.now(); settle(); if (window.jarvisAfterTalk) window.jarvisAfterTalk(); };
     speechSynthesis.cancel();
     speechSynthesis.speak(u);
   }
@@ -1963,7 +1976,7 @@ body.music-min #player{display:none!important}
   let thinkingNow = false, askAbort = null, respGen = 0;
   function cancelThinking() {
     if (!thinkingNow) return false;
-    respGen++; answerId++; thinkingNow = false;
+    respGen++; answerId++; thinkingNow = false; busyWork.clear();
     try { askAbort && askAbort.abort(); } catch {} askAbort = null;
     thinking(false); return true;
   }
@@ -1972,8 +1985,8 @@ body.music-min #player{display:none!important}
   function thinking(on) {
     thinkingNow = !!on;
     thinkTimers.forEach(clearTimeout); thinkTimers = [];
-    if (!on) { if (statusEl.textContent === 'THINKING') statusEl.textContent = 'STANDBY'; return; }
-    thinkTimers.push(setTimeout(() => { if (!speaking) statusEl.textContent = 'THINKING'; }, 250));
+    if (!on) { settle(); return; }
+    if (!speaking) statusEl.textContent = 'THINKING';
     thinkTimers.push(setTimeout(() => { if (speaking) return; try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 520; g.gain.setValueAtTime(0.04, a.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + 0.25); o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + 0.25); o.onended = () => a.close(); } catch {} }, 1400));
   }
   async function ask(raw, onPart) {
@@ -2013,13 +2026,14 @@ body.music-min #player{display:none!important}
     if (lastP && lastP._twMore) lastP._twMore(' ' + text); else if (lastP && lastP.className !== 'you') lastP.append(' ' + text); else addLog(text, 'ai');
     lastSaid = (lastSaid + ' ' + text).trim();
     if (!('speechSynthesis' in window)) return;
+    const mine = speaking ? 0 : (voiceWaitAt = Date.now()); if (mine) setTimeout(settle, 4100);
     const u = new SpeechSynthesisUtterance(text);
     const voices = speechSynthesis.getVoices();
     const v = pickVoice(voices);
     if (v) u.voice = v;
     u.pitch = claudeOn() ? 1 : 0.8; u.rate = voicePrefs().rate; u.volume = voicePrefs().volume;
-    u.onstart = () => { speaking = true; statusEl.textContent = 'SPEAKING'; };
-    u.onend = u.onerror = () => { speaking = speechSynthesis.speaking || false; talkEnd = Date.now(); if (!speaking) { statusEl.textContent = 'STANDBY'; if (window.jarvisShow) window.jarvisShow(); if (window.jarvisAfterTalk) window.jarvisAfterTalk(); } };
+    u.onstart = () => { speaking = true; if (mine && voiceWaitAt === mine) voiceWaitAt = 0; statusEl.textContent = 'SPEAKING'; };
+    u.onend = u.onerror = () => { speaking = speechSynthesis.speaking || false; if (mine && voiceWaitAt === mine) voiceWaitAt = 0; talkEnd = Date.now(); if (!speaking) { settle(); if (window.jarvisAfterTalk) window.jarvisAfterTalk(); } };
     speechSynthesis.speak(u);
   }
   let answerId = 0; // goes up when you say "Jarvis, stop", so the rest of that answer stays quiet
@@ -2185,7 +2199,7 @@ body.music-min #player{display:none!important}
     if (a === 'bots_status') { say(botsReply()); return true; }
     if (a === 'pulse') { const v = arg === 'stronger' ? Math.max(55, pulseLow() - 15) : arg === 'softer' ? Math.min(95, pulseLow() + 5) : 85; if (arg === 'reset') localStorage.removeItem('jarvis_pulse_low'); else localStorage.setItem('jarvis_pulse_low', String(v)); say(arg === 'reset' ? 'The pulse is back to normal.' : `Okay, the lights now dip to ${v} percent between beats.`); return true; }
     if (a === 'pc_command' && arg) { const pc = await computerCall({ text: arg }); if (!pc || !pc.say) return false; if (pc.confirm) pendingYes = { token: pc.confirm, at: Date.now() }; if (pc.results || pc.shot) showDesk(pc.results, pc.shot); say(pc.say); return true; }
-    if (a === 'open_trading') { tradeOpen(); voiceOpened(() => { $('trade').hidden = true; }); say(pickLine(["Here's the trading floor, sir.", 'Your stocks and bots are up.', 'On screen.'])); return true; }
+    if (a === 'open_trading') { tradeOpen(); voiceOpened(() => { $('trade').hidden = true; }); say(pickLine(["Here's the trading floor, sir.", "The trading floor's on screen.", 'On screen.'])); return true; }
     if (a === 'open_folio') { openFolio(); voiceOpened(() => { $('folio').hidden = true; }); say(pickLine(['Here is your portfolio.', 'Your portfolio is on screen.', 'On screen.'])); return true; }
     if (a === 'mini') { $('miniBtn').click(); say('Mini Jarvis is on.'); return true; }
     if (a === 'music_play' || a === 'music_pause' || a === 'music_next') {
@@ -2209,6 +2223,11 @@ body.music-min #player{display:none!important}
   });
 
   async function respond(raw) {
+    const job = {}; busyWork.add(job);
+    if (!speaking) statusEl.textContent = 'THINKING';
+    try { return await respondNow(raw); } finally { busyWork.delete(job); settle(); }
+  }
+  async function respondNow(raw) {
     const q = politeStrip(raw.toLowerCase().trim());
     if (!q) return;
     addLog(raw, 'you');
@@ -2469,7 +2488,7 @@ body.music-min #player{display:none!important}
       const it = await intentCall(raw);
       thinkingNow = false;
       if (g0 !== respGen) return; // you cancelled it
-      if (!speaking && statusEl.textContent === 'THINKING') statusEl.textContent = before0;
+      settle();
       if (it && it.action && it.action !== 'none' && await runIntent(it, raw)) return;
     }
     // Everything else goes to the computer: trading answers, then chat, then (last) Claude.
@@ -2481,7 +2500,7 @@ body.music-min #player{display:none!important}
       if (id !== answerId) return;
       if (!spoke) { spoke = true; say(part); } else sayMore(part);
     });
-    if (!speaking && statusEl.textContent === 'THINKING') statusEl.textContent = before;
+    settle();
     if (/^(show me|let me see|what does .+ look like)/.test(q) && (said || spoke)) setTimeout(async () => { const m = await showSource(); if (!/haven't read/.test(m)) sayMore(m); }, 600);
     if (spoke || id !== answerId) return;
     if (said) return say(said);
@@ -2681,9 +2700,17 @@ body.music-min #player{display:none!important}
     box.hidden = false;
     const took = s => s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s}s`;
     box.innerHTML = jobs.slice(0, 3).map(j => { const seg = 100 / j.total, from = Math.min(100 - seg, (j.done / j.total) * 100);
-      return `<div class="jp${j.finished ? ' done' : ''}${j.id === 'browser' && !j.finished ? ' watch" title="Watch Jarvis work' : ''}" data-id="${esc(j.id)}"><div class="t"><b>${esc(j.label)}</b><i class="w">${esc(j.what || '')}</i><span>${j.finished ? 'Done' : `${j.upTo ? `Step ${Math.min(j.done + 1, j.total)} of up to ${j.total}` : `Part ${Math.min(j.done + 1, j.total)} of ${j.total}`} · ${took(j.secs || 0)}`}</span></div><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${j.pct}" style="--from:${from}%;--seg:${seg}%"><i style="width:${Math.max(2, j.pct)}%"></i></div></div>`; }).join('');
+      return `<div class="jp${j.finished ? ' done' : ''}${j.id === 'browser' && !j.finished ? ' watch" title="Watch Jarvis work' : ''}" data-id="${esc(j.id)}"><div class="t"><b>${esc(j.label)}</b><i class="w">${esc(j.what || '')}</i><span>${j.finished ? 'Done' : `${j.upTo ? `Step ${Math.min(j.done + 1, j.total)} of up to ${j.total}` : `Part ${Math.min(j.done + 1, j.total)} of ${j.total}`} · <em class="jt" data-s="${Number(j.secs) || 0}" data-at="${Date.now()}">${took(j.secs || 0)}</em>`}</span></div><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${j.pct}" style="--from:${from}%;--seg:${seg}%"><i style="width:${Math.max(2, j.pct)}%"></i></div></div>`; }).join('');
   }
   setInterval(progTick, 1500);
+  // The timer keeps counting between checks, so it always shows how long the job has really been going.
+  setInterval(() => {
+    for (const e of document.querySelectorAll('#jprog .jt')) {
+      const sec = Math.round(Number(e.dataset.s) + (Date.now() - Number(e.dataset.at)) / 1000);
+      const txt = sec >= 60 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : `${sec}s`;
+      if (e.textContent !== txt) e.textContent = txt;
+    }
+  }, 1000);
   $('jprog').addEventListener('click', e => { const j = e.target.closest('.jp.watch'); if (j) { inbUserHid = false; inbShow(''); } });
 
   function oppToast(it) {
@@ -3889,7 +3916,7 @@ body.music-min #player{display:none!important}
     function show() {
       micBtn.classList.toggle('on', listening());
       if (speaking) return;
-      statusEl.textContent = listening() ? 'LISTENING' : blocked ? 'CLICK MIC ONCE TO TURN ON "HEY JARVIS"' : wakeOn && running ? 'SAY "HEY JARVIS"' : 'STANDBY';
+      statusEl.textContent = listening() ? 'LISTENING' : window.jarvisBusy && window.jarvisBusy() ? 'THINKING' : blocked ? 'CLICK MIC ONCE TO TURN ON "HEY JARVIS"' : wakeOn && running ? 'SAY "HEY JARVIS"' : 'STANDBY';
     }
     window.jarvisShow = show;
     function startRec() { if (running || blocked) return; try { rec.start(); running = true; } catch { /* already running */ } show(); }
@@ -4452,7 +4479,7 @@ body.music-min #player{display:none!important}
     let j;
     try { j = await (await fetch('/api/claude', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fresh ? { fresh: true } : { text, model: model() }) })).json(); }
     catch { j = { say: "I couldn't reach the black window." }; }
-    if (statusEl.textContent === 'THINKING') statusEl.textContent = before;
+    settle();
     let ans = j.say || "Claude didn't answer.";
     if (!j.model) return say(ans);
     if (j.done && j.done.length) { ans += '\n' + j.done.join(' '); refreshMusic(800); } // what Jarvis did for Claude
