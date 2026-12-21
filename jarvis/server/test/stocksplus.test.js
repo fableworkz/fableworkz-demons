@@ -68,3 +68,18 @@ test('research: only stocks, one at a time, a balanced report saved for the trad
   assert.equal(rd.list().length, 1);
   assert.match(researchDesk({ root, claude: { off: () => false, limited: () => 60000 } }).start('ANT').say, /limit is reached/);
 });
+
+test('what was just said on screen goes along to Claude, so "cheaper" and "that one" make sense', async () => {
+  const { createApp } = await import('../app.js');
+  let seen = null;
+  const claude = { off: () => false, limited: () => false, ask: async (q, o) => { seen = o.recent; return 'The Shelly one is cheaper on Amazon right now.'; } };
+  const engine = { summary: () => ({ symbols: ['ANT'], prices: {}, leaderboard: [] }) };
+  const server = createApp({ engine, root: '.', claude }).listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
+  const { port } = server.address();
+  try {
+    const r = await (await fetch(`http://127.0.0.1:${port}/api/ask`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://127.0.0.1:${port}` },
+      body: JSON.stringify({ text: 'is there a cheaper one', recent: [{ role: 'user', content: 'find something' }, { role: 'assistant', content: 'I found something: Shelly Plug US Gen4 smart plug, about $19.99.' }] }) })).json();
+    assert.equal(r.say, 'The Shelly one is cheaper on Amazon right now.');
+    assert.match(seen, /User: find something\nJarvis: I found something: Shelly Plug US Gen4 smart plug/);
+  } finally { server.close(); }
+});

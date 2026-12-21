@@ -43,3 +43,17 @@ test('scores and news go to the web in one go, and a "want me to check?" answer 
   assert.ok(LOOKUP_OFFER.test("I can't see real-time news."));
   assert.ok(!LOOKUP_OFFER.test('The Bears won 24 to 17.'));
 });
+
+test('"find a cheaper alternative" right after an item searches China-side for that item, with shipping in the total', async () => {
+  const prompts = []; let answer = JSON.stringify({ ...PRODUCT, china: undefined });
+  const claude = { off: () => false, limited: () => false, webThink: async p => { prompts.push(p); return answer; } };
+  const w = wishList({ root: tmp(), claude, env: {}, now: () => Date.UTC(2026, 11, 21, 17), hourOf: () => 12 });
+  const it = await w.now(); assert.equal(it.china, undefined);
+  answer = JSON.stringify({ china: PRODUCT.china });
+  const r = await w.cheaper(it.id);
+  assert.match(prompts.at(-1), /cheaper version of this product.*USB far-field microphone, about \$39\.99 \(https:\/\/www\.amazon\.com\/dp\/B0EXAMPLE\)/);
+  assert.match(r.say, /^Cheaper from China through KakoBuy: \$23\.5 total/); assert.equal(w.get(it.id).china.total, 23.5);
+  const n = prompts.length; await w.cheaper(it.id); assert.equal(prompts.length, n, 'already found: no second search');
+  answer = '{"china":null}'; const it2 = await (wishList({ root: tmp(), claude: { ...claude, webThink: async () => JSON.stringify({ ...PRODUCT, title: 'Shelly Plug', china: undefined }) }, env: {}, now: () => 1, hourOf: () => 12 })).now();
+  assert.equal(it2.title, 'Shelly Plug');
+});

@@ -114,6 +114,43 @@
   #status { margin-top: 14px; font: 700 15px var(--hud); letter-spacing: .3em; color: var(--accent);
     text-shadow: 0 0 10px var(--accent); transition: color .4s; text-align: center; max-width: 100%; }
 
+  /* Voice orb ripples: rings spread out from the reactor when it hears you (green) and when it talks (white-blue). */
+  #ripples { position: absolute; inset: 0; pointer-events: none; }
+  #ripples i { position: absolute; left: 50%; top: 50%; width: 30%; height: 30%; border-radius: 50%; border: 2px solid var(--rip, var(--accent));
+    transform: translate(-50%, -50%) scale(1); opacity: .75; box-shadow: 0 0 14px var(--rip, var(--accent)); animation: ripple 1.35s cubic-bezier(.2,.6,.3,1) forwards; }
+  #ripples i.hear { --rip: #63ffb4; } #ripples i.talk { --rip: #dcfaff; }
+  @keyframes ripple { to { transform: translate(-50%, -50%) scale(3.1); opacity: 0; border-width: 1px; } }
+
+  /* Boot-up: when Jarvis starts (and when the startup routine runs) the panels slide in, the rings draw in, and a scan line sweeps down. */
+  body.booting > header, body.booting > aside, body.booting > main, body.booting > #talk, body.booting #bar { animation: bootIn .9s cubic-bezier(.2,.7,.2,1) both; }
+  body.booting > header { animation-delay: .1s; } body.booting > aside { animation-delay: .35s; } body.booting > #talk { animation-delay: .55s; } body.booting #bar { animation-delay: .7s; }
+  body.booting #hud { animation: bootHud 1.4s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes bootIn { from { opacity: 0; transform: translateY(18px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+  @keyframes bootHud { 0% { opacity: 0; transform: scale(.55) rotate(-25deg); } 60% { opacity: 1; } to { opacity: 1; transform: none; } }
+  #bootScan { position: fixed; left: 0; right: 0; top: -12vh; height: 12vh; z-index: 60; pointer-events: none; opacity: 0;
+    background: linear-gradient(180deg, transparent, rgba(82,228,255,.10) 70%, rgba(150,240,255,.55) 98%, transparent); }
+  body.booting #bootScan { animation: bootScan 1.8s ease-in-out .15s both; }
+  @keyframes bootScan { 0% { opacity: 0; top: -12vh; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { opacity: 0; top: 100vh; } }
+
+  /* Room glow: the edges of the screen take the colour your lights are on, softly. */
+  #roomGlow { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 2s, background 2.5s;
+    background: radial-gradient(ellipse at 0% 100%, rgba(var(--room, 82,228,255), .55), transparent 45%), radial-gradient(ellipse at 100% 0%, rgba(var(--room, 82,228,255), .45), transparent 45%); }
+  body.room-on #roomGlow { opacity: var(--roomOp, .22); }
+  body.lyrics-on #roomGlow { opacity: 0; }
+
+  /* Live stock strip along the bottom. */
+  #ticker { position: fixed; left: 0; right: 0; bottom: 0; height: 24px; z-index: 30; overflow: hidden; display: none;
+    border-top: 1px solid rgba(82,228,255,.25); background: linear-gradient(180deg, rgba(2,10,30,.55), rgba(2,10,30,.85)); font: 600 12.5px/24px var(--hud, monospace); letter-spacing: .08em; }
+  body.ticker-on #ticker { display: block; } body.ticker-on { padding-bottom: 32px !important; }
+  body.lyrics-on #ticker, body.inactive #ticker { display: none; }
+  #tickerRun { display: inline-flex; white-space: nowrap; animation: tick var(--tickT, 40s) linear infinite; }
+  #tickerRun span { padding: 0 26px; color: rgba(220,245,255,.85); } #tickerRun b { color: #fff; margin-right: 8px; }
+  #tickerRun .up { color: #7dffb0; } #tickerRun .down { color: #ff9d8f; }
+  #ticker:hover #tickerRun { animation-play-state: paused; }
+  @keyframes tick { to { transform: translateX(-50%); } }
+  @media (prefers-reduced-motion: reduce) { #tickerRun { animation: none; } body.booting * { animation: none !important; } #ripples { display: none; } }
+  body.lite #ripples, body.lite #bootScan { display: none; }
+
   /* Music player */
   /* A soft glow made from the album cover, like Apple Music's background. Faint on the main screen, full behind the lyrics. */
   #ambient { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; opacity: 0; transition: opacity 1.2s; }
@@ -1395,7 +1432,7 @@ body.music-min #player{display:none!important}
 </aside>
 
 <main id="center">
-  <div id="hud" aria-hidden="true">
+  <div id="hud" aria-hidden="true"><div id="ripples"></div>
     <svg viewBox="0 0 400 400">
       <line class="tk" x1="396.0" y1="200.0" x2="410.0" y2="200.0" stroke-width="1.5"/><line class="tk" x1="200.0" y1="396.0" x2="200.0" y2="410.0" stroke-width="1.5"/><line class="tk" x1="4.0" y1="200.0" x2="-10.0" y2="200.0" stroke-width="1.5"/><line class="tk" x1="200.0" y1="4.0" x2="200.0" y2="-10.0" stroke-width="1.5"/>
       <g class="spin rev" style="--t:120s"><circle class="faint" cx="200" cy="200" r="192" stroke-width="1" stroke-dasharray="1 6"/></g>
@@ -1642,6 +1679,13 @@ body.music-min #player{display:none!important}
       meter = null; meterOffAt = 0; micLvl = 0;
     }
   }
+  // Rings that spread out from the reactor: green when it hears you, white-blue when it talks.
+  let lastRip = 0;
+  const ripBox = document.getElementById('ripples');
+  function ripple(kind) {
+    if (!ripBox || document.body.classList.contains('lite') || ripBox.childElementCount > 5) return;
+    const i = document.createElement('i'); i.className = kind; ripBox.append(i); setTimeout(() => i.remove(), 1400);
+  }
   function drawWave(ts = 0) {
     if (standby) return;
     if (document.hidden || document.body.classList.contains('inactive') || document.body.classList.contains('inb-open') || (window.jarvisScreenOff && window.jarvisScreenOff()) || ts - lastWave < (document.body.classList.contains('lite') ? 100 : 33)) { requestAnimationFrame(drawWave); return; } // about 30 frames a second is plenty
@@ -1661,6 +1705,9 @@ body.music-min #player{display:none!important}
     wctx.stroke();
     core.classList.toggle('talking', speaking);
     core.style.setProperty('--lvl', speaking ? (0.35 + level * 0.65).toFixed(2) : hearing ? Math.min(1, micLvl * 2.2).toFixed(2) : '0');
+    const nowR = Date.now();
+    if (hearing && micLvl > 0.12 && nowR - lastRip > 380) { lastRip = nowR; ripple('hear'); }
+    else if (speaking && level > 0.55 && nowR - lastRip > 520) { lastRip = nowR; ripple('talk'); }
     requestAnimationFrame(drawWave);
   }
   drawWave();
@@ -1774,6 +1821,14 @@ body.music-min #player{display:none!important}
     return msg;
   }
 
+  // The last few lines on screen (yours and Jarvis's, whichever part of Jarvis answered), sent with each question,
+  // so "that one", "cheaper" or "how much" are about what was just said.
+  function recentTurns(current) {
+    const ps = [...document.querySelectorAll('#log p')].slice(-9);
+    const out = ps.map(p => ({ role: p.classList.contains('you') ? 'user' : 'assistant', content: p.textContent.replace(/^(YOU|JARVIS|CLAUDE): /, '').trim() })).filter(m => m.content);
+    if (out.length && out[out.length - 1].role === 'user' && out[out.length - 1].content.toLowerCase() === String(current || '').toLowerCase().trim()) out.pop();
+    return out.slice(-8);
+  }
   function addLog(text, who) {
     const p = document.createElement('p');
     if (who === 'you') p.className = 'you';
@@ -1821,7 +1876,7 @@ body.music-min #player{display:none!important}
   async function askNow(raw, onPart) {
     try {
       const ac = new AbortController(); askAbort = ac;
-      const r = await fetch('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw, stream: !!onPart }), signal: ac.signal });
+      const r = await fetch('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw, stream: !!onPart, recent: recentTurns(raw) }), signal: ac.signal });
       if (!r.ok) return null;
       const type = (r.headers && r.headers.get && r.headers.get('content-type')) || '';
       if (!/ndjson/.test(type) || !r.body || !r.body.getReader) return (await r.json()).say || null;
@@ -2077,6 +2132,16 @@ body.music-min #player{display:none!important}
       return say(r && r.say ? r.say : "I couldn't reach the black window.");
     }
     pendingYes = null;
+    // Follow-ups about the wish-list item Jarvis just named: cheaper (China-side through KakoBuy), open it, how much.
+    if (lastWish && Date.now() - lastWish.at < 15 * 60000) {
+      const it = lastWish.item;
+      if (/\b(cheaper|cheap (one|version|alternative|option)|less expensive|budget (one|version|option)|alternative|dupe|china|chinese|kako ?buy|taobao|weidian|1688)\b/.test(q) && !/\b(stock|share|anthropic|nvidia)\b/.test(q)) {
+        say(`Looking for a cheaper version of ${it.title}. Give me a minute.`); lastWish.at = Date.now();
+        try { const j = await (await fetch('/api/wishlist/cheaper', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: it.id }) })).json(); if (j.item) { lastWish.item = j.item; if (j.item.china) { wishShown.delete(j.item.id); wishToast({ ...j.item, chinaSay: j.say }); } } return say(j.say); } catch { return say("I couldn't search just now."); }
+      }
+      if (/^(open|show me|where can i (get|buy) (it|that|one)|link( me)?|send me the link|open (it|that( one)?|the link))\b/.test(q)) { lastWish.at = Date.now(); try { const j = await (await fetch('/api/wishlist/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: it.id, answer: 'yes' }) })).json(); if (j.open) window.open(j.open, '_blank', 'noopener'); return say(j.say); } catch { return say("I couldn't open it."); } }
+      if (/^(how much|what'?s the price|what does it cost|price)\b.*\b(it|that|one|cost)?\b/.test(q) && !/\b(stock|share|anthropic|nvidia|buy)\b/.test(q)) { lastWish.at = Date.now(); return say(`${it.title} is ${it.price || 'a price I couldn\'t find'}${it.store ? ` on ${it.store}` : ''}.${it.chinaSay ? ` ${it.chinaSay}` : ' Say "find a cheaper alternative" for a China-side option.'}`); }
+    }
     if (/^\W*(clap test|test (the |my )?claps?|can you hear (me |my )?clap(ping)?)\W*$/.test(q) && window.jarvisClapCheck) {
       say("Clap twice, like you would to wake me. I'm listening for 10 seconds.");
       const r = await window.jarvisClapCheck();
@@ -2121,6 +2186,11 @@ body.music-min #player{display:none!important}
     if (/\b(turn on|enable|start) (the )?(wake word detector|hey jarvis detector)\b/.test(q)) { localStorage.removeItem('jarvis_ear'); if (window.jarvisStartEar) window.jarvisStartEar(); return say('Okay, the Hey Jarvis detector is on.'); }
     const memoryAsk = /^\W*(hey\s+)?(jarvis\W+)?(please\s+)?(remember|don'?t forget|keep in mind|forget|what do you (remember|know))\b/.test(q) && !/\bremind\b/.test(q);
     if (memoryAsk) { const said = await ask(raw); return say(said || "I couldn't do that just now. If the black window is closed, type npm start in the jarvis folder."); }
+    // The stock strip and the room glow on the screen (before the lights, so "turn off the room glow" doesn't turn off your lights).
+    if (/\b(hide|turn off|remove|no more) (the )?(stock )?(ticker|stock strip|strip at the bottom)\b/.test(q)) { localStorage.setItem('jarvis_ticker', 'off'); document.body.classList.remove('ticker-on'); return say('Okay, the stock strip is hidden. Say "show the stock ticker" to bring it back.'); }
+    if (/\b(show|turn on|bring back) (the )?(stock )?(ticker|stock strip)\b/.test(q)) { localStorage.removeItem('jarvis_ticker'); tickerSyms = ''; if (tstate) renderTicker(tstate); return say('Okay, your stocks scroll along the bottom.'); }
+    if (/\b(turn off|stop|no more) (the )?(room|screen) glow\b/.test(q)) { localStorage.setItem('jarvis_roomglow', 'off'); document.body.classList.remove('room-on'); return say("Okay, the screen won't match your lights."); }
+    if (/\b(turn on|bring back) (the )?(room|screen) glow\b|\bmatch (the screen|my screen glow) to (my|the) (lights|room)\b/.test(q)) { localStorage.removeItem('jarvis_roomglow'); if (tstate) roomGlow(tstate.room); return say('Okay, the edges of the screen glow in your room colour.'); }
     if ((/\b(report|summary|recap)\b|how did (the|my) strateg/.test(q)) && !/\b(daily|today'?s|stock|market) recap\b|\brecap (of )?(today|my stocks)\b/.test(q)) return readReport();
     const nudge = /\blyrics?( are| is)?( a (little|bit|lot))? (ahead|early|too early|too fast|before)\b/.test(q) ? 1 : /\blyrics?( are| is)?( a (little|bit|lot))? (behind|late|too late|too slow|delayed)\b/.test(q) ? -1 : 0;
     if (nudge) { const v = Math.max(-2000, Math.min(3000, lyricOffset() + nudge * (/\ba lot\b/.test(q) ? 600 : 250))); try { localStorage.setItem('jarvis_lyric_offset', String(v)); } catch {} lyrIdx = -2; stIdx = -2; return say(nudge > 0 ? 'Okay, the lyrics will come a little later.' : 'Okay, the lyrics will come a little sooner.'); }
@@ -2219,6 +2289,8 @@ body.music-min #player{display:none!important}
     // Automatic price alerts on or off.
     if (/\b(turn off|stop|mute|disable|no more) (the |my )?(automatic|auto) (price |stock )?alerts\b|\b(automatic|auto) (price |stock )?alerts off\b/.test(q)) { const j = await fetch('/api/autoalerts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: false }) }).then(r => r.json()).catch(() => ({})); return say(j.say || "I couldn't change that."); }
     if (/\b(turn on|start|enable|bring back) (the |my )?(automatic|auto) (price |stock )?alerts\b|\b(automatic|auto) (price |stock )?alerts on\b/.test(q)) { const j = await fetch('/api/autoalerts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: true }) }).then(r => r.json()).catch(() => ({})); return say(j.say || "I couldn't change that."); }
+    // "Skip it" right after the startup routine: the music it started stops.
+    if (startupAt && Date.now() - startupAt < 3 * 60000 && /^(skip( it| that)?|not now|stop( it)?|no music|quiet|be quiet|shh+)$/.test(q)) { startupAt = 0; try { await fetch('/api/music', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ act: 'pause' }) }); } catch {} return say('Okay, skipped.'); }
     // The honest scorecard: did the practice bots beat just holding the S&P 500, after costs?
     if (/\b(score ?card|how are (my|the) (practice )?bots really doing|(do|did|are) (my|the) (practice )?bots (beat|beating|doing better than) (the market|the s&p( 500)?|holding|just holding))\b/.test(q)) {
       try { const j = await (await fetch('/api/scorecard')).json(); return say(j.say || "I can't check that right now."); } catch { return say("I can't check that right now."); }
@@ -2267,7 +2339,7 @@ body.music-min #player{display:none!important}
     if (/\b(find|look for|search for|get) (me )?(a |some |new )?(ways? to make money|money (ideas|opportunities)|side hustles?|(an )?opportunit(y|ies)|gigs?)\b|\bhow (can|could) i make (some )?money\b|\bmake me money\b/.test(q)) { say("I'm on it. This takes a minute or two."); try { const j = await (await fetch('/api/opps/now', { method: 'POST' })).json(); if (j.item) oppToast(j.item); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
     if (/^(show me|open|pull up|bring up)( the| that)? (page|site|website|source|article)$|^(show me|pull it up|let me see it|show it to me)$/.test(q)) return say(await showSource());
     if (/\b(what'?s|what is) (on )?(your|the) wish ?list\b|\b(anything|something|stuff) on (your|the) wish ?list\b|\byour wish ?list\b|\bwhat (do|would) you (want|wish for|like)( to have| for christmas)?\b|\bwhat do you wish you could do\b|\bany (suggestions|ideas) for me\b|\bshow (me )?(your|the) wish ?list\b/.test(q) && !/\b(find|look for|add)\b/.test(q)) { try { const j = await (await fetch('/api/wishlist')).json(); (j.items || []).forEach(i => { if (!wishShown.has(i.id)) wishToast(i); }); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
-    if (/\b(find|look for|search for) (me )?(something|anything|stuff) (useful|to buy|that would help|i (could|should) buy|for (your|the) wish ?list)\b|\bwhat should i buy\b|\b(add|find) (something|gear|products?) (to|for) (your|the) wish ?list\b/.test(q)) { say('Give me a moment, sir.'); try { const j = await (await fetch('/api/wishlist/now', { method: 'POST' })).json(); if (j.item) wishToast(j.item); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
+    if (/^(find|get|show) (me )?something( new| cool)?$/.test(q) || /\b(find|look for|search for) (me )?(something|anything|stuff) (useful|to buy|that would help|i (could|should) buy|for (your|the) wish ?list)\b|\bwhat should i buy\b|\b(add|find) (something|gear|products?) (to|for) (your|the) wish ?list\b/.test(q)) { say('Give me a moment, sir.'); try { const j = await (await fetch('/api/wishlist/now', { method: 'POST' })).json(); if (j.item) wishToast(j.item); return say(j.say); } catch { return say("I couldn't reach the black window."); } }
     const pc = await computerCall({ text: raw });
     if (pc && pc.say) { if (pc.confirm) pendingYes = { token: pc.confirm, at: Date.now() }; if (pc.results || pc.shot) showDesk(pc.results, pc.shot); if (pc.inapp) inbShow(pc.host); else if (pc.browser) portal(pc.host); if (pc.inappClose) inbHide(false); refreshMusic(800); return say(pc.say); }
     if (model() !== 'jarvis') return claudeChat(raw); // you picked a Claude model
@@ -2390,12 +2462,13 @@ body.music-min #player{display:none!important}
 
   // ---------- Wish list: Jarvis's own ideas, shown in the corner with Yes and No ----------
   const wishShown = new Set();
+  let lastWish = null; // the wish-list item Jarvis just talked about, for "find a cheaper alternative", "open it" or "how much"
   function goodMoment() {
     return !document.body.classList.contains('inactive') && !(typeof standby !== 'undefined' && standby) && !videoOn
       && !(window.jarvisChess && window.jarvisChess.isOpen()) && !(window.jarvisQuiz && window.jarvisQuiz.active()) && !speaking;
   }
   function wishToast(it) {
-    wishShown.add(it.id);
+    wishShown.add(it.id); lastWish = { item: it, at: Date.now() };
     const answer = async a => { try { const j = await (await fetch('/api/wishlist/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: it.id, answer: a }) })).json(); if (j.open) window.open(j.open, '_blank', 'noopener'); if (a === 'yes') toast({ kicker: 'Opened in the store', title: it.title, text: j.say }); } catch {} };
     // The China-side version: opens its Taobao, Weidian or 1688 page and copies the link, to paste into KakoBuy's search.
     const china = it.china && it.china.link ? () => { try { navigator.clipboard.writeText(it.china.link); } catch {} window.open(it.china.link, '_blank', 'noopener'); toast({ quiet: true, kicker: 'China-side option', title: it.china.title || it.title, text: 'Opened it, and copied the link. Paste the link into KakoBuy\'s search to order it there. Shipping is my estimate, so check KakoBuy\'s total before you pay.' }); } : null;
@@ -2634,6 +2707,7 @@ body.music-min #player{display:none!important}
   $('moneyX').onclick = () => { $('money').hidden = true; };
 
   // ---------- Gig desk (see server/gigs.js) ----------
+  let startupAt = 0; // when the startup routine last ran, so "skip it" right after stops its music
   let adviceAt = 0; // when Jarvis last gave a stock read, so "how much should I buy" right after is about that stock
   let gigSince = Date.now() - 60000, gigData = null, gigFollow = 0, gigOff = false;
   const gpost = (p, b) => fetch('/api/gigs/' + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) }).then(r => r.json()).catch(() => ({}));
@@ -4027,12 +4101,13 @@ body.music-min #player{display:none!important}
       if (!idle) return;
       idle = false; body.classList.remove('inactive'); lightsIdle(false, byClap === true); stopClap();
       const away = Date.now() - idleSince;
-      if (away >= 20 * 60 * 1000 && localStorage.getItem('jarvis_welcome') !== 'off' && !(music && music.playing)) welcomeBack(away); // not over a song // back after a while: Jarvis says hello
+      if (away >= 20 * 60 * 1000 && (localStorage.getItem('jarvis_welcome') !== 'off' || away >= 60 * 60 * 1000) && !(music && music.playing)) welcomeBack(away); // not over a song // back after a while: Jarvis says hello
     }
     async function welcomeBack(away) {
       let j = null; try { j = await (await fetch('/api/welcome', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ awayMs: away }) })).json(); } catch {}
       if (!j || !j.say) return;
       try { portal('', j.morning ? 'Good morning' : 'Welcome back', new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })); } catch {}
+      if (j.startup) { startupAt = Date.now(); try { window.jarvisBoot && window.jarvisBoot(); } catch {} }
       say(j.say);
     }
     window.jarvisWelcome = welcomeBack;
@@ -4263,7 +4338,7 @@ body.music-min #player{display:none!important}
   }
 
   // Words that go to the wake-up and night routines on the server.
-  const ROUTINE_WORDS = /\b(good ?morning|good ?night|night night|briefing|brief me|wake ?up|wake me|alarm|bedtime|bed time|night mode|wind ?down|lights out|my city|i live in|weather|forecast|temperature outside|how (cold|hot|warm) is it|is it (cold|hot|raining|snowing)|need an? (jacket|coat|umbrella)|news|routines?|going to (sleep|bed)|focus|study mode|lock in|(gaming|game|movie|film|party) (mode|time)|movie night|let'?s party|i'?m (back )?home|normal mode|mode off|time to game|sleep timer|(music|song|spotify) in \d|aurora|northern lights|ocean|sunset|cyberpunk|neon|fireplace|galaxy|scenes?|surprise me|make my room (look )?(cool|cooler|sick|fire)|(flashing|pulsing|flash|pulse) (the )?lights)\b/;
+  const ROUTINE_WORDS = /\b(good ?morning|good ?night|night night|briefing|brief me|wake ?up|wake me|alarm|bedtime|bed time|night mode|wind ?down|lights out|my city|i live in|weather|forecast|temperature outside|how (cold|hot|warm) is it|is it (cold|hot|raining|snowing)|need an? (jacket|coat|umbrella)|news|routines?|going to (sleep|bed)|focus|study mode|lock in|(gaming|game|movie|film|party) (mode|time)|movie night|let'?s party|i'?m (back )?home|normal mode|mode off|time to game|sleep timer|(music|song|spotify) in \d|aurora|northern lights|ocean|sunset|cyberpunk|neon|fireplace|galaxy|scenes?|surprise me|make my room (look )?(cool|cooler|sick|fire)|(flashing|pulsing|flash|pulse) (the )?lights|start ?up|start-up)\b/;
   let routineSaid = '';
   // A routine (wake-up, night mode, lights out) has something to say: say it once, even after a reload.
   function sayRoutine(r) {
@@ -4688,7 +4763,7 @@ body.music-min #player{display:none!important}
       tstate = await r.json();
       if (tstate.version && seenVersion && tstate.version !== seenVersion) return location.reload(); // Jarvis just updated itself
       seenVersion = tstate.version || seenVersion;
-      renderTrading(); renderTradeScreen();
+      renderTrading(); renderTradeScreen(); roomGlow(tstate.room); renderTicker(tstate);
       checkAlerts(tstate);
       sayRoutine(tstate.routine);
     } catch {
@@ -4698,6 +4773,35 @@ body.music-min #player{display:none!important}
     }
   }
 
+  // Room glow: the screen's edges take the colour your lights are on (brighter lights, a little more glow).
+  function roomGlow(r) {
+    const on = !!(r && r.on && Array.isArray(r.rgb) && localStorage.getItem('jarvis_roomglow') !== 'off');
+    document.body.classList.toggle('room-on', on);
+    if (on) { document.body.style.setProperty('--room', r.rgb.map(n => Math.max(0, Math.min(255, Math.round(n)))).join(',')); document.body.style.setProperty('--roomOp', (0.12 + Math.min(100, r.brightness || 100) / 100 * 0.16).toFixed(2)); }
+  }
+  // The live stock strip: your stocks, your watchlist and the S&P 500 with today's move. Rebuilt only when the list changes,
+  // so it keeps scrolling smoothly; the numbers update in place.
+  let tickerSyms = '';
+  function renderTicker(s) {
+    const on = localStorage.getItem('jarvis_ticker') !== 'off' && s && s.prices;
+    const syms = on ? [...new Set([...(s.symbols || []), ...(s.watchlist || []), 'SPY'])].filter(x => s.prices[x] != null).slice(0, 12) : [];
+    document.body.classList.toggle('ticker-on', syms.length > 0);
+    if (!syms.length) return;
+    const run = $('tickerRun'), key = syms.join(',');
+    if (key !== tickerSyms) {
+      tickerSyms = key;
+      const one = syms.map(x => `<span data-sym="${esc(x)}"><b>${esc(x === 'SPY' ? 'S&P 500' : x)}</b><em></em> <i></i></span>`).join('');
+      run.innerHTML = one + one; run.style.setProperty('--tickT', Math.max(20, syms.length * 7) + 's');
+    }
+    for (const el of run.querySelectorAll('span[data-sym]')) {
+      const x = el.dataset.sym, p = s.prices[x], o = (s.dayOpen || {})[x], d = p && o ? (p / o - 1) * 100 : null;
+      el.querySelector('em').textContent = p != null ? '$' + Number(p).toFixed(2) : '--';
+      const i = el.querySelector('i'); i.textContent = d == null ? '' : `${d >= 0 ? '▲' : '▼'} ${Math.abs(d).toFixed(1)}%`; i.className = d == null ? '' : d >= 0 ? 'up' : 'down';
+    }
+  }
+  // Boot-up: panels slide in, the rings draw in and a scan line sweeps down.
+  function boot() { document.body.classList.remove('booting'); void document.body.offsetWidth; document.body.classList.add('booting'); setTimeout(() => document.body.classList.remove('booting'), 2600); }
+  window.jarvisBoot = boot;
   function renderTrading() {
     const s = tstate;
     $('mode').textContent = s.live ? 'LIVE MONEY' : 'PAPER ACCOUNT';
@@ -4886,9 +4990,16 @@ body.music-min #player{display:none!important}
   pollServer();
   setInterval(pollServer, 5000);
 
-  setTimeout(() => say('Systems online. Good day, sir. How may I help?'), 800);
+  boot(); // the boot-up animation as Jarvis opens
+  // The startup routine when Jarvis opens (see routines.js); the plain hello when it already ran in the last 3 hours.
+  setTimeout(async () => {
+    let j = null; try { j = await (await fetch('/api/startup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json(); } catch {}
+    if (j && j.say) { startupAt = Date.now(); try { portal('', j.morning ? 'Good morning' : 'Welcome back', new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })); } catch {} return say(j.say); }
+    say('Systems online. Good day, sir. How may I help?');
+  }, 800);
 })();
 </script>
+<div id="roomGlow" aria-hidden="true"></div><div id="bootScan" aria-hidden="true"></div><div id="ticker" aria-label="Your stocks"><div id="tickerRun"></div></div>
 <script type="module" src="/chess-app.js"></script>
 </body>
 </html>

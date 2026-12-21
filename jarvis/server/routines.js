@@ -8,6 +8,7 @@ const DEFAULTS = {
   wake: { on: true, time: '07:00' },
   night: { on: true, time: '22:00', out: '01:30' },
   place: null, // { name, lat, lon }
+  startup: { on: true, lights: true, music: true }, // when you sit down at your PC: lights, your playlist and what matters today
   wakeMusic: 'good morning', // a playlist to search for, or one of yours by name
   nightMusic: 'chill',
   focusMusic: 'deep focus',
@@ -50,7 +51,7 @@ export function routines({ file, lights = null, music = null, engine = null, bro
   let waitingFn = waiting; // money ideas, plans and finished Claude Code work (set by the server once those exist)
   let s = structuredClone(DEFAULTS), last = {}, hold = null, latest = null, seq = 0;
   try { if (file && fs.existsSync(file)) { const j = JSON.parse(fs.readFileSync(file, 'utf8')); s = { ...s, ...j.settings, wake: { ...s.wake, ...(j.settings || {}).wake }, night: { ...s.night, ...(j.settings || {}).night } };
-    s.brief = { ...DEFAULTS.brief, ...(j.settings || {}).brief }; s.morning = { ...DEFAULTS.morning, ...(j.settings || {}).morning };
+    s.brief = { ...DEFAULTS.brief, ...(j.settings || {}).brief }; s.morning = { ...DEFAULTS.morning, ...(j.settings || {}).morning }; s.startup = { ...DEFAULTS.startup, ...(j.settings || {}).startup };
     if (s.night.time === '21:00' && s.night.out === '22:00') s.night = { ...s.night, time: '22:00', out: '01:30' }; // the first default times, moved later as you asked
     last = j.last || {};
   } } catch {}
@@ -188,6 +189,44 @@ export function routines({ file, lights = null, music = null, engine = null, bro
   function morningDue(awayMs = 0) {
     const d = now();
     return !!(s.morning.auto && d.getHours() >= 5 && d.getHours() < 12 && awayMs >= 3 * 3600000 && last.morning !== dayOf(d));
+  }
+  // The startup routine: when you start Jarvis or sit back down after an hour or more (not more than every 3 hours), the
+  // lights come up, your playlist starts, and Jarvis says in a few lines what matters today: your stocks, today's price
+  // alerts, earnings coming up, and what's waiting. From 10 PM to 8 AM it only says the short hello, with no lights or music.
+  // "Turn off the startup routine" stops it; "skip it" right after stops the music.
+  const quietNow = () => { const h = now().getHours(); return h >= 22 || h < 8; };
+  function startupDue(awayMs = 0, starting = false) {
+    const t = now().getTime();
+    return !!(s.startup.on && (starting || awayMs >= 60 * 60000) && !(last.startupAt && t - last.startupAt < 3 * 3600000));
+  }
+  function todayLines() {
+    const out = [];
+    try {
+      const st = engine && engine.summary ? engine.summary() : null, es = engine && engine.state ? engine.state : {};
+      if (st) {
+        const moves = (st.symbols || []).map(sym => { const p = st.prices && st.prices[sym], o = st.dayOpen && st.dayOpen[sym]; return p && o ? { sym, d: (p / o - 1) * 100 } : null; }).filter(Boolean);
+        const named = sym => { const v = analysts && analysts.view ? analysts.view(sym) : null; return (v && v.name) || sym; };
+        if (st.marketOpen && moves.length) out.push(moves.slice(0, 3).map(m => `${named(m.sym)} is ${m.d >= 0 ? 'up' : 'down'} ${Math.abs(m.d).toFixed(1)}% today`).join(', ') + '.');
+        const day = new Date(now()); day.setHours(0, 0, 0, 0);
+        const alerts = (st.updates || []).filter(u => u.kind === 'pricealert' && u.t >= day.getTime()).slice(-2);
+        if (alerts.length) out.push(`Alert${alerts.length > 1 ? 's' : ''} today: ${alerts.map(a => a.text.replace(/ Just so you know.*$/, '')).join(' ')}`);
+        if (!st.marketOpen && es.lastRecap && es.lastRecap.at >= day.getTime()) out.push(es.lastRecap.text.replace(/^Today's recap\. /, 'From today: ').replace(/ Not financial advice\.$/, ''));
+      }
+    } catch {}
+    return out;
+  }
+  async function startup({ awayMs = 0, starting = false } = {}) {
+    last.startupAt = now().getTime(); save();
+    const quiet = quietNow(), h = now().getHours();
+    let played = false;
+    if (!quiet && !(hold && now().getTime() < hold.until)) {
+      if (s.startup.lights && lights && lights.fade) lights.fade({ startBrightness: 20, rgb: h >= 18 ? [255, 170, 100] : daylight, brightness: h >= 18 ? 90 : 100, ms: 15000, everyMs: 1000 }).catch(() => {});
+      if (s.startup.music) played = await playFor('mine', 35);
+    }
+    const hello = quiet ? (h < 5 ? "You're up late, sir." : 'Welcome back, sir.') : starting ? 'Systems online. Welcome back, sir.' : `Welcome back, sir.`;
+    let waiting = []; try { waiting = (await waitingFn()).filter(x => !/^Gig money/.test(x)).slice(0, 2); } catch {}
+    const lines = [...todayLines(), ...waiting].slice(0, 4);
+    return { say: `${hello}${played ? ' Starting your playlist.' : ''} ${lines.length ? lines.join(' ') : 'Nothing needs you right now.'}`.replace(/\s+/g, ' ').trim(), played };
   }
   // "Good night": warm, dim lights and quiet music, then everything goes off by itself.
   let nightTimer = null;
@@ -338,7 +377,7 @@ export function routines({ file, lights = null, music = null, engine = null, bro
     const city = t.match(/^(?:my city is|i live in|i'?m in|set my city to|change my city to|my location is|weather for|use)\s+([a-z][a-z .,'-]{1,60}?)(?: for the weather)?\.?$/);
     if (city && (!/^use\s/.test(t) || /for the weather$/.test(t))) return { say: await setCity(city[1].replace(/[.,]+$/, '')) };
     const offOn = t.match(/\b(turn off|stop|cancel|disable|no more|don'?t|turn on|enable|start using)\b.*\b(wake ?up|alarm|waking me|night mode|bedtime|wind ?down|routines?)\b/);
-    if (offOn && !/\bnow\b/.test(t) && !/^(start|run) /.test(t) && !/\bmorning (routine|brief)/.test(t)) {
+    if (offOn && !/\bnow\b/.test(t) && !/^(start|run) /.test(t) && !/\bmorning (routine|brief)/.test(t) && !/\bstart ?-?up\b/.test(t)) {
       const on = /turn on|enable|start using/.test(offOn[1]), which = /wake|alarm/.test(offOn[2]) ? ['wake'] : /routines?/.test(offOn[2]) ? ['wake', 'night'] : ['night'];
       for (const k of which) s[k].on = on;
       save();
@@ -400,6 +439,11 @@ export function routines({ file, lights = null, music = null, engine = null, bro
       const pick = /^next|another|different|change/.test(t) && livingName ? livingNames[(livingNames.indexOf(livingName) + 1) % livingNames.length] : livingNames.filter(n => n !== livingName)[Math.floor(Math.random() * (livingNames.length - 1))];
       return { say: await living(pick) };
     }
+    if (/^(turn off|stop|disable|no more|don'?t do) (the |my )?(startup|start ?up|start-up) (routine|thing)?$/.test(t)) { s.startup.on = false; save(); return { say: 'Okay, no startup routine. Say "turn on the startup routine" to bring it back.' }; }
+    if (/^(turn on|start using|enable|bring back) (the |my )?(startup|start ?up|start-up) (routine|thing)?$/.test(t)) { s.startup.on = true; save(); return { say: "Okay. When you start Jarvis or sit back down after an hour, the lights come up, your playlist starts, and I tell you what matters today." }; }
+    if (/^(no|skip the|don'?t (play|start) the) music (on|at|when i) (startup|start ?up|sit down)$|^(startup|start ?up) without music$/.test(t)) { s.startup.music = false; save(); return { say: "Okay, the startup routine won't start music." }; }
+    if (/^(play|start) (my )?(playlist|music) (on|at|when i) (startup|start ?up|sit down)$/.test(t)) { s.startup.music = true; save(); return { say: 'Okay, your playlist starts with the startup routine.' }; }
+    if (/^(run|start|do|test) (the |my )?(startup|start ?up|start-up)( routine)?$/.test(t)) return { say: (await startup({})).say };
     if (/^(what|which) scenes?( do you have| can you do)?$|^list (the |your )?scenes$/.test(t)) return { say: `Room scenes: aurora, ocean, sunset, cyberpunk, fireplace and galaxy. Say "aurora with music" to add matching music, "next scene" to change, and "stop the scene" to stop.` };
     if (/^(stop|turn off|no more) (flashing|pulsing) (the )?lights (for|with|on) (stocks?|price alerts?)$/.test(t)) { s.stockFlash = false; save(); return { say: "Okay, price alerts won't flash the lights anymore." }; }
     if (/^(flash|pulse) (the )?lights (for|with|on) (stocks?|price alerts?)$/.test(t)) { s.stockFlash = true; save(); return { say: 'Okay, the lights pulse green when a stock jumps and red when it drops, for a second, then go back.' }; }
@@ -418,7 +462,7 @@ export function routines({ file, lights = null, music = null, engine = null, bro
   }
 
   return {
-    handle, tick, briefing, morningBrief, goodMorning, goodNight, morningDue, weather, weatherData, describe,
+    handle, tick, briefing, morningBrief, goodMorning, goodNight, morningDue, startup, startupDue, weather, weatherData, describe,
     setWaiting(fn) { waitingFn = fn; },
     latest: () => latest,
     // While a routine has the lights (sunrise, night), the music doesn't take them over.

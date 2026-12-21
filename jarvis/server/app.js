@@ -188,7 +188,9 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     return advise(v);
   }
   // Everyday questions: Jarvis's own replies first, then a free AI model on this computer, and Claude only as the last resort.
-  async function ask(q, onPart = null) {
+  async function ask(q, onPart = null, recentTurns = []) {
+    // What was just said on screen, whoever answered it (a wish list find, a stock read, a scene), so "that one" and "cheaper" make sense.
+    const recent = (Array.isArray(recentTurns) ? recentTurns : []).slice(-8).map(m => `${m.role === 'user' ? 'User' : 'Jarvis'}: ${String(m.content || '').replace(/\s+/g, ' ').slice(0, 400)}`).join('\n');
     const st = engine.summary();
     const noted = notes ? notes.handle(q) : null;
     if (noted) { lastSay = noted; return { say: noted, from: 'jarvis' }; }
@@ -213,7 +215,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     if (!say && claudeFirst()) {
       const acts = [];
       const part = onPart ? p => { const [spoken, ...rest] = String(p).split(/ACTION:/i); if (rest.length) acts.push(...rest.map(x => x.trim()).filter(Boolean)); if (spoken.trim()) onPart(spoken.trim()); } : null;
-      let r = await claude.ask(q, { facts, notes: known, about: aboutMe(), history: brain ? brain.history() : [], onPart: part, model: cm });
+      let r = await claude.ask(q, { facts, notes: known, about: aboutMe(), history: brain ? brain.history() : [], onPart: part, model: cm, recent });
       if (r) {
         for (const m of String(r).matchAll(/ACTION:\s*(.{2,120})$/gim)) if (!acts.includes(m[1].trim())) acts.push(m[1].trim());
         r = String(r).replace(/ACTION:.*$/gim, '').trim();
@@ -226,14 +228,14 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     // writes slowly (a CPU-only PC writes about 5 words a second), so you aren't kept waiting. LONG_CHAT=local keeps it all on your PC.
     const slowPc = brain && brain.speed && brain.speed() > 0 && brain.speed() < Number(process.env.LOCAL_FAST_TPS || 12);
     const longOne = !!(!say && slowPc && claude && !(claude.off && claude.off()) && !/^local$/i.test(process.env.LONG_CHAT || '') && isLongChat(q));
-    if (longOne) { say = await claude.ask(q, { facts, notes: known, about: aboutMe(), history: brain ? brain.history() : [], onPart, model: cm }); if (say) from = 'claude'; }
+    if (longOne) { say = await claude.ask(q, { facts, notes: known, about: aboutMe(), history: brain ? brain.history() : [], onPart, model: cm, recent }); if (say) from = 'claude'; }
     if (!say && brain) { say = await brain.reply(q, facts, known, onPart); from = 'local'; }
-    if (!say && claude && !longOne) { say = await claude.ask(q, { facts, notes: known, about: aboutMe(), history: brain ? brain.history() : [], onPart, model: cm }); from = 'claude'; }
+    if (!say && claude && !longOne) { say = await claude.ask(q, { facts, notes: known, about: aboutMe(), history: brain ? brain.history() : [], onPart, model: cm, recent }); from = 'claude'; }
     // "Want me to check?" or "I can't see live scores": look it up now instead of asking you twice.
     if (say && from !== 'web' && claude && claude.webAsk && !(claude.off && claude.off()) && !(claude.limited && claude.limited()) && LOOKUP_OFFER.test(say) && !/\b(my|the) (bots?|lights?|music|room)\b/.test(q)) {
       if (onPart) onPart('Looking it up now.');
       progress.set('web', { label: 'Looking it up online', done: 0, total: 1, what: String(q).slice(0, 70) });
-      const w = await claude.webAsk(q, { model: process.env.WEB_MODEL || 'haiku' }).catch(() => null);
+      const w = await claude.webAsk(recent ? `${q}\n\n(What was just said, for context: ${recent.slice(-1200)})` : q, { model: process.env.WEB_MODEL || 'haiku' }).catch(() => null);
       progress.end('web', w ? 'Found it' : 'Nothing found');
       if (w) { if (onPart) onPart(w); say = w; from = 'web'; }
     }
@@ -325,7 +327,8 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
       }
       if (req.method === 'GET' && url.pathname === '/api/state') {
         const sum = engine.summary();
-        return send(res, 200, { ...sum, scorecard: engine.scorecard ? engine.scorecard(sum) : null, earnings: earnings ? earnings.upcoming(14) : [], research: research ? research.list() : [], researching: research ? research.working() : '',
+        const room = lights && lights.status ? (() => { try { const r = lights.status(); return { on: !!r.on, rgb: r.rgb, brightness: r.brightness, scene: routines && routines.scene ? routines.scene() : '' }; } catch { return null; } })() : null;
+        return send(res, 200, { ...sum, room, scorecard: engine.scorecard ? engine.scorecard(sum) : null, earnings: earnings ? earnings.upcoming(14) : [], research: research ? research.list() : [], researching: research ? research.working() : '',
           tradingOffline: !!engine.offline, version, routine: routines ? routines.latest() : null });
       }
       // The honest scorecard, earnings dates and research reports (scorecard.js, earnings.js, research.js).
@@ -563,7 +566,16 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
       if (req.method === 'POST' && url.pathname === '/api/here') { let b = {}; try { b = await readJson(req); } catch {} if (opps && opps.seen) opps.seen(); if (ambient) ambient.seen({ music: !!b.music }); return send(res, 200, { ok: true }); }
       if (req.method === 'POST' && url.pathname === '/api/welcome') { const { awayMs } = await readJson(req); if (ambient) ambient.seen();
         // The first time you sit down in the morning: the whole morning routine instead of a plain hello.
-        if (routines && routines.morningDue && routines.morningDue(Number(awayMs) || 0)) return send(res, 200, { say: await routines.goodMorning(), morning: true }); return send(res, 200, ambient ? await ambient.welcome(Number(awayMs) || 0) : { say: 'Welcome back, sir.' }); }
+        if (routines && routines.morningDue && routines.morningDue(Number(awayMs) || 0)) return send(res, 200, { say: await routines.goodMorning(), morning: true });
+        // Back after an hour or more: the startup routine (lights, your playlist, what matters today).
+        if (routines && routines.startupDue && routines.startupDue(Number(awayMs) || 0)) { const r = await routines.startup({ awayMs: Number(awayMs) || 0 }); return send(res, 200, { say: r.say, startup: true }); }
+        return send(res, 200, ambient ? await ambient.welcome(Number(awayMs) || 0) : { say: 'Welcome back, sir.' }); }
+      // Jarvis just started (the page opened): the startup routine, if it hasn't run in the last 3 hours.
+      if (req.method === 'POST' && url.pathname === '/api/startup') {
+        if (!routines || !routines.startupDue || !routines.startupDue(0, true)) return send(res, 200, { say: null });
+        if (routines.morningDue && routines.morningDue(4 * 3600000)) return send(res, 200, { say: await routines.goodMorning(), morning: true });
+        const r = await routines.startup({ starting: true }); return send(res, 200, { say: r.say, startup: true });
+      }
       if (req.method === 'POST' && url.pathname === '/api/ambient') { const { on } = await readJson(req); return send(res, 200, ambient ? ambient.set(!!on) : { say: "I can't change that right now." }); }
       if (req.method === 'POST' && url.pathname === '/api/opps/payout') { const { text } = await readJson(req); return send(res, 200, opps && opps.setPayout ? opps.setPayout(String(text || '')) : { say: 'Money ideas are off.' }); }
       if (req.method === 'POST' && url.pathname === '/api/opps/hunt') { const { on } = await readJson(req); return send(res, 200, opps && opps.hunt ? opps.hunt(!!on) : { say: 'Money ideas are off.' }); }
@@ -571,6 +583,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
       // The wish list: things Jarvis thinks would help. Yes only opens the store; you buy it yourself.
       if (req.method === 'GET' && url.pathname === '/api/wishlist') return send(res, 200, wish ? { items: wish.open().map(i => ({ ...i, chinaSay: chinaLine(i) })), say: wish.summary() } : { items: [], say: 'The wish list is off.' });
       if (req.method === 'POST' && url.pathname === '/api/wishlist/answer') { const { id, answer } = await readJson(req); return send(res, 200, wish ? await wish.answer(String(id || ''), ['yes', 'no', 'later'].includes(answer) ? answer : 'no') : { say: 'The wish list is off.' }); }
+      if (req.method === 'POST' && url.pathname === '/api/wishlist/cheaper') { const { id } = await readJson(req); return send(res, 200, wish && wish.cheaper ? await wish.cheaper(String(id || '')) : { say: 'The wish list is off.' }); }
       if (req.method === 'POST' && url.pathname === '/api/wishlist/now') { const item = wish ? await wish.now() : null; return send(res, 200, item ? { item: { ...item, chinaSay: chinaLine(item) }, say: `I found something: ${item.title}, ${item.price || 'price unknown'}. ${item.why || ''} ${chinaLine(item)}`.replace(/\s+/g, ' ').trim() } : { say: "I couldn't find anything new right now. Try again in a bit." }); }
       // Files and screenshots Jarvis found: opened only by the id Jarvis gave them, never by a path the page sends.
       if (req.method === 'POST' && url.pathname === '/api/desktop/open') {
@@ -633,14 +646,14 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
         return send(res, 200, { ...r, say: said || done.join(' ') || 'Done.', done, music: acts.length > 0 });
       }
       if (req.method === 'POST' && url.pathname === '/api/ask') { // everyday questions, answered from what Jarvis knows
-        const { text, stream } = await readJson(req);
+        const { text, stream, recent } = await readJson(req);
         // With stream, each sentence from the AI is sent as soon as it's ready, so the page can start talking right away.
         let streaming = false;
         const onPart = stream ? part => {
           if (!streaming) { streaming = true; res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' }); }
           res.write(JSON.stringify({ part }) + '\n');
         } : null;
-        const { say, from } = await ask(String(text || ''), onPart);
+        const { say, from } = await ask(String(text || ''), onPart, Array.isArray(recent) ? recent.slice(-8) : []);
         if (streaming) { res.end(JSON.stringify({ done: true, say, from }) + '\n'); return; }
         return send(res, 200, { say, from: say ? from : null });
       }

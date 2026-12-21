@@ -149,18 +149,18 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
     return new Promise(r => queue.push(() => warmAsk(prompt, onPart).then(r)));
   }
 
-  async function ask(text, { facts = '', notes = '', about = '', history = [], onPart = null, model = 'haiku' } = {}) {
+  async function ask(text, { facts = '', notes = '', about = '', history = [], onPart = null, model = 'haiku', recent = '' } = {}) {
     if (off || missing || limited()) return null;
     count('chat');
-    if (model !== 'haiku') return askOnce(text, { facts, notes, about, history, model }); // the kept-open session is Haiku
+    if (model !== 'haiku') return askOnce(text, { facts, notes, about, history, model, recent }); // the kept-open session is Haiku
     if (!warmBroken) {
       // The kept-open session remembers the chat itself, so only what's new goes in (and the note about you, once).
-      const r = await warmQueued([!warmPrimed && about ? `What the user wrote about themselves: ${about}` : '', facts ? `Practice trading right now: ${facts}` : '', notes ? `Things the user asked you to remember: ${notes}.` : '', `User: ${text}`].filter(Boolean).join('\n'), onPart);
+      const r = await warmQueued([!warmPrimed && about ? `What the user wrote about themselves: ${about}` : '', facts ? `Practice trading right now: ${facts}` : '', notes ? `Things the user asked you to remember: ${notes}.` : '', recent ? `What was just said (Jarvis answered some of it itself, so you may not have seen it):\n${recent}` : '', `User: ${text}`].filter(Boolean).join('\n'), onPart);
       if (r !== undefined) return r;
     }
-    return askOnce(text, { facts, notes, about, history });
+    return askOnce(text, { facts, notes, about, history, recent });
   }
-  function askOnce(text, { facts = '', notes = '', about = '', history = [], model = 'haiku' } = {}) {
+  function askOnce(text, { facts = '', notes = '', about = '', history = [], model = 'haiku', recent = '' } = {}) {
     if (off || missing || limited()) return Promise.resolve(null);
     const dir = path.join(os.tmpdir(), 'jarvis-claude');
     try { fs.mkdirSync(dir, { recursive: true }); } catch { /* use it anyway */ }
@@ -175,6 +175,8 @@ export function claudeFallback({ env = {}, spawnFn = spawn, timeoutMs = 90000, p
       facts ? `Practice trading right now: ${facts}` : '',
       notes ? `Things the user asked you to remember: ${notes}.` : '',
       past ? `Conversation so far:\n${past}` : '',
+      recent ? `What was just said (Jarvis answered some of it itself):\n${recent}` : '',
+      'When the user says "it", "that", "that one", "cheaper" or "how much", they mean the last thing talked about above.',
       `User: ${text}`, 'Jarvis:',
     ].filter(Boolean).join('\n\n');
     return new Promise(resolve => {
