@@ -2210,6 +2210,8 @@ body.music-min #player{display:none!important}
     if (/\b(mini (mode|jarvis)|go small|make yourself small|shrink|minimi[sz]e yourself|pop ?out)\b/.test(q)) { if (mini && !mini.closed) return say("I'm already in the corner."); openMini(); return; }
     if (deskVoice(q)) return;
     if (/^(stop working|stop that|stop researching|stop filling( it)? in)$/.test(q)) { fetch('/api/agent/stop', { method: 'POST' }); return say('Stopping.'); }
+    // The gig team is switched off (gig sites flagged it as a bot): say so instead of opening an empty desk.
+    if (gigOff && /\b(gig desk|gig team|my gigs|freelance (gigs?|jobs?|work)|find (me )?(some |new )?gigs|people hiring|(send|approve) (all )?(my |the )?(gig )?pitch(es)?)\b/.test(q)) { gigFollow = 0; return say("The gig team is switched off, since gig sites treat it as a bot. I'm focusing on trading and stocks instead."); }
     if (/\b(gig desk|gig team|my gigs|freelance gigs?)\b|\bhow close am i to (my |the )?(goal|\$?\d+( dollars)?)\b/.test(q) && !/\b(find|look for|search|pause|stop|start)\b/.test(q)) {
       openGigs(); gigFollow = Date.now();
       try {
@@ -2220,11 +2222,11 @@ body.music-min #player{display:none!important}
       } catch { return say('Here is your gig desk.'); }
     }
     if (/^(find|look for|search for) (me )?(some |new )?(gigs?|freelance (gigs?|jobs?|work)|people hiring)( now)?$/.test(q)) { gigFollow = Date.now(); const j = await gpost('scout'); setTimeout(() => gigPoll(false), 1500); return say(j.say || "I couldn't start looking."); }
-    { const m = q.match(/^(?:set|change|make) my (?:money |gig )?goal (?:to )?\$?(\d{2,6})(?: dollars| bucks)?$/); if (m) { const j = await gpost('goal', { goal: Number(m[1]) }); gigPoll(false); return say(j.say); } }
+    { const m = !gigOff && q.match(/^(?:set|change|make) my (?:money |gig )?goal (?:to )?\$?(\d{2,6})(?: dollars| bucks)?$/); if (m) { const j = await gpost('goal', { goal: Number(m[1]) }); gigPoll(false); return say(j.say); } }
     // Sending stays a click per pitch on the desk, so you always see exactly what goes out and to whom.
     if (/^(send|approve|post) (all )?(my |the )?(gig )?(pitch(es)?|messages?)( for me)?$/.test(q)) { openGigs(); return say('Tap Approve and send on each pitch on the gig desk. I send one at a time, exactly as it shows, so you see what goes out and to whom.'); }
-    if (/^(pause|stop) (the )?gig team$/.test(q)) { const j = await gpost('pause', { on: true }); return say(j.say); }
-    if (/^(start|resume|unpause) (the )?gig team$/.test(q)) { const j = await gpost('pause', { on: false }); return say(j.say); }
+    if (!gigOff && /^(pause|stop) (the )?gig team$/.test(q)) { const j = await gpost('pause', { on: true }); return say(j.say); }
+    if (!gigOff && /^(start|resume|unpause) (the )?gig team$/.test(q)) { const j = await gpost('pause', { on: false }); return say(j.say); }
     if (/\b(show|open|see)( me)? (my )?money (projects|plans?)\b|^money projects$/.test(q)) { $('money').hidden = false; await moneyPoll(true); return say(moneyData.projects.length ? `You have ${moneyData.projects.length} money project${moneyData.projects.length > 1 ? 's' : ''}, and you've earned $${moneyData.total || 0} so far.` : "You don't have a money project yet. Tap Work on it on a money idea."); }
     { const m = q.match(/^(start|make|begin|create) a money project (for|to|on|about) (.+)$|^work on (.+) (for money|to make money)$/); if (m) { startMoney({ title: m[3] || m[4] }); return; } }
     { const m = q.match(/^i (made|earned|got paid|got) \$?(\d+(?:\.\d{1,2})?)( dollars| bucks)?( from| on| for)? ?(.*)$/); if (m) { const j = await mpost('earned', { amount: Number(m[2]), name: m[5] || '' }); moneyPoll(false); gigPoll(false); return say(j.say); } }
@@ -2605,7 +2607,7 @@ body.music-min #player{display:none!important}
   $('moneyX').onclick = () => { $('money').hidden = true; };
 
   // ---------- Gig desk (see server/gigs.js) ----------
-  let gigSince = Date.now() - 60000, gigData = null, gigFollow = 0;
+  let gigSince = Date.now() - 60000, gigData = null, gigFollow = 0, gigOff = false;
   const gpost = (p, b) => fetch('/api/gigs/' + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) }).then(r => r.json()).catch(() => ({}));
   const gEl = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const gBtn = (text, fn, main) => { const b = gEl('button', main ? 'main' : '', text); b.type = 'button'; b.onclick = fn; return b; };
@@ -2689,14 +2691,16 @@ body.music-min #player{display:none!important}
   }
   async function gigPoll(show) {
     try {
+      if (gigOff) return;
       const j = await (await fetch('/api/gigs?since=' + gigSince)).json(); gigData = j;
+      if (j && j.error === 'off') { gigOff = true; $('gigs').hidden = true; return; }
       if (!$('gigs').hidden || show) renderGigs();
       for (const e of j.events || []) { gigSince = Math.max(gigSince, e.at); toast({ kicker: 'Gig team', title: { kit: 'Gig kit ready', leads: 'People hiring', sample: 'Code sample ready', stuck: 'Gig team', none: 'Gig team' }[e.kind] || 'Gig team', text: e.text, yes: e.kind === 'kit' || e.kind === 'leads' ? 'Open it' : undefined, no: e.kind === 'kit' || e.kind === 'leads' ? 'Later' : undefined, onYes: () => openGigs(), onNo: () => {} }); }
     } catch {}
   }
   function openGigs() { $('gigs').hidden = false; gigPoll(true); }
   window.jarvisGigs = openGigs;
-  setInterval(() => gigPoll(false), 20000);
+  setInterval(() => gigPoll(false), 20000); setTimeout(() => gigPoll(false), 1500);
   setInterval(() => { if (!$('gigs').hidden && gigData && gigData.working) gigPoll(true); }, 4000); // while the team works, the desk keeps up
   $('gigsX').onclick = () => { $('gigs').hidden = true; };
   async function startMoney(body) { const j = await mpost('start', body); say(j.say); moneyPoll(false); } // the browser panel opens by itself only if Jarvis needs a web page

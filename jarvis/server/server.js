@@ -132,12 +132,14 @@ const agent = inb ? agentRunner({ inb, claude, env }) : null;
 process.on('exit', () => { if (inb) inb.quit(); }); // don't leave Jarvis's browser running after Jarvis closes
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(0)); // Ctrl+C or closing the window: tidy up first
 const money = moneyWork({ root, claude, agent, opps, env });
-// The gig team: earns toward your $100 goal with freelance gigs (see gigs.js). It works one job at a time, waits up to
-// an hour while your PC is busy, starts right away when you ask, and never sends, posts, signs up or delivers for you.
-const gigs = gigDesk({ root, claude, inb, agent, env, busy: () => load.busy() || (perf && perf.on()),
+// The gig team (see gigs.js) is switched off: gig sites flagged it as a bot, so it doesn't run or use your Claude plan.
+// GIGS=on in .env brings it back.
+const gigs = !/^on$/i.test(env.GIGS || '') ? null : gigDesk({ root, claude, inb, agent, env, busy: () => load.busy() || (perf && perf.on()),
   about: () => { try { return fs.readFileSync(path.join(root, 'data', 'about-me.md'), 'utf8').replace(/^#.*$/gm, '').trim().slice(0, 2000); } catch { return ''; } } });
-setInterval(() => gigs.tick().catch(e => console.error('Gig team:', e.message)), 5 * 60000);
-setTimeout(() => gigs.tick().catch(() => {}), 4 * 60000);
+if (gigs) {
+  setInterval(() => gigs.tick().catch(e => console.error('Gig team:', e.message)), 5 * 60000);
+  setTimeout(() => gigs.tick().catch(() => {}), 4 * 60000);
+}
 // The room follows the time of day, and Jarvis welcomes you back (see ambient.js).
 const ambient = ambientLights({ root, lights, env, extras: async () => {
   const out = [], waiting = opps.open().length, ready = money.list().filter(p => p.status === 'ready').length;
@@ -155,7 +157,7 @@ routines.setWaiting(async () => {
   if (ready) out.push(`${ready === 1 ? 'A money project plan is' : `${ready} money project plans are`} ready.`);
   const done = (engine.summary().updates || []).filter(u => u.kind === 'project' && Date.now() - u.t < 16 * 3600000).length;
   if (done) out.push(`${done === 1 ? 'One Claude Code job' : `${done} Claude Code jobs`} finished since last night.`);
-  out.push(...gigs.waiting(), `Gig money so far: $${gigs.total()} of your $${gigs.view().goal} goal.`);
+  if (gigs) out.push(...gigs.waiting(), `Gig money so far: $${gigs.total()} of your $${gigs.view().goal} goal.`);
   return out;
 });
 desktop.music = async step => { const m = parseMusic(step); return m ? await music.act(m) : ''; }; // "play" steps in your modes
