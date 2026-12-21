@@ -87,7 +87,7 @@ export function describeScan(devices = []) {
   return `I found ${devices.length} Bluetooth ${devices.length === 1 ? 'device' : 'devices'} nearby. Closest first: ${top.join(' ')}${more} I only looked. I didn't connect to anything.`;
 }
 
-const PLAIN_ERRORS = {
+export const PLAIN_ERRORS = {
   no_python: "I can't control your lights yet, because Python isn't set up on this computer.",
   bleak_missing: "I can't control your lights yet. The Bluetooth helper isn't installed. In the black window, type: py -m pip install bleak",
   unknown_kind: "Your projector doesn't use any light commands I know yet. Say: check my projector, so I can look inside it.",
@@ -136,7 +136,11 @@ export function lightController({ root, env = process.env, spawnFn = spawn, step
   }
   function finishAll(reply) { for (const w of waiting.splice(0)) { clearTimeout(w.timer); w.resolve(reply); } }
 
+  let lastResult = null; // how the last command went, for the self-check
   function send(change) {
+    const r0 = send0(change); r0.then(r => { if (!change.scan && !change.probe && !change.try) lastResult = { ok: !!r.ok, error: r.error || null, at: Date.now() }; }); return r0;
+  }
+  function send0(change) {
     if (projector && !change.target && !change.scan && !change.probe && !change.try) change = { ...change, target: 'all' };
     if (projector && projector.proto && ['all', 'projector'].includes(change.target)) change = { ...change, proto: projector.proto };
     return new Promise(resolve => {
@@ -275,6 +279,7 @@ export function lightController({ root, env = process.env, spawnFn = spawn, step
     // Inactive mode: dim the room while you're away, and put it back the way it was when you clap.
     // What the lights are doing, for the time-of-day lighting: it leaves them alone while music drives them,
     // while the room is dimmed for being away, and for 2 hours after you set them yourself.
+    health: () => lastResult,
     status: () => ({ on: state.on, rgb: [...state.rgb], brightness: state.brightness, music: !!musicBefore, musicAt, idle: !!idleBefore, manualAt }),
     async idle(on, { clap = false } = {}) {
       if (on) {

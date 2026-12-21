@@ -35,3 +35,21 @@ export function scorecard({ leaderboard = [], committee = null, closes = [], spy
   }
   return { bench: 'S&P 500 (SPY)', costPct: costBps / 100, rows, beating: winners.length, judged: judged.length, say };
 }
+
+// The weekly scoreboard line. history: earlier weeks' { at, beats: { botId: points ahead } }. A bot is worth trusting
+// once it has been ahead of holding 3 weeks in a row (this week included) with at least 20 trades.
+export function weeklyBoard(sc, history = [], { now = Date.now() } = {}) {
+  if (!sc || !sc.rows) return { say: "I can't make the scoreboard right now.", entry: null };
+  const judged = sc.rows.filter(r => r.beat != null && !r.early);
+  if (!judged.length) return { say: `Weekly bot scoreboard: ${sc.judged === 0 && sc.rows.length ? 'the bots are still too new to judge, each needs 5 days and 5 trades.' : "I don't have the S&P 500's prices yet, so I can't compare."}`, entry: null };
+  const entry = { at: now, beats: Object.fromEntries(judged.map(r => [r.id, r.beat])) };
+  const weeks = [...history, entry];
+  const streak = id => { let n = 0; for (let i = weeks.length - 1; i >= 0; i--) { const b = weeks[i].beats && weeks[i].beats[id]; if (b > 0) n++; else break; } return n; };
+  const ahead = judged.filter(r => r.beat > 0).sort((a, b) => b.beat - a.beat);
+  const name = r => `${r.kindName || 'a bot'}${r.desc ? ` (${String(r.desc).split(/[:,;]/)[0].slice(0, 40)})` : ''}`;
+  let say = `Weekly bot scoreboard: ${ahead.length} of ${judged.length} practice bots are ahead of just holding the S&P 500 since they started.`;
+  if (ahead.length) say += ` Ahead: ${ahead.slice(0, 3).map(r => { const s = streak(r.id); return `${name(r)}, ${r.beat} points${s > 1 ? `, ${s} weeks running` : ''}`; }).join('; ')}.`;
+  const trusted = ahead.filter(r => streak(r.id) >= 3 && (r.trades || 0) >= 20);
+  say += trusted.length ? ` Worth trusting: ${trusted.map(name).join(' and ')}, ahead 3 weeks or more in a row with 20 or more trades.` : ' None is worth trusting yet: a bot needs to stay ahead 3 weeks in a row with at least 20 trades.';
+  return { say: say + ' Practice money only.', entry };
+}

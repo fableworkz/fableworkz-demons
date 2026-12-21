@@ -181,7 +181,7 @@ const wish = wishList({ root, claude, desktop, hw, env });
 perf = perfMode({ root, onChange: on => { if (on) brain.unload().catch(() => {}); if (inb && inb.setLite) inb.setLite(on); } });
 if (perf.on() && inb && inb.setLite) inb.setLite(true);
 const breakdowns = breakdownManager({ env, progress, onDone: r => { engine.update('project', r.say, { project: r.project, ok: r.ok }); save(state); } });
-const projects = projectsManager({ env, progress, onDone: r => { engine.update('project', r.say, { project: r.project, ok: r.ok }); save(state); } });
+const projects = projectsManager({ env, progress, root, onDone: r => { engine.update('project', r.say, { project: r.project, ok: r.ok }); save(state); } });
 setInterval(() => { if (!(perf && perf.on())) wish.tick().catch(e => console.error('Wish list:', e.message)); }, 10 * 60000); // once a day; a busy PC no longer holds it up
 setTimeout(() => wish.tick().catch(() => {}), 60000);
 createApp({ engine, root, hw, rec, lights, routines, analysts, chess: null /* Chess.com app retired for the Chess app; chesscom.js stays for later */, calendar, gmail, youtube: youtube({ env }), brain, claude, notes, music, computer: computerControl({ desktop }), desktop, wish, jbrowser, opps, inb, agent, money, ambient, projects, breakdowns, displays: displayWatch(), load, perf, free, gigs, earnings, research, lyrics: lyricsSource(), onUpdate: env.JARVIS_SUPERVISED === '1' ? () => process.exit(3) : null }).on('error', e => {

@@ -18,6 +18,7 @@ import { quizRounds } from './quiz.js';
 import { intentParser } from './intent.js';
 import { adviceText } from './modelpick.js';
 import { answer, smallTalk } from './ask.js';
+import { weeklyBoard } from './scorecard.js';
 import { parseMusic } from './spotify.js';
 import { progress } from './progress.js';
 import { parseFreeModel, freeModelSay } from './freemodel.js';
@@ -143,6 +144,53 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     parts.push('Say "performance mode" for lighter visuals all the time, or "stop looking for money ideas" to pause the hunt.');
     return parts.join(' ');
   }
+  // "Work on my roblox game": opens what that project's page says (its folder, Claude Code there, an app like Roblox Studio).
+  async function launchProject(id) {
+    const o = projects && projects.opensFor ? projects.opensFor(id) : null;
+    if (!o) return "I couldn't find that project.";
+    const did = [];
+    if (o.opens.folder && projects.openFolder(id)) did.push('its folder');
+    if (o.opens.claude && projects.openClaude(id)) did.push('Claude Code there');
+    if (o.opens.app && computer) { try { const r = await computer.handle(`open ${o.opens.app}`); if (r && r.say && !/couldn't|can't|only works/i.test(r.say)) did.push(o.opens.app); } catch {} }
+    return did.length ? `Opening ${o.p.name}: ${did.join(', ').replace(/, ([^,]*)$/, ' and $1')}. Its page is up too.` : `Here's ${o.p.name}. Pick what "work on it" should open on its page.`;
+  }
+  // The self-check: voice, Spotify, lights and stock prices, in one line. The page adds whether a voice is installed.
+  function selfCheck({ voice = true } = {}) {
+    const bad = [], ok = [];
+    if (voice) ok.push('voice'); else bad.push("no speaking voice is installed in this browser, so I can only type");
+    if (music && music.ready && music.ready()) { const w = music.statusSay ? music.statusSay() : null; if (w) bad.push(w.replace(/^Spotify asked Jarvis/, 'Spotify asked me').replace(/ Until then.*$| Your music keeps.*$/, '')); else ok.push('Spotify'); }
+    else if (music && music.setupSay) bad.push("Spotify isn't connected yet");
+    const lh = lights && lights.health ? lights.health() : null;
+    const LIGHTS_BAD = { no_python: 'the lights need Python set up on this PC', bleak_missing: 'the lights need their Bluetooth helper (in the black window: py -m pip install bleak)', not_found: "I can't find the lights (check they're plugged in, Bluetooth is on and the Keepsmile app on your phone is closed)" };
+    if (lh && !lh.ok) bad.push(LIGHTS_BAD[lh.error] || "the lights didn't answer last time");
+    else if (lh) ok.push('lights');
+    if (engine.offline) bad.push("the trading side isn't running, so there are no stock prices");
+    else {
+      const st = engine.summary(), ts = Object.values(st.priceAt || {}).filter(t => t > 0), newest = ts.length ? Math.max(...ts) : 0;
+      if (!newest) bad.push("I don't have any stock prices yet");
+      else if (st.marketOpen && Date.now() - newest > 15 * 60000) bad.push(`stock prices are ${Math.round((Date.now() - newest) / 60000)} minutes old`);
+      else ok.push('prices');
+    }
+    for (let i = 0; i < bad.length; i++) bad[i] = bad[i].replace(/[.\s]+$/, '');
+    const say = bad.length ? `Self-check: ${ok.length ? `${ok.join(', ').replace(/, ([^,]*)$/, ' and $1')} ${ok.length === 1 ? 'works' : 'work'}, but ` : ''}${bad.join('; ')}.` : `Self-check: ${ok.join(', ').replace(/, ([^,]*)$/, ' and $1')} all work.`;
+    return { ok: !bad.length, problems: bad, say: say.charAt(0).toUpperCase() + say.slice(1) };
+  }
+  // The weekly bot scoreboard, Friday after the close: which practice bots are ahead of just holding the S&P 500,
+  // and whether any has stayed ahead long enough to be worth trusting (3 weeks in a row, 20 trades or more).
+  const etNow = () => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map(x => [x.type, x.value])); return { day: p.weekday, hour: Number(p.hour), date: `${p.year}-${p.month}-${p.day}` }; };
+  function scoreboardNow(save = false) {
+    if (!engine.scorecard) return "The trading side isn't running right now.";
+    const st = engine.state, b = weeklyBoard(engine.scorecard(), st.scoreWeeks || []);
+    if (save && b.entry) { st.scoreWeeks = [...(st.scoreWeeks || []), b.entry].slice(-12); engine.save(st); }
+    return b.say;
+  }
+  setInterval(() => {
+    try {
+      const t = etNow(), st = engine.state; if (!st || engine.offline) return;
+      if (t.day !== 'Fri' || t.hour < 16 || st.scoreWeek === t.date) return;
+      st.scoreWeek = t.date; const say = scoreboardNow(true); engine.update('scoreboard', say);
+    } catch {}
+  }, 15 * 60000).unref();
   async function health(st) {
     const bots = (st.leaderboard || []).length, open = st.market && st.market.open;
     const parts = [bots ? `Practice trading is running with ${bots} bots, and the market is ${open ? 'open' : 'closed'}.` : `Practice trading is running, and the market is ${open ? 'open' : 'closed'}.`];
@@ -297,7 +345,8 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
     const st = engine.summary();
     const noted = notes ? notes.handle(q) : null;
     if (noted) { lastSay = noted; return { say: noted, from: 'jarvis' }; }
-    if (HEALTH.test(q)) return { say: await health(st), from: 'jarvis' };
+    if (HEALTH.test(q)) { const sc = selfCheck(), h = await health(st); return { say: sc.ok ? h : `${sc.say} ${h.replace(/^All good, sir\. /, '')}`, from: 'jarvis' }; }
+    if (/\b(bot )?scoreboard\b|\bwhich (practice )?bots? (can i|should i|are worth|is worth) trust|\bbots? worth trusting\b/i.test(q)) { const t = scoreboardNow(false); lastSay = t; return { say: t, from: 'jarvis' }; }
     const fm = free ? parseFreeModel(q) : null;
     if (fm) { free.set(fm); if (fm !== 'on' && brain) brain.unload(true).catch(() => {}); const t = freeModelSay(fm); lastSay = t; return { say: t, from: 'jarvis' }; }
     if (LAG.test(q)) { const t = lagReport(); lastSay = t; return { say: t, from: 'jarvis' }; }
@@ -546,6 +595,7 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
         const type = buf[0] === 0x89 ? 'image/png' : 'image/jpeg';
         res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); return res.end(buf);
       }
+      if (req.method === 'GET' && url.pathname === '/api/selfcheck') return send(res, 200, selfCheck({ voice: url.searchParams.get('voice') !== '0' }));
       if (req.method === 'GET' && url.pathname === '/api/music/status') return send(res, 200, { say: music && music.statusSay ? music.statusSay() : null });
       if (req.method === 'GET' && url.pathname === '/api/music/playlists') return send(res, 200, music && music.ready() ? await music.playlists() : []);
       if (req.method === 'GET' && url.pathname === '/api/music/playlist') {
@@ -598,7 +648,21 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
       if (req.method === 'POST' && url.pathname === '/api/projects/voice') {
         const { text } = await readJson(req);
         const r = (breakdowns ? await breakdowns.voice(String(text || '')) : null) || (projects ? await projects.voice(String(text || '')) : null);
+        if (r && r.launch) r.say = await launchProject(r.launch);
         return send(res, 200, r || { say: null });
+      }
+      if (url.pathname.startsWith('/api/projects/') && projects && projects.detail) {
+        if (req.method === 'GET' && url.pathname === '/api/projects/detail') return send(res, 200, projects.detail(url.searchParams.get('id') || '') || { error: 'gone' });
+        if (req.method === 'POST') {
+          const b = await readJson(req), id = String(b.id || '');
+          if (url.pathname === '/api/projects/chat') return send(res, 200, await projects.chat(id, b.text));
+          if (url.pathname === '/api/projects/instructions') return send(res, 200, { ok: projects.setInstructions(id, b.text) });
+          if (url.pathname === '/api/projects/opens') return send(res, 200, { ok: projects.setOpens(id, b) });
+          if (url.pathname === '/api/projects/clear') return send(res, 200, { ok: projects.clearChat(id) });
+          if (url.pathname === '/api/projects/agent') return send(res, 200, projects.ask(id, b.task));
+          if (url.pathname === '/api/projects/stop') return send(res, 200, projects.stop(id));
+          if (url.pathname === '/api/projects/launch') return send(res, 200, { say: await launchProject(id) });
+        }
       }
       if (req.method === 'POST' && url.pathname === '/api/computer') {
         const { text, token, yes } = await readJson(req);

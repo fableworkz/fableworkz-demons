@@ -107,3 +107,30 @@ test('while Spotify waits, Windows says what is playing and pause/skip go throug
   calls = 0; for (let i = 0; i < 60; i++) { await sp.playlists(); }
   assert.ok(calls <= 40, `${calls} reads in a minute`);
 });
+
+test('the self-check says in one line what is broken', async () => {
+  const { createApp } = await import('../app.js');
+  const engine = { summary: () => ({ leaderboard: [], prices: { ANT: 1 }, priceAt: { ANT: Date.now() - 40 * 60000 }, marketOpen: true }), state: {} };
+  const music = { ready: () => true, statusSay: () => 'Spotify asked Jarvis to stop asking for about 4 hours, because it asked too often. Until then the player reads the song from Windows.' };
+  const lights = { health: () => ({ ok: false, error: 'not_found' }) };
+  const server = createApp({ engine, root: '.', music, lights }).listen(0, '127.0.0.1');
+  await new Promise(r => server.once('listening', r));
+  const j = await (await fetch(`http://127.0.0.1:${server.address().port}/api/selfcheck?voice=1`)).json();
+  server.close();
+  assert.equal(j.ok, false);
+  assert.match(j.say, /^Self-check: voice works, but Spotify asked me to stop asking for about 4 hours, because it asked too often; I can't find the lights \(check .*\); stock prices are 40 minutes old\.$/);
+});
+
+test('the weekly scoreboard: who is ahead of holding, and who is worth trusting', async () => {
+  const { weeklyBoard } = await import('../scorecard.js');
+  const sc = { judged: 3, rows: [
+    { id: 'a', kindName: 'RSI(2) dip', desc: 'Connors RSI(2) on daily prices: above the 200-day average', beat: 2.1, trades: 24 },
+    { id: 'b', kindName: 'Trend', desc: 'trend on 5-minute prices', beat: 0.4, trades: 30 },
+    { id: 'c', kindName: 'Opening range', desc: 'first 15 minutes', beat: -1.5, trades: 12 },
+    { id: 'd', kindName: 'MACD', desc: 'x', beat: null, trades: 1, early: true } ] };
+  const hist = [{ beats: { a: 1, b: -0.2 } }, { beats: { a: 0.5, b: 0.1 } }];
+  const r = weeklyBoard(sc, hist);
+  assert.match(r.say, /^Weekly bot scoreboard: 2 of 3 practice bots are ahead of just holding the S&P 500 since they started\. Ahead: RSI\(2\) dip \(Connors RSI\(2\) on daily prices\), 2\.1 points, 3 weeks running; Trend \(trend on 5-minute prices\), 0\.4 points, 2 weeks running\. Worth trusting: RSI\(2\) dip/);
+  assert.deepEqual(r.entry.beats, { a: 2.1, b: 0.4, c: -1.5 });
+  assert.match(weeklyBoard(sc, []).say, /None is worth trusting yet/);
+});

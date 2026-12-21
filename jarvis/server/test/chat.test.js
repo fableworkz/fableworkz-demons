@@ -144,7 +144,10 @@ test('"status check" says what is working, in plain words', async () => {
   const brain = { available: async () => false, reply: async () => null, note() {}, history: () => [] };
   const claude = { off: () => false, check: async () => true, ask: async () => { throw new Error('should not be asked'); } };
   const r = await askApp(createApp({ engine, root: '.', brain, claude }), 'jarvis run a status check');
-  assert.equal(r.say, "All good, sir. Practice trading is running with 3 bots, and the market is open. The free AI model isn't installed, so when Claude can't answer I use my own replies. Claude is ready as my last-resort backup.");
+  assert.equal(r.say, "Self-check: voice works, but I don't have any stock prices yet. Practice trading is running with 3 bots, and the market is open. The free AI model isn't installed, so when Claude can't answer I use my own replies. Claude is ready as my last-resort backup.");
+  const fresh = { summary: () => ({ leaderboard: [{}, {}, {}], prices: { ANT: 1 }, priceAt: { ANT: Date.now() }, marketOpen: true, market: { open: true } }) };
+  const r2 = await askApp(createApp({ engine: fresh, root: '.', brain, claude }), 'jarvis run a status check');
+  assert.equal(r2.say, "All good, sir. Practice trading is running with 3 bots, and the market is open. The free AI model isn't installed, so when Claude can't answer I use my own replies. Claude is ready as my last-resort backup.");
 });
 
 test('the Claude Code check runs "claude --version" once', async () => {
