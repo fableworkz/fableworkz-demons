@@ -150,6 +150,19 @@
   @keyframes tick { to { transform: translateX(-50%); } }
   @media (prefers-reduced-motion: reduce) { #tickerRun { animation: none; } body.booting * { animation: none !important; } #ripples { display: none; } }
   body.lite #ripples, body.lite #bootScan { display: none; }
+  /* Drifting specks behind everything, the radar sweep in the reactor ring, typed replies and the weather readout.
+     "Turn effects down" (body.fx-low), performance mode and reduced motion keep all of it still. */
+  #motes { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 0; opacity: .6; }
+  #radar { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #log p .tw-rest { visibility: hidden; }
+  #log p .tw-caret { display: inline-block; width: 0; height: 1em; vertical-align: -2px; margin-right: -2px; border-left: 2px solid var(--c); box-shadow: 0 0 8px var(--c), 0 0 16px var(--c); animation: twBlink .5s steps(1) infinite; }
+  #log p .tw-vis { transition: text-shadow .9s ease; }
+  #log p.typing .tw-vis { text-shadow: 0 0 10px rgba(var(--crgb), .6); }
+  @keyframes twBlink { 50% { opacity: 0; } }
+  #stats #wxStat:empty { display: none; }
+  #stats #wxStat::before { content: "WX "; }
+  body.fx-low #motes, body.lite #motes, body.fx-low #ripples, body.fx-low #bootScan { display: none; }
+  @media (prefers-reduced-motion: reduce) { #motes { display: none; } #log p .tw-caret { animation: none; } }
 
   /* Music player */
   /* A soft glow made from the album cover, like Apple Music's background. Faint on the main screen, full behind the lyrics. */
@@ -1402,13 +1415,14 @@ body.music-min #player{display:none!important}
 </style>
 </head>
 <body data-state="idle">
+<canvas id="motes" aria-hidden="true"></canvas>
 <div id="quiz" hidden role="dialog" aria-label="Song guessing game"><div class="qzTop"><span id="qzRound"></span><span id="qzScore"></span></div><div id="qzArtWrap"><img id="qzArt" alt=""><div id="qzQ">?</div></div><div id="qzMsg">Guess the song!</div><div class="qzBar"><div id="qzTime"></div></div><div class="qzRow"><input id="qzIn" class="asInput" placeholder="Type or say your guess" autocomplete="off" aria-label="Your guess"><button id="qzSkip" class="asBtn" type="button">Skip</button><button id="qzStop" class="asBtn" type="button">Stop</button></div></div>
 <div id="idleCover" aria-hidden="true"><b id="idleTime"></b><span>Clap twice to wake me</span></div>
 <div class="grid"></div>
 <div id="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 <div id="ambient" aria-hidden="true"><img class="b1" alt=""><img class="b2" alt=""><img class="b3" alt=""></div>
 <header><span class="mark">JARVIS</span><span>Online <span id="uptime">00:00:00</span></span><span class="line"></span><button id="miniBtn" title="A small Jarvis that stays on top in the corner of your screen">Mini Jarvis</button><span id="clockBox"><span id="clock"></span><span id="clockDate"></span></span></header>
-<div id="stats"><b id="cpu">--</b><b id="net">SECURE</b></div>
+<div id="stats"><b id="cpu">--</b><b id="wxStat"></b><b id="net">SECURE</b></div>
 
 <aside id="left">
   <section id="stocks" class="panel" aria-label="Day trading">
@@ -1432,7 +1446,7 @@ body.music-min #player{display:none!important}
 </aside>
 
 <main id="center">
-  <div id="hud" aria-hidden="true"><div id="ripples"></div>
+  <div id="hud" aria-hidden="true"><div id="ripples"></div><canvas id="radar"></canvas>
     <svg viewBox="0 0 400 400">
       <line class="tk" x1="396.0" y1="200.0" x2="410.0" y2="200.0" stroke-width="1.5"/><line class="tk" x1="200.0" y1="396.0" x2="200.0" y2="410.0" stroke-width="1.5"/><line class="tk" x1="4.0" y1="200.0" x2="-10.0" y2="200.0" stroke-width="1.5"/><line class="tk" x1="200.0" y1="4.0" x2="200.0" y2="-10.0" stroke-width="1.5"/>
       <g class="spin rev" style="--t:120s"><circle class="faint" cx="200" cy="200" r="192" stroke-width="1" stroke-dasharray="1 6"/></g>
@@ -1834,7 +1848,7 @@ body.music-min #player{display:none!important}
     if (who === 'you') p.className = 'you';
     if (who === 'claude') p.className = 'claude';
     const tag = document.createElement('span'); tag.className = 'who'; tag.textContent = who === 'you' ? 'YOU: ' : who === 'claude' ? 'CLAUDE: ' : 'JARVIS: ';
-    p.append(tag, text);
+    if (who !== 'you' && typeof text === 'string' && text && text.length < 1500 && !calmFx() && !document.hidden) typeOut(p, tag, text); else p.append(tag, text);
     logEl.appendChild(p);
     logEl.scrollTop = logEl.scrollHeight;
   }
@@ -1902,7 +1916,7 @@ body.music-min #player{display:none!important}
   // Adds a sentence to what Jarvis is already saying, without cutting it off.
   function sayMore(text) {
     const lastP = logEl.lastElementChild;
-    if (lastP && lastP.className !== 'you') lastP.append(' ' + text); else addLog(text, 'ai');
+    if (lastP && lastP._twMore) lastP._twMore(' ' + text); else if (lastP && lastP.className !== 'you') lastP.append(' ' + text); else addLog(text, 'ai');
     lastSaid = (lastSaid + ' ' + text).trim();
     if (!('speechSynthesis' in window)) return;
     const u = new SpeechSynthesisUtterance(text);
@@ -2186,6 +2200,13 @@ body.music-min #player{display:none!important}
     if (/\b(turn on|enable|start) (the )?(wake word detector|hey jarvis detector)\b/.test(q)) { localStorage.removeItem('jarvis_ear'); if (window.jarvisStartEar) window.jarvisStartEar(); return say('Okay, the Hey Jarvis detector is on.'); }
     const memoryAsk = /^\W*(hey\s+)?(jarvis\W+)?(please\s+)?(remember|don'?t forget|keep in mind|forget|what do you (remember|know))\b/.test(q) && !/\bremind\b/.test(q);
     if (memoryAsk) { const said = await ask(raw); return say(said || "I couldn't do that just now. If the black window is closed, type npm start in the jarvis folder."); }
+    // Effects: "turn effects down" keeps the screen calm, "effects normal" brings them back. The radar and the drifting specks on their own.
+    if (/\b(turn|tone|dial) (the |your )?(effects|visuals|animations) down\b|\bturn down (the |your )?(effects|visuals|animations)\b|\b(less|fewer|lower) (effects|animations)\b|\b(calm|simple) screen\b/.test(q)) { localStorage.setItem('jarvis_fx', 'low'); document.body.classList.add('fx-low'); return say("Okay, effects turned down. No drifting specks or typing, and the radar holds still. Say effects normal to bring them back."); }
+    if (/\b(effects|visuals|animations) (back )?(to )?normal\b|\bturn (the |your )?(effects|visuals|animations) (back )?(up|on)\b|\bturn up (the |your )?(effects|visuals|animations)\b|\bfull effects\b/.test(q)) { localStorage.removeItem('jarvis_fx'); document.body.classList.remove('fx-low'); return say('Okay, full effects are back.'); }
+    if (/\b(hide|turn off|remove|stop|no more) (the )?(stock )?radar\b/.test(q)) { localStorage.setItem('jarvis_radar', 'off'); return say('Okay, the radar is off. Say show the radar to bring it back.'); }
+    if (/\b(show|turn on|bring back|start) (the )?(stock )?radar\b/.test(q)) { localStorage.removeItem('jarvis_radar'); return say('Okay, the radar sweeps the reactor ring again. Your stocks show as dots, green for up and red for down.'); }
+    if (/\b(hide|turn off|remove|stop|no more) (the )?(floating |drifting )?(particles|dots|specks|dust)\b/.test(q)) { localStorage.setItem('jarvis_motes', 'off'); return say('Okay, no more drifting specks.'); }
+    if (/\b(show|turn on|bring back) (the )?(floating |drifting )?(particles|dots|specks|dust)\b/.test(q)) { localStorage.removeItem('jarvis_motes'); return say('Okay, the specks drift again.'); }
     // The stock strip and the room glow on the screen (before the lights, so "turn off the room glow" doesn't turn off your lights).
     if (/\b(hide|turn off|remove|no more) (the )?(stock )?(ticker|stock strip|strip at the bottom)\b/.test(q)) { localStorage.setItem('jarvis_ticker', 'off'); document.body.classList.remove('ticker-on'); return say('Okay, the stock strip is hidden. Say "show the stock ticker" to bring it back.'); }
     if (/\b(show|turn on|bring back) (the )?(stock )?(ticker|stock strip)\b/.test(q)) { localStorage.removeItem('jarvis_ticker'); tickerSyms = ''; if (tstate) renderTicker(tstate); return say('Okay, your stocks scroll along the bottom.'); }
@@ -4802,6 +4823,132 @@ body.music-min #player{display:none!important}
   // Boot-up: panels slide in, the rings draw in and a scan line sweeps down.
   function boot() { document.body.classList.remove('booting'); void document.body.offsetWidth; document.body.classList.add('booting'); setTimeout(() => document.body.classList.remove('booting'), 2600); }
   window.jarvisBoot = boot;
+
+  // ---- Effects ----
+  // "Turn effects down" (saved in this browser), performance mode and the computer's reduce-motion setting all keep the screen still.
+  function fxLow() { try { return localStorage.getItem('jarvis_fx') === 'low'; } catch { return false; } }
+  let reduceMq = null;
+  function calmFx() {
+    if (fxLow() || liteOn()) return true;
+    if (!window.matchMedia) return true;
+    if (!reduceMq) reduceMq = matchMedia('(prefers-reduced-motion: reduce)');
+    return !!reduceMq.matches;
+  }
+  document.body.classList.toggle('fx-low', fxLow());
+  function fxColour() { const v = getComputedStyle(document.body).getPropertyValue(document.body.classList.contains('room-on') ? '--room' : '--crgb').trim(); return /^\d+\s*,\s*\d+\s*,\s*\d+$/.test(v) ? v : '82,228,255'; }
+
+  // Jarvis's replies type out with a glowing caret (about 70 letters a second, a long reply in 1.2 seconds at most).
+  // The whole reply is in the line from the start (the rest is hidden), so nothing jumps and "what did you just say" still works.
+  function typeOut(p, tag, text) {
+    const vis = document.createElement('span'), caret = document.createElement('span'), rest = document.createElement('span');
+    vis.className = 'tw-vis'; caret.className = 'tw-caret'; caret.setAttribute('aria-hidden', 'true'); rest.className = 'tw-rest'; rest.textContent = text;
+    p.classList.add('typing'); p.append(tag, vis, caret, rest);
+    logEl.setAttribute('aria-busy', 'true');
+    let full = text, shown = 0, last = 0, done = false, cps = Math.max(70, full.length / 1.2);
+    const finish = () => {
+      if (done) return; done = true;
+      vis.textContent = full; caret.remove(); rest.remove(); p.classList.remove('typing'); p._twMore = null; p._twFinish = null;
+      if (!logEl.querySelector('p.typing')) logEl.removeAttribute('aria-busy');
+    };
+    p._twFinish = finish;
+    p._twMore = more => { full += more; rest.textContent = full.slice(Math.floor(shown)); cps = Math.max(cps, (full.length - shown) / 0.8); };
+    const step = now => {
+      if (done) return;
+      if (document.hidden || calmFx()) return finish();
+      if (last) shown += (now - last) / 1000 * cps; last = now;
+      const n = Math.min(full.length, Math.floor(shown));
+      vis.textContent = full.slice(0, n); rest.textContent = full.slice(n);
+      if (n >= full.length) finish(); else requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    setTimeout(finish, 4000); // never leave a line half typed
+  }
+
+  // Drifting specks behind everything, faintly joined when they pass close. About 25 frames a second,
+  // paused when the window is hidden or idle, and off with "turn effects down", performance mode or "hide the particles".
+  (function motes() {
+    const cv = $('motes'); const ctx = cv && cv.getContext && cv.getContext('2d'); if (!ctx) return;
+    let W = 0, H = 0, last = 0, col = '82,228,255', colAt = 0;
+    const size = () => { W = cv.width = innerWidth; H = cv.height = innerHeight; };
+    size(); addEventListener('resize', size);
+    const pts = Array.from({ length: 38 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: .6 + Math.random() * 1.5, vx: (Math.random() - .5) * 8, vy: -(3 + Math.random() * 10), a: .25 + Math.random() * .5 }));
+    const frame = ts => {
+      requestAnimationFrame(frame);
+      const b = document.body.classList;
+      if (calmFx() || document.hidden || b.contains('inactive') || b.contains('lyrics-on') || localStorage.getItem('jarvis_motes') === 'off' || (window.jarvisScreenOff && window.jarvisScreenOff())) { if (last) { ctx.clearRect(0, 0, W, H); last = 0; } return; }
+      if (ts - last < 40) return;
+      const dt = last ? Math.min(.1, (ts - last) / 1000) : 0; last = ts;
+      if (ts - colAt > 3000) { col = fxColour(); colAt = ts; }
+      ctx.clearRect(0, 0, W, H);
+      for (const p of pts) {
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        if (p.y < -10) { p.y = H + 10; p.x = Math.random() * W; } if (p.x < -10) p.x = W + 10; else if (p.x > W + 10) p.x = -10;
+      }
+      ctx.lineWidth = 1;
+      for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
+        const a = pts[i], c = pts[j], d = Math.hypot(a.x - c.x, a.y - c.y);
+        if (d < 120) { ctx.strokeStyle = `rgba(${col},${((1 - d / 120) * .14).toFixed(3)})`; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(c.x, c.y); ctx.stroke(); }
+      }
+      for (const p of pts) { ctx.fillStyle = `rgba(${col},${p.a})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); }
+    };
+    requestAnimationFrame(frame);
+  })();
+
+  // The radar in the reactor ring: a sweep goes round every 6 seconds, and your stocks and watchlist sit on it as dots,
+  // green for up today and red for down, further out the bigger the move. A dot lights up and shows its name as the sweep passes.
+  function radarBlips(s) {
+    if (!s || !s.prices) return [];
+    const open = s.dayOpen || {};
+    return [...new Set([...(s.symbols || []), ...(s.watchlist || [])])].filter(x => s.prices[x] != null && open[x]).slice(0, 10)
+      .map(x => ({ sym: x, d: (s.prices[x] / open[x] - 1) * 100 }));
+  }
+  (function radar() {
+    const cv = $('radar'); const ctx = cv && cv.getContext && cv.getContext('2d'); if (!ctx) return;
+    let last = 0, ang = -Math.PI / 2, col = '82,228,255', colAt = 0, cleared = false;
+    const frame = ts => {
+      requestAnimationFrame(frame);
+      const b = document.body.classList;
+      if (document.hidden || b.contains('inactive') || standby || localStorage.getItem('jarvis_radar') === 'off' || (window.jarvisScreenOff && window.jarvisScreenOff())) { if (!cleared) { ctx.clearRect(0, 0, cv.width, cv.height); cleared = true; } last = 0; return; }
+      const still = calmFx();
+      if (ts - last < (still ? 3000 : 50)) return;
+      const dt = last ? Math.min(.2, (ts - last) / 1000) : 0; last = ts; cleared = false;
+      const S = cv.clientWidth; if (!S) return;
+      if (cv.width !== S) { cv.width = cv.height = S; }
+      if (ts - colAt > 3000) { col = fxColour(); colAt = ts; }
+      if (!still) ang = (ang + dt * Math.PI * 2 / 6) % (Math.PI * 2);
+      const c = S / 2, R = c * .95, r0 = c * .74, TAU = Math.PI * 2;
+      ctx.clearRect(0, 0, S, S);
+      if (!still) {
+        for (let k = 0; k < 16; k++) { // the fading tail of the sweep, inside the ring only
+          const a2 = ang - k * .04, a1 = a2 - .04;
+          ctx.fillStyle = `rgba(${col},${(.18 * (1 - k / 16)).toFixed(3)})`;
+          ctx.beginPath(); ctx.arc(c, c, R, a1, a2); ctx.arc(c, c, r0, a2, a1, true); ctx.closePath(); ctx.fill();
+        }
+        ctx.strokeStyle = `rgba(${col},.75)`; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(c + Math.cos(ang) * r0, c + Math.sin(ang) * r0); ctx.lineTo(c + Math.cos(ang) * R, c + Math.sin(ang) * R); ctx.stroke();
+      }
+      const bl = radarBlips(typeof tstate !== 'undefined' ? tstate : null);
+      ctx.font = `600 ${Math.max(9, Math.round(S / 40))}px ${getComputedStyle(document.body).getPropertyValue('--mono') || 'monospace'}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      bl.forEach((x, i) => {
+        const a = -Math.PI / 2 + i * TAU / bl.length + .3, rr = r0 + (R - r0) * (.2 + .7 * Math.min(1, Math.abs(x.d) / 5));
+        const behind = ((ang - a) % TAU + TAU) % TAU, glow = still ? .75 : Math.max(.3, 1 - behind / 2.4);
+        const rgb = x.d >= 0 ? '80,255,160' : '255,95,95', px = c + Math.cos(a) * rr, py = c + Math.sin(a) * rr;
+        ctx.fillStyle = `rgba(${rgb},${glow.toFixed(2)})`; ctx.shadowColor = `rgb(${rgb})`; ctx.shadowBlur = still ? 0 : 10 * glow;
+        ctx.beginPath(); ctx.arc(px, py, 2.5 + 2 * glow, 0, TAU); ctx.fill(); ctx.shadowBlur = 0;
+        if (glow > .55) { ctx.fillStyle = `rgba(${rgb},${((glow - .45) * 1.6).toFixed(2)})`; ctx.fillText(`${x.sym} ${x.d >= 0 ? '+' : ''}${x.d.toFixed(1)}%`, c + Math.cos(a) * (r0 - 16), c + Math.sin(a) * (r0 - 16)); }
+      });
+    };
+    requestAnimationFrame(frame);
+  })();
+
+  // The weather next to CPU and memory at the bottom: "WX 41° CLEAR SKY", every 20 minutes, once your town is set.
+  async function wxStat() {
+    try { const j = await (await fetch('/api/weather')).json(); $('wxStat').textContent = j && j.now && j.now.temp != null ? `${j.now.temp}° ${String(j.now.sky || '').toUpperCase()}`.trim() : ''; } catch {}
+  }
+  setTimeout(wxStat, 5000); setInterval(wxStat, 20 * 60e3);
+  window.jarvisWxStat = wxStat; window.jarvisRadarBlips = radarBlips;
+
   function renderTrading() {
     const s = tstate;
     $('mode').textContent = s.live ? 'LIVE MONEY' : 'PAPER ACCOUNT';
