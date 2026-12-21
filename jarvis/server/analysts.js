@@ -99,7 +99,7 @@ export function judge(symbol, { news = [], daily = [], ratings = null, price = n
   const change = lean === 'buy' ? 'a downgrade, a cut price target, or the price falling below its 20-day average'
     : lean === 'sell' ? 'an upgrade, a raised price target, or the price climbing back above its 20-day average'
     : 'a clear upgrade or downgrade, or the price breaking well away from its 20-day average';
-  return { symbol, name, score: +score.toFixed(2), lean, reasons, confidence, risk, change, closes: daily.slice(-30).map(x => +Number(x).toFixed(2)), latest: latest ? { headline: latest.headline, source: latest.source } : null, analysts: analyst.length, at: now };
+  return { symbol, name, score: +score.toFixed(2), lean, reasons, confidence, risk, change, price: price || daily[daily.length - 1] || null, monthChange: trend ? +trend.change.toFixed(1) : null, closes: daily.slice(-30).map(x => +Number(x).toFixed(2)), latest: latest ? { headline: latest.headline, source: latest.source } : null, analysts: analyst.length, at: now };
 }
 
 // Plain words for you, for "should I hold Anthropic?".
@@ -111,6 +111,21 @@ export function advise(v) {
   const risk = v.risk && v.risk.level !== 'unknown' ? ` Risk is ${v.risk.level}: ${v.risk.why}.` : '';
   const flip = v.change ? ` What would change my mind: ${v.change}.` : '';
   return `${lead}${sure}.${why}${risk}${flip} This is for learning, not financial advice, and the call is yours. I can't trade your real shares.`;
+}
+
+// "How much should I buy?": how to size it, worked out on the amount you said, never a number to buy.
+// The amount is only used for this answer; Jarvis doesn't keep it.
+export function sizing(v, { held = null, budget = null } = {}) {
+  if (!v) return null;
+  const d = v.risk && v.risk.daily, $ = n => `$${n < 10 ? n.toFixed(2) : Math.round(n)}`;
+  const parts = [`I won't pick an amount for you, but here's how I'd think about ${v.name}.`];
+  parts.push('Only put in money you could lose without it hurting: one stock can drop a lot, fast.');
+  const base = held || budget;
+  if (d) parts.push(base ? `It usually moves about ${d}% a day, so ${held ? `your ${$(held)}` : `${$(budget)}`} would swing about ${$(base * d / 100)} on a normal day, and a bad week could take ${$(base * Math.min(0.5, d * 4 / 100))} or more.` : `It usually moves about ${d}% a day, so every $100 in it swings about $${Math.round(d)} on a normal day.`);
+  parts.push('Many people keep any one risky stock to a small slice of what they invest, like 5 to 10 percent, with the rest in something broad like an S&P 500 fund. Adding a little at a time over a few weeks, instead of all at once, also softens a bad entry.');
+  if (held) parts.push(`If your ${$(held)} is already most of what you have invested, adding more makes you less spread out.`);
+  parts.push(`My read right now: leaning ${v.lean}, ${v.confidence >= 65 ? 'fairly confident' : v.confidence >= 40 ? 'medium confidence' : 'low confidence'} (${v.confidence}%). It's for learning, not financial advice, and the call is yours.`);
+  return parts.join(' ');
 }
 
 export function analystWatch({ broker, env = {}, symbols = [], fetchFn = fetch, now = () => Date.now(), everyMs = 30 * 60000 }) {

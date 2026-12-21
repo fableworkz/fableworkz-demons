@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readHeadline, judge, advise, analystWatch } from '../analysts.js';
+import { readHeadline, judge, advise, sizing, analystWatch } from '../analysts.js';
 import { createApp } from '../app.js';
 
 test('analysts: reads analyst actions out of headlines', () => {
@@ -72,5 +72,33 @@ test('app: "should I hold Anthropic?" gets a read; lights questions do not', asy
     assert.match((await post('/api/ask', 'what do you think of nvidia stock')).say, /^Leaning hold on Anthropic|^Leaning|couldn't get analyst news/);
     assert.match((await post('/api/ask', 'how risky is ANT')).say, /^Leaning hold on Anthropic/);
     assert.deepEqual(await post('/api/advice', 'what do you think of the new song'), { notAdvice: true });
+  } finally { server.close(); }
+});
+
+test('"how much" gets sizing worked out on your amount, never a number to buy', () => {
+  const v = { name: 'Anthropic', lean: 'buy', confidence: 82, risk: { level: 'high', daily: 6.1 } };
+  const s = sizing(v, { held: 30 });
+  assert.match(s, /^I won't pick an amount for you/);
+  assert.match(s, /so your \$30 would swing about \$1\.83 on a normal day/);
+  assert.match(s, /5 to 10 percent.*S&P 500 fund/); assert.match(s, /If your \$30 is already most of what you have invested/);
+  assert.match(s, /leaning buy, fairly confident \(82%\)\. It's for learning, not financial advice, and the call is yours\.$/);
+  assert.doesNotMatch(sizing(v, {}), /your \$/);
+});
+
+test('app: "how much should I buy" right after a read is about that stock, and uses the amount you said', async () => {
+  const view = { symbol: 'ANT', name: 'Anthropic', lean: 'buy', score: 0.5, confidence: 50, reasons: ['2 analysts rating it a buy'], risk: { level: 'high', daily: 6.1, why: 'it usually moves about 6.1% a day' } };
+  const analysts = { maybeRefresh: async () => {}, view: s => s === 'ANT' ? view : null };
+  const engine = { summary: () => ({ symbols: ['ANT', 'NVDA'], prices: {} }) };
+  const server = createApp({ engine, root: '.', analysts }).listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
+  const { port } = server.address();
+  const post = async text => (await fetch(`http://127.0.0.1:${port}/api/advice`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ text }) })).json();
+  try {
+    const a = (await post('how much anthropic should I buy')).say;
+    assert.match(a, /^I won't pick an amount for you, but here's how I'd think about Anthropic\. .*every \$100 in it swings about \$6/);
+    const b = (await post('i have 30 dollars in anthropic right now how much should i buy')).say;
+    assert.match(b, /your \$30 would swing about \$1\.83 on a normal day/); assert.notEqual(a, b);
+    assert.match((await post('how much should i buy')).say, /about Anthropic/, 'a follow-up without the name');
+    assert.match((await post('i have 200 dollars to invest, how much anthropic should i buy')).say, /\$200 would swing about \$12/);
+    assert.deepEqual(await post('how much is the pizza'), { notAdvice: true });
   } finally { server.close(); }
 });

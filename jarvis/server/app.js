@@ -6,7 +6,7 @@ import os from 'node:os';
 import { pickModel } from './claude.js';
 import path from 'node:path';
 import { readVersion } from './update.js';
-import { advise } from './analysts.js';
+import { advise, sizing } from './analysts.js';
 import { parseWatch } from './engine.js';
 import { stockFor } from './research.js';
 import { quizRounds } from './quiz.js';
@@ -140,13 +140,27 @@ export function createApp({ engine, root, hw = null, rec = null, fetchFn = globa
   }
   // "Should I hold Anthropic?": a read of analysts, news and the price trend. Advice only; Jarvis can't touch your real shares.
   const ADVICE = /\bwhat do you think (of|about)\b|\bwhat('?s| is) your (read|take|view|opinion) on\b|\bhow risky is\b|\bis (it|\w+) a good (buy|stock|investment)\b|\b(should i|do i|would you|is it (a )?good (time|idea) to|worth|time to)\b.*\b(buy|sell|hold|keep|get rid|get more|add)\b|\b(buy|sell|hold),? (or|and) (buy|sell|hold)\b|\bwhat do (the )?analysts (say|think)\b|\banalysts?'? (rating|opinion|view|take)s?\b/i;
+  // "How much should I buy": sizing, not a verdict. A follow-up within a few minutes ("how much should I buy") is about
+  // the stock you just asked about.
+  const HOW_MUCH = /\bhow (much|many)\b.*\b(buy|sell|invest|put in|get|add)\b|\bhow (much|many)( (money|dollars|shares))? should i\b/i;
+  let lastAdvice = { sym: '', at: 0 };
   async function advice(q) {
     const syms = engine.summary().symbols || [];
-    if (!analysts || !ADVICE.test(q)) return null;
-    if (!/\b(stocks?|shares?|position|anthropic|nvidia|analysts?)\b/i.test(q) && !syms.some(s => new RegExp(`\\b${s}\\b`, 'i').test(q))) return null; // "should I keep the lights on" isn't about stocks
-    const sym = /\b(nvidia|nvda)\b/i.test(q) && syms.includes('NVDA') ? 'NVDA' : syms.find(s => new RegExp(`\\b${s}\\b`, 'i').test(q)) || (syms.includes('ANT') ? 'ANT' : syms[0]);
+    const follow = lastAdvice.sym && Date.now() - lastAdvice.at < 5 * 60000 && (HOW_MUCH.test(q) || /^\W*(should i|so should i|what about|and)\b.*\b(buy|sell|hold|more)\b/i.test(q));
+    if (!analysts || !(ADVICE.test(q) || HOW_MUCH.test(q) || follow)) return null;
+    const named = /\b(stocks?|shares?|position|anthropic|nvidia|analysts?)\b/i.test(q) || syms.some(s => new RegExp(`\\b${s}\\b`, 'i').test(q));
+    if (!named && !follow) return null; // "should I keep the lights on" isn't about stocks
+    const sym = /\b(nvidia|nvda)\b/i.test(q) && syms.includes('NVDA') ? 'NVDA' : /\banthropic\b/i.test(q) && syms.includes('ANT') ? 'ANT' : syms.find(s => new RegExp(`\\b${s}\\b`, 'i').test(q)) || (follow ? lastAdvice.sym : syms.includes('ANT') ? 'ANT' : syms[0]);
     try { await analysts.maybeRefresh(engine.summary().prices || {}); } catch {}
-    return advise(analysts.view(sym)) || "I couldn't get analyst news just now, so I can't give you a read. Try again in a bit.";
+    const v = analysts.view(sym);
+    if (!v) return "I couldn't get analyst news just now, so I can't give you a read. Try again in a bit.";
+    lastAdvice = { sym, at: Date.now() };
+    if (HOW_MUCH.test(q) || /\bi (have|own|got|put) \$?\d/i.test(q)) {
+      const m = q.match(/\$\s?(\d+(?:\.\d{1,2})?)|(\d+(?:\.\d{1,2})?)\s?(?:dollars|bucks|usd)\b/i), amt = m ? Number(m[1] || m[2]) : null;
+      const isHeld = amt && /\b(have|own|got|holding|hold|put|in it|already)\b/i.test(q) && !/\bto (invest|spend|put in)\b/i.test(q);
+      return sizing(v, { held: isHeld ? amt : null, budget: amt && !isHeld ? amt : null });
+    }
+    return advise(v);
   }
   // Everyday questions: Jarvis's own replies first, then a free AI model on this computer, and Claude only as the last resort.
   async function ask(q, onPart = null) {
