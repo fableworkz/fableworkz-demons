@@ -18,6 +18,7 @@ export function parseMusic(text) {
   let t = String(text).toLowerCase().replace(/[^\w\s'&-]/g, ' ').replace(/^\s*(hey |ok |okay )?jarvis\b/, ' ').replace(/\s+/g, ' ').trim();
   t = t.replace(/^(can you|could you|please|would you|will you)\s+/, '').replace(/\s+(please|for me|now)$/, '');
   if (!t) return null;
+  if (/^(check|test|fix) (the |my )?(spotify|music)( connection| player)?$|^is (spotify|the music( player)?) working\b|^why (can'?t|cant|doesn'?t|isn'?t) (you|jarvis|the player) (see|show|pick up|find) (the |my )?(music|song|spotify|playlists?)\b/.test(t)) return { act: 'check' };
   if (/^(what('?s| is) (this )?(song|playing|this)|what song is (this|playing)|who (sings|is singing) this|what am i listening to|what('?s| is) on)\b/.test(t)) return { act: 'now' };
   if (/^(pause|stop)( the| my)? (music|song|spotify|it)?$|^pause$|^(stop|pause) playing$/.test(t)) return { act: 'pause' };
   if (/^(resume|unpause|continue|keep playing)( the)?( music| song| spotify)?$|^play( the)? (music|spotify|it)$|^play$/.test(t)) return { act: 'resume' };
@@ -87,7 +88,7 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
   // When Spotify says "too many requests" (429), Jarvis waits as long as Spotify asks before asking again, instead of
   // asking every second and making it worse. Checks of what's playing just reuse the last answer meanwhile; a command
   // you give waits a few seconds if that's all it takes.
-  let coolUntil = 0;
+  let coolUntil = 0, problem = null; // problem: the last thing Spotify refused { status, path, at }
   const coolLeft = () => Math.max(0, coolUntil - now());
   async function call(method, path, body) {
     if (coolLeft() > 0) {
@@ -100,8 +101,10 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
     const r = await fetchFn(API + path, { method, headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     if (r.status === 429) {
       const ra = Number(r.headers && r.headers.get ? r.headers.get('retry-after') : NaN);
-      coolUntil = now() + Math.min(300, Number.isFinite(ra) && ra > 0 ? ra : 5) * 1000;
+      coolUntil = now() + Math.min(6 * 3600, Number.isFinite(ra) && ra > 0 ? ra : 5) * 1000; // Spotify can ask for minutes or hours
     }
+    if (r.status >= 400 && r.status !== 404) problem = { status: r.status, path: path.split('?')[0], at: now() };
+    else if (r.status < 300) problem = null;
     let json = null;
     if (r.status !== 204) { try { json = await r.json(); } catch {} }
     return { status: r.status, json };
@@ -171,7 +174,9 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
     let r;
     try { r = await call('GET', '/me/player?additional_types=track,episode'); } catch { r = { status: 0 }; }
     if (r.status === 401) { lastNow = null; return { connected: false, setup: !!clientId }; }
-    if (r.status === 429 || r.status === 0 || r.status >= 500) return lastNow ? { ...carryOn(lastNow), stale: true } : { connected: true, streaming: canStream(), playing: false, item: null, stale: true };
+    const limited = coolLeft() > 0 ? Math.ceil(coolLeft() / 1000) : 0;
+    if (r.status === 429 || r.status === 0 || r.status >= 500) return lastNow ? { ...carryOn(lastNow), stale: true, limited } : { connected: true, streaming: canStream(), playing: false, item: null, stale: true, limited, problem: r.status || 'offline' };
+    if (r.status === 403) return { connected: true, streaming: canStream(), playing: false, item: null, problem: 403 };
     lastNowAt = now();
     if (r.status === 204 || !r.json || !r.json.item) return (lastNow = { connected: true, streaming: canStream(), playing: false, item: null, at: now() });
     const it = r.json.item, imgs = (it.album && it.album.images) || it.images || [];
@@ -191,6 +196,7 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
   async function act(a) {
     if (!ready()) return setupSay();
     if (a.app) { toApp = true; try { return await act({ ...a, app: false }); } finally { toApp = false; } }
+    if (a.act === 'check') return check();
     if (a.act === 'now') {
       const n = await nowPlaying();
       if (!n.item) return 'Nothing is playing right now.';
@@ -337,6 +343,31 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
     return r.status < 300 ? `Playing ${what}.` : failed(r);
   }
 
+  // Why music can't be read right now, in plain words (null when it can).
+  function statusSay() {
+    if (!clientId) return 'Spotify is not set up yet. See the README.';
+    if (!tokens) return 'Spotify is not connected. Click Connect Spotify in the music player and sign in.';
+    const wait = Math.ceil(coolLeft() / 1000);
+    if (wait > 0) return `Spotify asked Jarvis to stop asking for ${wait >= 90 ? `about ${Math.round(wait / 60)} minutes` : `${wait} seconds`}, because it asked too often. Your music keeps playing; the player fills in again after that.`;
+    if (problem && now() - problem.at < 10 * 60000) {
+      if (problem.status === 401) return 'Your Spotify sign-in ran out. Click Connect Spotify in the music player and sign in again.';
+      if (problem.status === 403) return "Spotify refused to share what's playing. In the Spotify developer dashboard, make sure your Spotify account is listed under User Management for the Jarvis app, then click Connect Spotify again.";
+      return `Spotify didn't answer properly just now (error ${problem.status}). It usually sorts itself out in a minute.`;
+    }
+    return null;
+  }
+  async function check() {
+    if (!ready()) return statusSay() || setupSay();
+    if (coolLeft() > 0) return statusSay();
+    const a = await call('GET', '/me/player?additional_types=track,episode'), b = await call('GET', '/me/playlists?limit=1');
+    const bad = [a, b].find(x => x.status >= 400 && x.status !== 404);
+    if (bad) return statusSay() || `Spotify answered with error ${bad.status}.`;
+    lastNowAt = 0;
+    const song = a.json && a.json.item ? `${a.json.is_playing ? 'Playing' : 'Paused on'} ${a.json.item.name}` : 'Nothing is playing on your account right now';
+    const n = b.json && typeof b.json.total === 'number' ? b.json.total : null;
+    return `Spotify is working. ${song}${a.json && a.json.device ? ` on ${a.json.device.name}` : ''}.${n != null ? ` I can see ${n} playlist${n === 1 ? '' : 's'}.` : ''}`;
+  }
+
   function failed(r) {
     if (r.status === 401) return setupSay();
     if (r.status === 403) return 'Spotify said no to that. Playing songs from Jarvis needs Spotify Premium.';
@@ -345,7 +376,7 @@ export function spotify({ env = {}, file, fetchFn = fetch, port = 8787, now = ()
   }
 
   return {
-    ready, setupSay, nowPlaying, act, devices, queue, playlists, playlistTracks, canStream,
+    ready, setupSay, statusSay, nowPlaying, act, devices, queue, playlists, playlistTracks, canStream,
     // A short-lived key for the player inside the Jarvis page. Only the page on this computer asks for it.
     async playerToken() { return canStream() ? access() : null; },
     configured: () => !!clientId,

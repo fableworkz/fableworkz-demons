@@ -3018,7 +3018,8 @@ body.music-min #player{display:none!important}
     player.classList.remove('off'); $('pConnect').hidden = true;
     $('pRelink').hidden = m.streaming !== false;
     if (m.streaming) startPlayer();
-    if (!m.item) { $('pTitle').textContent = 'Nothing playing'; $('pArtist').textContent = 'Say "play" and a song, artist or playlist.'; $('pArt').hidden = true; $('pArtBlank').hidden = false; $('pFill').style.width = '0'; }
+    if (!m.item && (m.limited || m.problem)) { $('pTitle').textContent = m.limited ? 'Spotify asked me to wait' : "Can't read Spotify"; $('pArtist').textContent = m.limited ? `Back in ${m.limited >= 90 ? `about ${Math.round(m.limited / 60)} min` : `${m.limited}s`}. Say "check Spotify" for more.` : 'Say "check Spotify" and I\'ll tell you why.'; $('pArt').hidden = true; $('pArtBlank').hidden = false; $('pFill').style.width = '0'; }
+    else if (!m.item) { $('pTitle').textContent = 'Nothing playing'; $('pArtist').textContent = 'Say "play" and a song, artist or playlist.'; $('pArt').hidden = true; $('pArtBlank').hidden = false; $('pFill').style.width = '0'; }
     else {
       $('pTitle').textContent = m.item.name; $('pArtist').textContent = m.item.artists + (m.device ? ` on ${m.device}` : '');
       if (m.item.art) { if ($('pArt').getAttribute('src') !== m.item.art) $('pArt').src = m.item.art; $('pArt').hidden = false; $('pArtBlank').hidden = true; } else { $('pArt').hidden = true; $('pArtBlank').hidden = false; }
@@ -3057,7 +3058,7 @@ body.music-min #player{display:none!important}
   function refreshMusic(ms = 0) { clearTimeout(musicTimer); musicTimer = setTimeout(pollMusic, ms); }
   const lyricsShowing = () => lyricsOpen() || pageBody.classList.contains('stage-on');
   setInterval(() => { if (!document.hidden && !lyricsShowing()) pollMusic(); }, 4000);
-  setInterval(() => { if (!document.hidden && lyricsShowing()) pollMusic(); }, 1500); // tighter timing while lyrics show (on the main page too), so a new song is caught sooner
+  setInterval(() => { if (!document.hidden && lyricsShowing()) pollMusic(); }, 2500); // tighter timing while lyrics show (on the main page too), so a new song is caught sooner
   setInterval(tickMusic, 500);
   setTimeout(pollMusic, 0); // after the whole page has started, so every part it touches is ready
   // Where the music plays: a list of your Spotify devices to pick from.
@@ -3633,7 +3634,10 @@ body.music-min #player{display:none!important}
     const box = $('lyLists');
     if (!listsCache || force) { box.innerHTML = '<div class="none">Getting your playlists...</div>'; try { listsCache = await (await fetch('/api/music/playlists')).json(); } catch { listsCache = null; } }
     if (openList) return;
-    if (!Array.isArray(listsCache) || !listsCache.length) { box.innerHTML = '<div class="none">No playlists found. Make one in Spotify and it shows up here.</div>'; listsCache = null; return; }
+    if (!Array.isArray(listsCache) || !listsCache.length) {
+      let why = null; try { why = (await (await fetch('/api/music/status')).json()).say; } catch {}
+      box.innerHTML = `<div class="none">${esc(why || 'No playlists found. Make one in Spotify and it shows up here.')}</div>`; listsCache = null; return;
+    }
     const ctx = music && music.context;
     box.innerHTML = '<div class="grid2">' + listsCache.map((p, i) => `<div class="pl${ctx === p.uri ? ' now' : ''}" data-i="${i}" tabindex="0" role="button" aria-label="Open ${esc(p.name)}">
       <div class="cv">${p.art ? `<img alt="" loading="lazy" src="${esc(p.art)}">` : '<div class="blank"></div>'}<button class="go ic" data-play="${i}" aria-label="Play ${esc(p.name)}">${ICONS.play}</button></div>

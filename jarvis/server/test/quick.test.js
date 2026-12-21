@@ -68,7 +68,16 @@ test('Spotify saying "slow down": Jarvis waits as long as asked, and the song st
   assert.ok(b.progressMs > 10000, 'and the position moves on');
   const n = calls; t += 5000; await sp.nowPlaying(); assert.equal(calls, n, 'no new request while Spotify asked to wait');
   assert.match(await sp.act({ act: 'next' }), /wait \d+ seconds?/);
+  assert.match(sp.statusSay(), /asked Jarvis to stop asking for \d+ seconds/);
+  assert.match(await sp.act({ act: 'check' }), /stop asking/);
   limit = false; t += 20000; await sp.nowPlaying(); assert.ok(calls > n, 'asks again once the wait is over');
+  assert.equal(sp.statusSay(), null);
+  assert.match(await sp.act({ act: 'check' }), /^Spotify is working\. Playing Song on PC\./);
+});
+
+test('"check Spotify" is understood', async () => {
+  const { parseMusic } = await import('../spotify.js');
+  for (const q of ['check spotify', 'is spotify working', "why can't you see my playlists", 'check the music player']) assert.deepEqual(parseMusic(q), { act: 'check' }, q);
 });
 
 test('a real question after a greeting goes to the AI, not a canned line', () => {
